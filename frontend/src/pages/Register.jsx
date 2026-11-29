@@ -15,6 +15,7 @@ const Register = () => {
   })
   const [fieldErrors, setFieldErrors] = useState({})
   const [showPassword, setShowPassword] = useState(false)
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
 
   const { register } = useAuth()
@@ -279,16 +280,23 @@ const Register = () => {
               </label>
               <div className="relative">
                 <input
-                  type={showPassword ? 'text' : 'password'}
+                  type={showConfirmPassword ? 'text' : 'password'}
                   name="confirmPassword"
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   required
                   dir="ltr"
                   placeholder="••••••••"
-                  className={`${getInputClass('confirmPassword', 'pr-11 pl-4 text-left')} font-mono`}
+                  className={`${getInputClass('confirmPassword', 'pr-11 pl-11 text-left')} font-mono`}
                 />
                 <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3" />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  className="absolute left-4 top-3 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
               {fieldErrors.confirmPassword && (
                 <p className="text-xs text-rose-400 mt-1.5 flex items-center gap-1 font-medium">
