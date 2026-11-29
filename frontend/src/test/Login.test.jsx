@@ -100,8 +100,8 @@ describe('تست‌های جامع فرم ورود (Login Component)', () => {
 
   describe('۳. قابلیت مشاهده و مخفی‌سازی رمز عبور', () => {
     it('کلیک روی آیکون چشم، وضعیت فیلد رمز را بین text و password جابجا می‌کند', () => {
-      const { passwordInput, container } = renderComponent()
-      const toggleBtn = container.querySelector('button[type="button"]')
+      const { passwordInput } = renderComponent()
+      const toggleBtn = passwordInput.parentElement.querySelector('button')
 
       expect(passwordInput).toHaveAttribute('type', 'password')
 
@@ -193,6 +193,25 @@ describe('تست‌های جامع فرم ورود (Login Component)', () => {
       await waitFor(() => {
         expect(submitButton).not.toBeDisabled()
       })
+    })
+  })
+
+  describe('۶. فرآیند فراموشی رمز عبور (Forgot Password)', () => {
+    it('کلیک روی فراموشی رمز عبور، مودال بازیابی را باز کرده و امکان ارسال ایمیل را فراهم می‌کند', () => {
+      renderComponent()
+
+      // کلیک روی دکمه فراموشی رمز عبور
+      const forgotLink = screen.getByRole('button', { name: /فراموشی رمز عبور؟/i })
+      fireEvent.click(forgotLink)
+
+      expect(screen.getByText('بازیابی رمز عبور')).toBeInTheDocument()
+      expect(screen.getByPlaceholderText('name@example.com')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /ارسال لینک/i })).toBeInTheDocument()
+
+      // بستن مودال
+      const cancelBtn = screen.getByRole('button', { name: /انصراف/i })
+      fireEvent.click(cancelBtn)
+      expect(screen.queryByText('بازیابی رمز عبور')).not.toBeInTheDocument()
     })
   })
 })
