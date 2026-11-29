@@ -108,7 +108,6 @@ const Login = () => {
                   value={formData.username}
                   onChange={handleChange}
                   dir="ltr"
-                  placeholder="e.g. mahtab or user@example.com"
                   className={`${getInputClass('username', 'pr-11 pl-4 text-left')} font-mono`}
                 />
                 <User className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
@@ -133,7 +132,6 @@ const Login = () => {
                   value={formData.password}
                   onChange={handleChange}
                   dir="ltr"
-                  placeholder="••••••••"
                   className={`${getInputClass('password', 'pr-11 pl-11 text-left')} font-mono`}
                 />
                 <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />

@@ -151,7 +151,6 @@ const Register = () => {
                     name="first_name"
                     value={formData.first_name}
                     onChange={handleChange}
-                    placeholder="مثال: مهتاب"
                     className={getInputClass('first_name', 'pr-10')}
                   />
                   <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
@@ -174,7 +173,6 @@ const Register = () => {
                     name="last_name"
                     value={formData.last_name}
                     onChange={handleChange}
-                    placeholder="مثال: مروج"
                     className={getInputClass('last_name', 'pr-10')}
                   />
                   <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
@@ -201,7 +199,6 @@ const Register = () => {
                   onChange={handleChange}
                   required
                   dir="ltr"
-                  placeholder="e.g. mahtab_m"
                   className={`${getInputClass('username', 'pr-11 pl-4 text-left')} font-mono`}
                 />
                 <User className="w-4 h-4 text-slate-400 absolute right-4 top-3" />
@@ -253,7 +250,6 @@ const Register = () => {
                   onChange={handleChange}
                   required
                   dir="ltr"
-                  placeholder="••••••••"
                   className={`${getInputClass('password', 'pr-11 pl-11 text-left')} font-mono`}
                 />
                 <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3" />
@@ -286,7 +282,6 @@ const Register = () => {
                   onChange={handleChange}
                   required
                   dir="ltr"
-                  placeholder="••••••••"
                   className={`${getInputClass('confirmPassword', 'pr-11 pl-11 text-left')} font-mono`}
                 />
                 <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3" />
