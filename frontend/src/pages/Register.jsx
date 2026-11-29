@@ -21,6 +21,51 @@ const Register = () => {
   const { register } = useAuth()
   const navigate = useNavigate()
 
+  // سنجش میزان سختی و قدرت رمز عبور
+  const getPasswordStrength = (pass) => {
+    if (!pass) return null
+
+    let score = 0
+    if (pass.length >= 8) score += 1
+    if (pass.length >= 10) score += 1
+    if (/[A-Z]/.test(pass) && /[a-z]/.test(pass)) score += 1
+    if (/[0-9]/.test(pass)) score += 1
+    if (/[^A-Za-z0-9]/.test(pass)) score += 1
+
+    if (score <= 1) {
+      return {
+        label: 'خیلی ضعیف',
+        textColor: 'text-rose-400',
+        barColor: 'bg-rose-500 shadow-[0_0_12px_rgba(244,63,94,0.7)]',
+        width: '25%',
+      }
+    }
+    if (score === 2) {
+      return {
+        label: 'متوسط',
+        textColor: 'text-amber-400',
+        barColor: 'bg-amber-500 shadow-[0_0_12px_rgba(245,158,11,0.7)]',
+        width: '50%',
+      }
+    }
+    if (score === 3 || score === 4) {
+      return {
+        label: 'قوی',
+        textColor: 'text-cyan-400',
+        barColor: 'bg-cyan-500 shadow-[0_0_12px_rgba(6,182,212,0.7)]',
+        width: '75%',
+      }
+    }
+    return {
+      label: 'بسیار قوی',
+      textColor: 'text-emerald-400',
+      barColor: 'bg-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.7)]',
+      width: '100%',
+    }
+  }
+
+  const passwordStrength = getPasswordStrength(formData.password)
+
   const handleChange = (e) => {
     const { name, value } = e.target
     setFormData((prev) => ({
@@ -261,6 +306,25 @@ const Register = () => {
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+
+              {/* Password Strength Indicator */}
+              {passwordStrength && (
+                <div className="mt-2.5 space-y-1.5 px-0.5">
+                  <div className="flex justify-between items-center text-[11px]">
+                    <span className="text-slate-400 font-medium">میزان سختی رمز:</span>
+                    <span className={`font-bold ${passwordStrength.textColor}`}>
+                      {passwordStrength.label}
+                    </span>
+                  </div>
+                  <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden p-[0.5px] backdrop-blur-sm border border-white/10">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ease-out ${passwordStrength.barColor}`}
+                      style={{ width: passwordStrength.width }}
+                    />
+                  </div>
+                </div>
+              )}
+
               {fieldErrors.password && (
                 <p className="text-xs text-rose-400 mt-1.5 flex items-center gap-1 font-medium">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
