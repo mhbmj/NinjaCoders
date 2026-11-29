@@ -10,7 +10,6 @@ import {
   UserPlus,
   AlertCircle,
   Phone,
-  ArrowRight,
   Edit2,
   Check,
 } from 'lucide-react'
@@ -232,12 +231,14 @@ const Register = () => {
 
           {/* ======================= مرحله اول: ایمیل یا شماره موبایل ======================= */}
           {step === 1 && (
-            <form onSubmit={handleNextStep} className="space-y-6" noValidate>
-              {/* Outlined Notch input style */}
-              <div className="relative mt-4">
-                <label className="absolute top-0 right-4 -translate-y-1/2 px-2 bg-white dark:bg-slate-900 text-xs font-bold text-teal-600 dark:text-teal-400 z-10 select-none pointer-events-none">
-                  {authMethod === 'email' ? 'ایمیل' : 'شماره موبایل'}
+            <form onSubmit={handleNextStep} className="space-y-5" noValidate>
+              {/* Field styled exactly like Login */}
+              <div>
+                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
+                  {authMethod === 'email' ? 'آدرس ایمیل' : 'شماره موبایل'}{' '}
+                  <span className="text-blue-600 dark:text-cyan-400">*</span>
                 </label>
+                <div className="relative">
                   <input
                     type={authMethod === 'email' ? 'email' : 'tel'}
                     name="identifier"
@@ -246,21 +247,18 @@ const Register = () => {
                     required
                     dir="ltr"
                     placeholder={
-                      authMethod === 'email' ? 'example@email.com' : '۰۹*********'
+                      authMethod === 'email' ? 'name@example.com' : '۰۹*********'
                     }
-                    className={`w-full px-4 py-3.5 pr-11 text-sm rounded-xl font-mono transition-all focus:outline-none ${
-                      fieldErrors.identifier
-                        ? 'border-2 border-rose-500 bg-rose-50/80 dark:bg-rose-500/10 text-slate-900 dark:text-white'
-                        : 'border border-teal-500/70 dark:border-teal-400/50 bg-white dark:bg-slate-900/80 text-slate-900 dark:text-white focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 dark:focus:border-teal-400'
-                    }`}
+                    className={`${getInputClass('identifier', 'pr-11 pl-4 text-left')} font-mono`}
                   />
                   {authMethod === 'email' ? (
-                    <Mail className="w-5 h-5 text-teal-600 dark:text-teal-400 absolute right-3.5 top-3.5" />
+                    <Mail className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   ) : (
-                    <Phone className="w-5 h-5 text-teal-600 dark:text-teal-400 absolute right-3.5 top-3.5" />
+                    <Phone className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   )}
+                </div>
                 {fieldErrors.identifier && (
-                  <p className="text-xs text-rose-600 dark:text-rose-400 mt-2 flex items-center gap-1 font-semibold">
+                  <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                     <span>{fieldErrors.identifier}</span>
                   </p>
@@ -270,13 +268,13 @@ const Register = () => {
               {/* دکمه ادامه */}
               <button
                 type="submit"
-                className="w-full py-3.5 rounded-2xl bg-slate-500 hover:bg-slate-600 text-white font-bold text-sm shadow-md transition-all active:scale-[0.99] cursor-pointer"
+                className="w-full py-3.5 mt-2 rounded-xl glass-btn-primary flex items-center justify-center gap-2 cursor-pointer text-sm font-bold shadow-lg shadow-blue-500/25"
               >
-                ادامه
+                <span>ادامه</span>
               </button>
 
               {/* تقسیم‌کننده یا */}
-              <div className="text-center text-xs text-slate-400 dark:text-slate-500 font-medium my-4">
+              <div className="text-center text-xs text-slate-400 dark:text-slate-500 font-medium my-2">
                 یا
               </div>
 
@@ -289,7 +287,7 @@ const Register = () => {
                     setFormData((prev) => ({ ...prev, identifier: '' }))
                     setFieldErrors({})
                   }}
-                  className="text-slate-700 dark:text-slate-300 hover:text-teal-600 dark:hover:text-teal-400 underline underline-offset-4 cursor-pointer"
+                  className="text-blue-600 dark:text-cyan-400 hover:underline font-bold cursor-pointer"
                 >
                   {authMethod === 'email' ? 'ثبت‌نام با موبایل' : 'ثبت‌نام با ایمیل'}
                 </button>
@@ -303,7 +301,7 @@ const Register = () => {
                       icon: 'ℹ️',
                     })
                   }
-                  className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white underline underline-offset-4 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white underline underline-offset-4 cursor-pointer"
                 >
                   <span>ثبت‌نام با گوگل</span>
                   <svg className="w-4 h-4" viewBox="0 0 24 24">
@@ -333,11 +331,11 @@ const Register = () => {
           {step === 2 && (
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>
               {/* Badge نمایش شناسه مرحله اول با امکان ویرایش */}
-              <div className="flex items-center justify-between p-3 rounded-xl bg-teal-50/80 dark:bg-teal-500/10 border border-teal-200/80 dark:border-teal-500/30 text-xs">
+              <div className="flex items-center justify-between p-3.5 rounded-xl bg-blue-50/80 dark:bg-white/5 border border-blue-200/80 dark:border-white/10 text-xs">
                 <div className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <Check className="w-4 h-4 text-blue-600 dark:text-cyan-400" />
                   <span className="text-slate-600 dark:text-slate-300">
-                    {authMethod === 'email' ? 'ایمیل:' : 'موبایل:'}
+                    {authMethod === 'email' ? 'آدرس ایمیل:' : 'شماره موبایل:'}
                   </span>
                   <span className="font-bold text-slate-900 dark:text-white font-mono" dir="ltr">
                     {formData.identifier}
@@ -346,7 +344,7 @@ const Register = () => {
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="inline-flex items-center gap-1 text-teal-700 dark:text-teal-300 hover:underline font-semibold cursor-pointer"
+                  className="inline-flex items-center gap-1 text-blue-600 dark:text-cyan-400 hover:underline font-bold cursor-pointer"
                 >
                   <Edit2 className="w-3.5 h-3.5" />
                   <span>ویرایش</span>
@@ -356,7 +354,7 @@ const Register = () => {
               {/* First Name & Last Name (Side by Side) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
                     نام
                   </label>
                   <div className="relative">
@@ -378,7 +376,7 @@ const Register = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">
+                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
                     نام خانوادگی
                   </label>
                   <div className="relative">
@@ -402,8 +400,8 @@ const Register = () => {
 
               {/* Username */}
               <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">
-                  نام کاربری (حروف انگلیسی) <span className="text-blue-600 dark:text-cyan-400">*</span>
+                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
+                  نام کاربری (فقط انگلیسی) <span className="text-blue-600 dark:text-cyan-400">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -427,7 +425,7 @@ const Register = () => {
 
               {/* Password */}
               <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">
+                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
                   رمز عبور (حداقل ۸ کاراکتر) <span className="text-blue-600 dark:text-cyan-400">*</span>
                 </label>
                 <div className="relative">
@@ -480,7 +478,7 @@ const Register = () => {
 
               {/* Confirm Password */}
               <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-1.5">
+                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
                   تکرار رمز عبور <span className="text-blue-600 dark:text-cyan-400">*</span>
                 </label>
                 <div className="relative">
