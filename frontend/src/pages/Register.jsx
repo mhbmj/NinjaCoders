@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { BookOpen, Eye, EyeOff, Lock, Mail, User, UserPlus } from 'lucide-react'
+import { BookOpen, Eye, EyeOff, Lock, Mail, User, UserPlus, AlertCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import toast from 'react-hot-toast'
 
@@ -13,6 +13,7 @@ const Register = () => {
     password: '',
     confirmPassword: '',
   })
+  const [fieldErrors, setFieldErrors] = useState({})
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
 
@@ -20,22 +21,65 @@ const Register = () => {
   const navigate = useNavigate()
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    })
+    const { name, value } = e.target
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }))
+
+    // پاک کردن خطای فیلد هنگام شروع تایپ
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [name]: '',
+      }))
+    }
+  }
+
+  // اعتبارسنجی دقیق کلاینت
+  const validateForm = () => {
+    const errors = {}
+
+    // اعتبارسنجی نام کاربری (فقط انگلیسی، عدد و زیرخط)
+    if (!formData.username.trim()) {
+      errors.username = 'وارد کردن نام کاربری الزامی است.'
+    } else if (!/^[a-zA-Z0-9_]+$/.test(formData.username.trim())) {
+      errors.username = 'نام کاربری فقط می‌تواند شامل حروف انگلیسی، اعداد و زیرخط (_) باشد.'
+    } else if (formData.username.trim().length < 3) {
+      errors.username = 'نام کاربری باید حداقل ۳ کاراکتر باشد.'
+    }
+
+    // اعتبارسنجی ایمیل
+    if (!formData.email.trim()) {
+      errors.email = 'وارد کردن آدرس ایمیل الزامی است.'
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+      errors.email = 'فرمت آدرس ایمیل وارد شده معتبر نیست (مثال: user@example.com).'
+    }
+
+    // اعتبارسنجی رمز عبور
+    if (!formData.password) {
+      errors.password = 'وارد کردن رمز عبور الزامی است.'
+    } else if (formData.password.length < 8) {
+      errors.password = 'رمز عبور باید حداقل ۸ کاراکتر باشد.'
+    }
+
+    // تطابق تکرار رمز عبور
+    if (!formData.confirmPassword) {
+      errors.confirmPassword = 'تکرار رمز عبور الزامی است.'
+    } else if (formData.password !== formData.confirmPassword) {
+      errors.confirmPassword = 'تکرار رمز عبور با رمز عبور اصلی مطابقت ندارد.'
+    }
+
+    return errors
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
 
-    if (formData.password.length < 8) {
-      toast.error('رمز عبور باید حداقل ۸ کاراکتر باشد.')
-      return
-    }
-
-    if (formData.password !== formData.confirmPassword) {
-      toast.error('تکرار رمز عبور با رمز عبور مطابقت ندارد.')
+    const clientErrors = validateForm()
+    if (Object.keys(clientErrors).length > 0) {
+      setFieldErrors(clientErrors)
+      toast.error('لطفاً خطاهای مشخص‌شده در فرم را اصلاح کنید.')
       return
     }
 
@@ -51,8 +95,25 @@ const Register = () => {
 
     if (result.success) {
       navigate('/login')
+    } else if (result.fieldErrors && typeof result.fieldErrors === 'object') {
+      // نگاشت خطاهای ارسالی از سمت سرور به فیلدهای مربوطه
+      const serverErrors = {}
+      Object.entries(result.fieldErrors).forEach(([key, val]) => {
+        serverErrors[key] = Array.isArray(val) ? val[0] : val
+      })
+      setFieldErrors(serverErrors)
     }
   }
+
+  // کلاس استایل اینپوت بر اساس وجود یا عدم وجود خطا
+  const getInputClass = (fieldName, extraPadding = 'pr-11') => `
+    w-full px-4 py-2.5 ${extraPadding} text-sm rounded-xl transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)] backdrop-blur-md text-white placeholder:text-slate-500 focus:outline-none
+    ${
+      fieldErrors[fieldName]
+        ? 'bg-rose-500/10 border-2 border-rose-500 focus:border-rose-400 focus:ring-2 focus:ring-rose-500/30'
+        : 'bg-white/5 border border-white/15 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/40'
+    }
+  `
 
   return (
     <div className="min-h-[calc(100vh-6rem)] flex items-center justify-center p-4 py-8">
@@ -76,7 +137,7 @@ const Register = () => {
           </div>
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             {/* First Name & Last Name (Side by Side) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div>
@@ -90,10 +151,16 @@ const Register = () => {
                     value={formData.first_name}
                     onChange={handleChange}
                     placeholder="مثال: مهتاب"
-                    className="w-full px-3.5 py-2.5 pr-10 text-sm rounded-xl bg-white/5 border border-white/15 text-white placeholder:text-slate-500 backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 focus:border-cyan-400/60 transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+                    className={getInputClass('first_name', 'pr-10')}
                   />
                   <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
                 </div>
+                {fieldErrors.first_name && (
+                  <p className="text-xs text-rose-400 mt-1.5 flex items-center gap-1 font-medium">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{fieldErrors.first_name}</span>
+                  </p>
+                )}
               </div>
 
               <div>
@@ -107,17 +174,23 @@ const Register = () => {
                     value={formData.last_name}
                     onChange={handleChange}
                     placeholder="مثال: مروج"
-                    className="w-full px-3.5 py-2.5 pr-10 text-sm rounded-xl bg-white/5 border border-white/15 text-white placeholder:text-slate-500 backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 focus:border-cyan-400/60 transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+                    className={getInputClass('last_name', 'pr-10')}
                   />
                   <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
                 </div>
+                {fieldErrors.last_name && (
+                  <p className="text-xs text-rose-400 mt-1.5 flex items-center gap-1 font-medium">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{fieldErrors.last_name}</span>
+                  </p>
+                )}
               </div>
             </div>
 
             {/* Username */}
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                نام کاربری <span className="text-cyan-400">*</span>
+                نام کاربری (فقط انگلیسی) <span className="text-cyan-400">*</span>
               </label>
               <div className="relative">
                 <input
@@ -126,11 +199,18 @@ const Register = () => {
                   value={formData.username}
                   onChange={handleChange}
                   required
-                  placeholder="مثال: mahtab_m"
-                  className="w-full px-4 py-2.5 pr-11 text-sm rounded-xl bg-white/5 border border-white/15 text-white placeholder:text-slate-500 backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 focus:border-cyan-400/60 transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+                  dir="ltr"
+                  placeholder="e.g. mahtab_m"
+                  className={`${getInputClass('username', 'pr-11 pl-4 text-left')} font-mono`}
                 />
                 <User className="w-4 h-4 text-slate-400 absolute right-4 top-3" />
               </div>
+              {fieldErrors.username && (
+                <p className="text-xs text-rose-400 mt-1.5 flex items-center gap-1 font-medium">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fieldErrors.username}</span>
+                </p>
+              )}
             </div>
 
             {/* Email */}
@@ -145,11 +225,18 @@ const Register = () => {
                   value={formData.email}
                   onChange={handleChange}
                   required
+                  dir="ltr"
                   placeholder="name@example.com"
-                  className="w-full px-4 py-2.5 pr-11 text-sm rounded-xl bg-white/5 border border-white/15 text-white placeholder:text-slate-500 backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 focus:border-cyan-400/60 transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+                  className={`${getInputClass('email', 'pr-11 pl-4 text-left')} font-mono`}
                 />
                 <Mail className="w-4 h-4 text-slate-400 absolute right-4 top-3" />
               </div>
+              {fieldErrors.email && (
+                <p className="text-xs text-rose-400 mt-1.5 flex items-center gap-1 font-medium">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fieldErrors.email}</span>
+                </p>
+              )}
             </div>
 
             {/* Password */}
@@ -164,8 +251,9 @@ const Register = () => {
                   value={formData.password}
                   onChange={handleChange}
                   required
-                  placeholder="رمز عبور قوی وارد کنید"
-                  className="w-full px-4 py-2.5 pr-11 pl-11 text-sm rounded-xl bg-white/5 border border-white/15 text-white placeholder:text-slate-500 backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 focus:border-cyan-400/60 transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+                  dir="ltr"
+                  placeholder="••••••••"
+                  className={`${getInputClass('password', 'pr-11 pl-11 text-left')} font-mono`}
                 />
                 <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3" />
                 <button
@@ -176,6 +264,12 @@ const Register = () => {
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              {fieldErrors.password && (
+                <p className="text-xs text-rose-400 mt-1.5 flex items-center gap-1 font-medium">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fieldErrors.password}</span>
+                </p>
+              )}
             </div>
 
             {/* Confirm Password */}
@@ -190,18 +284,25 @@ const Register = () => {
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   required
-                  placeholder="تکرار رمز عبور"
-                  className="w-full px-4 py-2.5 pr-11 text-sm rounded-xl bg-white/5 border border-white/15 text-white placeholder:text-slate-500 backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 focus:border-cyan-400/60 transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+                  dir="ltr"
+                  placeholder="••••••••"
+                  className={`${getInputClass('confirmPassword', 'pr-11 pl-4 text-left')} font-mono`}
                 />
                 <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3" />
               </div>
+              {fieldErrors.confirmPassword && (
+                <p className="text-xs text-rose-400 mt-1.5 flex items-center gap-1 font-medium">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fieldErrors.confirmPassword}</span>
+                </p>
+              )}
             </div>
 
             {/* Submit Button */}
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3.5 mt-3 rounded-xl glass-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed text-sm"
+              className="w-full py-3.5 mt-3 rounded-xl glass-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold"
             >
               {isLoading ? (
                 <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />

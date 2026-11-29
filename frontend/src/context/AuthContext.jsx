@@ -84,7 +84,7 @@ export const AuthProvider = ({ children }) => {
         }
       }
       toast.error(errorMessage)
-      return { success: false, error: errorMessage }
+      return { success: false, error: errorMessage, fieldErrors: error.response?.data }
     }
   }
 

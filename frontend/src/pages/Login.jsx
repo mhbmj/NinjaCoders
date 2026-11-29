@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { BookOpen, Eye, EyeOff, LogIn, Lock, User, Sparkles } from 'lucide-react'
+import { BookOpen, Eye, EyeOff, LogIn, Lock, User, AlertCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 const Login = () => {
@@ -8,6 +8,7 @@ const Login = () => {
     username: '',
     password: '',
   })
+  const [fieldErrors, setFieldErrors] = useState({})
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
 
@@ -15,15 +16,37 @@ const Login = () => {
   const navigate = useNavigate()
 
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    })
+    const { name, value } = e.target
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+    }))
+
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        [name]: '',
+      }))
+    }
+  }
+
+  const validateForm = () => {
+    const errors = {}
+    if (!formData.username.trim()) {
+      errors.username = 'وارد کردن نام کاربری یا ایمیل الزامی است.'
+    }
+    if (!formData.password) {
+      errors.password = 'وارد کردن رمز عبور الزامی است.'
+    }
+    return errors
   }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (!formData.username.trim() || !formData.password) {
+
+    const clientErrors = validateForm()
+    if (Object.keys(clientErrors).length > 0) {
+      setFieldErrors(clientErrors)
       return
     }
 
@@ -33,8 +56,22 @@ const Login = () => {
 
     if (result.success) {
       navigate('/')
+    } else {
+      setFieldErrors({
+        username: 'نام کاربری یا رمز عبور نادرست است.',
+        password: 'نام کاربری یا رمز عبور نادرست است.',
+      })
     }
   }
+
+  const getInputClass = (fieldName, extraPadding = 'pr-11') => `
+    w-full px-4 py-3 ${extraPadding} text-sm rounded-xl transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)] backdrop-blur-md text-white placeholder:text-slate-500 focus:outline-none
+    ${
+      fieldErrors[fieldName]
+        ? 'bg-rose-500/10 border-2 border-rose-500 focus:border-rose-400 focus:ring-2 focus:ring-rose-500/30'
+        : 'bg-white/5 border border-white/15 focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/40'
+    }
+  `
 
   return (
     <div className="min-h-[calc(100vh-6rem)] flex items-center justify-center p-4">
@@ -58,7 +95,7 @@ const Login = () => {
           </div>
 
           {/* Form */}
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             {/* Username / Email */}
             <div>
               <label className="block text-xs font-semibold text-slate-300 mb-2">
@@ -70,12 +107,18 @@ const Login = () => {
                   name="username"
                   value={formData.username}
                   onChange={handleChange}
-                  required
-                  placeholder="مثال: mahtab یا user@example.com"
-                  className="w-full px-4 py-3 pr-11 text-sm rounded-xl bg-white/5 border border-white/15 text-white placeholder:text-slate-500 backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 focus:border-cyan-400/60 transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+                  dir="ltr"
+                  placeholder="e.g. mahtab or user@example.com"
+                  className={`${getInputClass('username', 'pr-11 pl-4 text-left')} font-mono`}
                 />
                 <User className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
               </div>
+              {fieldErrors.username && (
+                <p className="text-xs text-rose-400 mt-1.5 flex items-center gap-1 font-medium">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fieldErrors.username}</span>
+                </p>
+              )}
             </div>
 
             {/* Password */}
@@ -89,9 +132,9 @@ const Login = () => {
                   name="password"
                   value={formData.password}
                   onChange={handleChange}
-                  required
-                  placeholder="رمز عبور حساب خود را وارد کنید"
-                  className="w-full px-4 py-3 pr-11 pl-11 text-sm rounded-xl bg-white/5 border border-white/15 text-white placeholder:text-slate-500 backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 focus:border-cyan-400/60 transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+                  dir="ltr"
+                  placeholder="••••••••"
+                  className={`${getInputClass('password', 'pr-11 pl-11 text-left')} font-mono`}
                 />
                 <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                 <button
@@ -102,13 +145,19 @@ const Login = () => {
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              {fieldErrors.password && (
+                <p className="text-xs text-rose-400 mt-1.5 flex items-center gap-1 font-medium">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fieldErrors.password}</span>
+                </p>
+              )}
             </div>
 
             {/* Submit Button */}
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3.5 mt-2 rounded-xl glass-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed text-sm"
+              className="w-full py-3.5 mt-2 rounded-xl glass-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed text-sm font-semibold"
             >
               {isLoading ? (
                 <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
