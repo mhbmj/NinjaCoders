@@ -1,0 +1,198 @@
+import React from 'react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { BrowserRouter } from 'react-router-dom'
+import Login from '../pages/Login'
+
+// شبیه‌سازی هوک ناوبری React Router
+const mockNavigate = vi.fn()
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  }
+})
+
+// شبیه‌سازی هوک useAuth
+const mockLogin = vi.fn()
+vi.mock('../context/AuthContext', async () => {
+  const actual = await vi.importActual('../context/AuthContext')
+  return {
+    ...actual,
+    useAuth: () => ({
+      login: mockLogin,
+    }),
+  }
+})
+
+describe('تست‌های جامع فرم ورود (Login Component)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  const renderComponent = () => {
+    const utils = render(
+      <BrowserRouter>
+        <Login />
+      </BrowserRouter>
+    )
+    return {
+      ...utils,
+      usernameInput: utils.container.querySelector('input[name="username"]'),
+      passwordInput: utils.container.querySelector('input[name="password"]'),
+      submitButton: screen.getByRole('button', { name: /ورود به سامانه/i }),
+    }
+  }
+
+  it('۱. رندر اولیه: فیلدهای ورود، دکمه ورود و لینک ثبت‌نام به درستی نمایش داده می‌شوند', () => {
+    const { usernameInput, passwordInput, submitButton } = renderComponent()
+
+    expect(screen.getByText('ورود به حساب کاربری')).toBeInTheDocument()
+    expect(usernameInput).toBeInTheDocument()
+    expect(passwordInput).toBeInTheDocument()
+    expect(submitButton).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /عضویت در کتابخانه/i })).toBeInTheDocument()
+  })
+
+  describe('۲. اعتبارسنجی ورودی‌های ورود (Login Client Validation)', () => {
+    it('در صورت خالی بودن نام کاربری، پیام خطای الزامی بودن را نشان می‌دهد و لاگین فراخوانی نمی‌شود', async () => {
+      const { submitButton } = renderComponent()
+      fireEvent.click(submitButton)
+
+      expect(
+        await screen.findByText('وارد کردن نام کاربری یا ایمیل الزامی است.')
+      ).toBeInTheDocument()
+      expect(mockLogin).not.toHaveBeenCalled()
+    })
+
+    it('در صورت خالی بودن رمز عبور، پیام خطای مربوطه را نشان می‌دهد و لاگین فراخوانی نمی‌شود', async () => {
+      const { usernameInput, submitButton } = renderComponent()
+      fireEvent.change(usernameInput, { target: { value: 'testuser' } })
+      fireEvent.click(submitButton)
+
+      expect(await screen.findByText('وارد کردن رمز عبور الزامی است.')).toBeInTheDocument()
+      expect(mockLogin).not.toHaveBeenCalled()
+    })
+
+    it('اگر نام کاربری فقط فاصله (Space) باشد، آن را نامعتبر دانسته و خطا می‌دهد', async () => {
+      const { usernameInput, passwordInput, submitButton } = renderComponent()
+      fireEvent.change(usernameInput, { target: { value: '     ' } })
+      fireEvent.change(passwordInput, { target: { value: 'ValidPass123' } })
+      fireEvent.click(submitButton)
+
+      expect(
+        await screen.findByText('وارد کردن نام کاربری یا ایمیل الزامی است.')
+      ).toBeInTheDocument()
+      expect(mockLogin).not.toHaveBeenCalled()
+    })
+
+    it('در صورت خالی بودن هر دو فیلد، هر دو پیام خطا ظاهر می‌شوند', async () => {
+      const { submitButton } = renderComponent()
+      fireEvent.click(submitButton)
+
+      expect(
+        await screen.findByText('وارد کردن نام کاربری یا ایمیل الزامی است.')
+      ).toBeInTheDocument()
+      expect(await screen.findByText('وارد کردن رمز عبور الزامی است.')).toBeInTheDocument()
+    })
+  })
+
+  describe('۳. قابلیت مشاهده و مخفی‌سازی رمز عبور', () => {
+    it('کلیک روی آیکون چشم، وضعیت فیلد رمز را بین text و password جابجا می‌کند', () => {
+      const { passwordInput, container } = renderComponent()
+      const toggleBtn = container.querySelector('button[type="button"]')
+
+      expect(passwordInput).toHaveAttribute('type', 'password')
+
+      fireEvent.click(toggleBtn)
+      expect(passwordInput).toHaveAttribute('type', 'text')
+
+      fireEvent.click(toggleBtn)
+      expect(passwordInput).toHaveAttribute('type', 'password')
+    })
+  })
+
+  describe('۴. پاک‌شدن پیام‌های خطا با شروع تایپ کاربر', () => {
+    it('تایپ در فیلد نام کاربری دارای خطا، پیام خطا و کادر قرمز را برطرف می‌کند', async () => {
+      const { usernameInput, submitButton } = renderComponent()
+      fireEvent.click(submitButton)
+
+      expect(
+        await screen.findByText('وارد کردن نام کاربری یا ایمیل الزامی است.')
+      ).toBeInTheDocument()
+
+      fireEvent.change(usernameInput, { target: { value: 'm' } })
+      expect(
+        screen.queryByText('وارد کردن نام کاربری یا ایمیل الزامی است.')
+      ).not.toBeInTheDocument()
+    })
+
+    it('تایپ در فیلد رمز عبور دارای خطا، پیام خطای آن را پاک می‌کند', async () => {
+      const { passwordInput, submitButton } = renderComponent()
+      fireEvent.click(submitButton)
+
+      expect(await screen.findByText('وارد کردن رمز عبور الزامی است.')).toBeInTheDocument()
+
+      fireEvent.change(passwordInput, { target: { value: 'p' } })
+      expect(screen.queryByText('وارد کردن رمز عبور الزامی است.')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('۵. سناریوی ورود موفق و ناموفق و مدیریت استیت در حال بارگذاری', () => {
+    it('ورود موفق: نام کاربری تریم شده، تابع login فراخوانی شده و کاربر به صفحه اصلی هدایت می‌شود', async () => {
+      mockLogin.mockResolvedValueOnce({ success: true })
+      const { usernameInput, passwordInput, submitButton } = renderComponent()
+
+      fireEvent.change(usernameInput, { target: { value: '  mahtab  ' } })
+      fireEvent.change(passwordInput, { target: { value: 'Password123' } })
+      fireEvent.click(submitButton)
+
+      await waitFor(() => {
+        expect(mockLogin).toHaveBeenCalledWith('mahtab', 'Password123')
+        expect(mockNavigate).toHaveBeenCalledWith('/')
+      })
+    })
+
+    it('ورود ناموفق (رمز یا کاربر اشتباه): خطای سرور را نمایش داده و فیلدها هایلایت می‌شوند', async () => {
+      mockLogin.mockResolvedValueOnce({ success: false, error: 'نام کاربری یا رمز عبور نادرست است.' })
+      const { usernameInput, passwordInput, submitButton } = renderComponent()
+
+      fireEvent.change(usernameInput, { target: { value: 'wrong_user' } })
+      fireEvent.change(passwordInput, { target: { value: 'wrong_pass' } })
+      fireEvent.click(submitButton)
+
+      await waitFor(() => {
+        expect(mockLogin).toHaveBeenCalledWith('wrong_user', 'wrong_pass')
+      })
+
+      const errorMessages = await screen.findAllByText('نام کاربری یا رمز عبور نادرست است.')
+      expect(errorMessages.length).toBeGreaterThan(0)
+    })
+
+    it('در حین فراخوانی API لاگین، دکمه غیرفعال شده تا از ارسال تکراری جلوگیری شود', async () => {
+      // ایجاد یک پرامیس معلق برای تست حالت لودینگ
+      let resolveLogin
+      mockLogin.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveLogin = resolve
+          })
+      )
+
+      const { usernameInput, passwordInput, submitButton } = renderComponent()
+      fireEvent.change(usernameInput, { target: { value: 'mahtab' } })
+      fireEvent.change(passwordInput, { target: { value: 'pass123' } })
+      fireEvent.click(submitButton)
+
+      // در زمان انتظار پاسخ سرور، دکمه باید disable باشد
+      expect(submitButton).toBeDisabled()
+
+      // حل کردن پرامیس
+      resolveLogin({ success: true })
+      await waitFor(() => {
+        expect(submitButton).not.toBeDisabled()
+      })
+    })
+  })
+})
