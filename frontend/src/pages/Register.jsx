@@ -233,12 +233,11 @@ const Register = () => {
           {/* ======================= مرحله اول: ایمیل یا شماره موبایل ======================= */}
           {step === 1 && (
             <form onSubmit={handleNextStep} className="space-y-6" noValidate>
-              {/* Floating notch input style */}
-              <div className="relative pt-2">
-                <label className="absolute -top-1.5 right-4 px-2 bg-white dark:bg-slate-900 text-xs font-bold text-teal-600 dark:text-teal-400 rounded-md z-10 border border-teal-200/60 dark:border-teal-500/30">
+              {/* Outlined Notch input style */}
+              <div className="relative mt-4">
+                <label className="absolute top-0 right-4 -translate-y-1/2 px-2 bg-white dark:bg-slate-900 text-xs font-bold text-teal-600 dark:text-teal-400 z-10 select-none pointer-events-none">
                   {authMethod === 'email' ? 'ایمیل' : 'شماره موبایل'}
                 </label>
-                <div className="relative">
                   <input
                     type={authMethod === 'email' ? 'email' : 'tel'}
                     name="identifier"
@@ -260,7 +259,6 @@ const Register = () => {
                   ) : (
                     <Phone className="w-5 h-5 text-teal-600 dark:text-teal-400 absolute right-3.5 top-3.5" />
                   )}
-                </div>
                 {fieldErrors.identifier && (
                   <p className="text-xs text-rose-600 dark:text-rose-400 mt-2 flex items-center gap-1 font-semibold">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
