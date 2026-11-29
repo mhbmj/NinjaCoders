@@ -8,7 +8,8 @@ const Register = () => {
   const [formData, setFormData] = useState({
     username: '',
     email: '',
-    full_name: '',
+    first_name: '',
+    last_name: '',
     password: '',
     confirmPassword: '',
   })
@@ -42,7 +43,8 @@ const Register = () => {
     const result = await register({
       username: formData.username.trim(),
       email: formData.email.trim(),
-      full_name: formData.full_name.trim(),
+      first_name: formData.first_name.trim(),
+      last_name: formData.last_name.trim(),
       password: formData.password,
     })
     setIsLoading(false)
@@ -75,21 +77,40 @@ const Register = () => {
 
           {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Full Name */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                نام و نام خانوادگی
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  name="full_name"
-                  value={formData.full_name}
-                  onChange={handleChange}
-                  placeholder="مثال: مهتاب مروج"
-                  className="w-full px-4 py-2.5 pr-11 text-sm rounded-xl bg-white/5 border border-white/15 text-white placeholder:text-slate-500 backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 focus:border-cyan-400/60 transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
-                />
-                <User className="w-4 h-4 text-slate-400 absolute right-4 top-3" />
+            {/* First Name & Last Name (Side by Side) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  نام
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    name="first_name"
+                    value={formData.first_name}
+                    onChange={handleChange}
+                    placeholder="مثال: مهتاب"
+                    className="w-full px-3.5 py-2.5 pr-10 text-sm rounded-xl bg-white/5 border border-white/15 text-white placeholder:text-slate-500 backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 focus:border-cyan-400/60 transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+                  />
+                  <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                  نام خانوادگی
+                </label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    name="last_name"
+                    value={formData.last_name}
+                    onChange={handleChange}
+                    placeholder="مثال: مروج"
+                    className="w-full px-3.5 py-2.5 pr-10 text-sm rounded-xl bg-white/5 border border-white/15 text-white placeholder:text-slate-500 backdrop-blur-md focus:outline-none focus:ring-2 focus:ring-cyan-400/40 focus:border-cyan-400/60 transition-all shadow-[inset_0_1px_1px_0_rgba(255,255,255,0.1)]"
+                  />
+                  <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
+                </div>
               </div>
             </div>
 

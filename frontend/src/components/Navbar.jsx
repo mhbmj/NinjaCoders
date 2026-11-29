@@ -94,7 +94,9 @@ const Navbar = () => {
               <div className="flex items-center gap-2.5 px-4 py-2 rounded-xl bg-white/10 border border-white/15 backdrop-blur-md">
                 <User className="w-4 h-4 text-slate-300" />
                 <span className="text-sm font-medium text-slate-200">
-                  {user?.full_name || user?.username || 'کاربر'}
+                  {user?.first_name
+                    ? `${user.first_name} ${user.last_name || ''}`.trim()
+                    : user?.full_name || user?.username || 'کاربر'}
                 </span>
                 {getRoleBadge(role)}
               </div>
