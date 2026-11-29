@@ -7,163 +7,45 @@
     font-family: 'Vazirmatn', sans-serif;
     margin: 0;
     padding: 0;
-    background-color: #0b0f19;
-    color: #0f172a;
     min-height: 100vh;
     overflow-x: hidden;
   }
 }
 
 /* =========================================================
-   LIQUID GLASS DESIGN SYSTEM (Inspired by bilalgursen/liquid-glass)
-   Frosted Glass, Specular Highlights & Ambient Refraction
+   LIQUID GLASS DESIGN SYSTEM (Adaptive Light & Dark Modes)
    ========================================================= */
 
 @layer components {
-  /* Frosted Glass Base Panel */
+  /* Frosted Glass Header / Navbar */
   .glass-panel {
-    background: rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(24px) saturate(190%);
-    -webkit-backdrop-filter: blur(24px) saturate(190%);
-    border: 1px solid rgba(255, 255, 255, 0.75);
-    border-top: 1px solid rgba(255, 255, 255, 0.95);
-    box-shadow:
-      0 12px 40px -8px rgba(15, 23, 42, 0.08),
-      0 4px 16px -2px rgba(15, 23, 42, 0.04),
-      inset 0 1px 1px 0 rgba(255, 255, 255, 0.9),
-      inset 0 -1px 2px 0 rgba(0, 0, 0, 0.03);
+    @apply bg-white/80 dark:bg-slate-900/60
+           backdrop-blur-xl
+           border border-white/90 dark:border-white/10
+           shadow-lg shadow-slate-200/50 dark:shadow-[0_16px_36px_-10px_rgba(0,0,0,0.5)];
   }
 
-  /* Liquid Glass Card */
+  /* Liquid Glass Main Card Surface */
   .glass-card {
-    position: relative;
-    background: rgba(255, 255, 255, 0.68);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    border: 1px solid rgba(255, 255, 255, 0.65);
-    border-top: 1px solid rgba(255, 255, 255, 0.95);
-    border-radius: 1.25rem;
-    box-shadow:
-      0 10px 30px -6px rgba(15, 23, 42, 0.06),
-      inset 0 1px 2px 0 rgba(255, 255, 255, 0.85);
-    transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .glass-card:hover {
-    background: rgba(255, 255, 255, 0.78);
-    transform: translateY(-3px);
-    box-shadow:
-      0 20px 45px -10px rgba(37, 99, 235, 0.12),
-      0 8px 20px -4px rgba(15, 23, 42, 0.04),
-      inset 0 1px 2px 0 rgba(255, 255, 255, 0.95);
-    border-color: rgba(255, 255, 255, 0.85);
-  }
-
-  /* Dark Tinted Glass Card (For featured/hero components) */
-  .glass-card-dark {
-    position: relative;
-    background: rgba(15, 23, 42, 0.65);
-    backdrop-filter: blur(28px) saturate(190%);
-    -webkit-backdrop-filter: blur(28px) saturate(190%);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    border-top: 1px solid rgba(255, 255, 255, 0.25);
-    border-radius: 1.5rem;
-    box-shadow:
-      0 24px 50px -12px rgba(0, 0, 0, 0.35),
-      inset 0 1px 1px 0 rgba(255, 255, 255, 0.2),
-      inset 0 -1px 2px 0 rgba(0, 0, 0, 0.2);
-    color: #ffffff;
+    @apply bg-white/85 dark:bg-slate-900/65
+           backdrop-blur-2xl
+           border border-white/90 dark:border-white/10
+           shadow-xl shadow-slate-200/60 dark:shadow-[0_24px_50px_-12px_rgba(0,0,0,0.55)]
+           rounded-3xl transition-all duration-300;
   }
 
   /* Liquid Glass Buttons */
   .glass-btn-primary {
-    position: relative;
-    overflow: hidden;
-    background: linear-gradient(135deg, rgba(37, 99, 235, 0.88), rgba(79, 70, 229, 0.92));
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    color: #ffffff;
-    font-weight: 600;
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-top: 1px solid rgba(255, 255, 255, 0.55);
-    border-radius: 0.875rem;
-    box-shadow:
-      0 8px 20px -4px rgba(37, 99, 235, 0.35),
-      inset 0 1px 1px 0 rgba(255, 255, 255, 0.4);
-    transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-
-  .glass-btn-primary:hover {
-    background: linear-gradient(135deg, rgba(37, 99, 235, 0.98), rgba(79, 70, 229, 0.98));
-    transform: translateY(-1.5px);
-    box-shadow:
-      0 12px 28px -4px rgba(37, 99, 235, 0.45),
-      inset 0 1px 2px 0 rgba(255, 255, 255, 0.6);
-  }
-
-  .glass-btn-primary:active {
-    transform: scale(0.97);
-  }
-
-  .glass-btn-secondary {
-    position: relative;
-    background: rgba(255, 255, 255, 0.5);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    color: #1e293b;
-    font-weight: 500;
-    border: 1px solid rgba(255, 255, 255, 0.6);
-    border-top: 1px solid rgba(255, 255, 255, 0.85);
-    border-radius: 0.875rem;
-    box-shadow:
-      0 4px 12px -2px rgba(15, 23, 42, 0.05),
-      inset 0 1px 1px 0 rgba(255, 255, 255, 0.7);
-    transition: all 0.2s ease;
-  }
-
-  .glass-btn-secondary:hover {
-    background: rgba(255, 255, 255, 0.75);
-    border-color: rgba(255, 255, 255, 0.9);
-    color: #0f172a;
-    transform: translateY(-1px);
-  }
-
-  /* Liquid Glass Input */
-  .glass-input {
-    background: rgba(255, 255, 255, 0.6);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid rgba(203, 213, 225, 0.6);
-    border-top: 1px solid rgba(255, 255, 255, 0.9);
-    border-radius: 0.875rem;
-    box-shadow:
-      inset 0 1px 3px 0 rgba(15, 23, 42, 0.03),
-      0 2px 8px 0 rgba(0, 0, 0, 0.02);
-    transition: all 0.2s ease;
-  }
-
-  .glass-input:focus {
-    background: rgba(255, 255, 255, 0.85);
-    border-color: rgba(59, 130, 246, 0.8);
-    box-shadow:
-      0 0 0 3px rgba(59, 130, 246, 0.15),
-      inset 0 1px 2px 0 rgba(255, 255, 255, 0.8);
-    outline: none;
-  }
-
-  /* Liquid Glass Badge */
-  .glass-badge {
-    background: rgba(255, 255, 255, 0.55);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.7);
-    border-top: 1px solid rgba(255, 255, 255, 0.9);
-    box-shadow: inset 0 1px 1px 0 rgba(255, 255, 255, 0.7);
+    @apply relative overflow-hidden
+           bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700
+           text-white font-semibold
+           border border-white/30 dark:border-white/20
+           rounded-2xl shadow-lg shadow-blue-500/25 active:scale-95 transition-all;
   }
 }
 
 /* =========================================================
-   ANIMATED LIQUID ORBS & BACKGROUND SHIMMER
+   ANIMATED LIQUID ORBS
    ========================================================= */
 
 @keyframes orb-float-1 {
@@ -171,7 +53,7 @@
     transform: translate(0px, 0px) scale(1);
   }
   33% {
-    transform: translate(40px, -60px) scale(1.1);
+    transform: translate(40px, -50px) scale(1.08);
   }
   66% {
     transform: translate(-30px, 30px) scale(0.95);
@@ -183,10 +65,10 @@
     transform: translate(0px, 0px) scale(1);
   }
   33% {
-    transform: translate(-50px, 50px) scale(1.15);
+    transform: translate(-45px, 45px) scale(1.1);
   }
   66% {
-    transform: translate(40px, -40px) scale(0.9);
+    transform: translate(35px, -35px) scale(0.92);
   }
 }
 
@@ -195,18 +77,18 @@
     transform: translate(0px, 0px) scale(1);
   }
   50% {
-    transform: translate(60px, 40px) scale(1.08);
+    transform: translate(50px, 35px) scale(1.06);
   }
 }
 
 .animate-orb-1 {
-  animation: orb-float-1 18s ease-in-out infinite;
+  animation: orb-float-1 20s ease-in-out infinite;
 }
 
 .animate-orb-2 {
-  animation: orb-float-2 22s ease-in-out infinite;
+  animation: orb-float-2 24s ease-in-out infinite;
 }
 
 .animate-orb-3 {
-  animation: orb-float-3 25s ease-in-out infinite;
+  animation: orb-float-3 26s ease-in-out infinite;
 }
