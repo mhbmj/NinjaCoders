@@ -296,12 +296,7 @@ const Register = () => {
 
                 <button
                   type="button"
-                  onClick={() =>
-                    toast('ورود با حساب سازمانی گوگل در فاز بعدی فعال می‌شود.', {
-                      icon: 'ℹ️',
-                    })
-                  }
-                  className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white underline underline-offset-4 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:underline cursor-pointer"
                 >
                   <span>ثبت‌نام با گوگل</span>
                   <svg className="w-4 h-4" viewBox="0 0 24 24">
