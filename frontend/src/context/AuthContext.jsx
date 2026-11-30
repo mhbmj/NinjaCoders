@@ -1,0 +1,133 @@
+import React, { createContext, useContext, useState, useEffect } from 'react'
+import axiosClient from '../api/axiosClient'
+import toast from 'react-hot-toast'
+
+const AuthContext = createContext(null)
+
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(() => {
+    const savedUser = localStorage.getItem('user_info')
+    return savedUser ? JSON.parse(savedUser) : null
+  })
+  const [token, setToken] = useState(() => localStorage.getItem('access_token') || null)
+  const [loading, setLoading] = useState(true)
+
+  // بارگذاری و اعتبارسنجی اولیه وضعیت ورود
+  useEffect(() => {
+    const initAuth = async () => {
+      const storedToken = localStorage.getItem('access_token')
+      if (storedToken) {
+        try {
+          const res = await axiosClient.get('/auth/me/')
+          setUser(res.data)
+          localStorage.setItem('user_info', JSON.stringify(res.data))
+        } catch (err) {
+          // در صورت بروز خطا، داده‌های ذخیره شده حفظ می‌شوند تا در حالت آفلاین/توسعه مشکلی پیش نیاید
+          console.warn('Could not refresh profile from server:', err)
+        }
+      }
+      setLoading(false)
+    }
+
+    initAuth()
+  }, [])
+
+  // عملیات ورود
+  const login = async (username, password) => {
+    try {
+      const res = await axiosClient.post('/auth/login/', { username, password })
+      const { access, refresh, user: userData } = res.data
+
+      localStorage.setItem('access_token', access)
+      if (refresh) localStorage.setItem('refresh_token', refresh)
+      if (userData) {
+        localStorage.setItem('user_info', JSON.stringify(userData))
+        setUser(userData)
+      } else {
+        // در صورتی که پاسخ صرفاً توکن‌ها را برگرداند
+        const meRes = await axiosClient.get('/auth/me/', {
+          headers: { Authorization: `Bearer ${access}` },
+        })
+        localStorage.setItem('user_info', JSON.stringify(meRes.data))
+        setUser(meRes.data)
+      }
+
+      setToken(access)
+      toast.success('با موفقیت وارد شدید!')
+      return { success: true }
+    } catch (error) {
+      const message =
+        error.response?.data?.detail ||
+        error.response?.data?.message ||
+        'نام کاربری یا رمز عبور اشتباه است.'
+      toast.error(message)
+      return { success: false, error: message }
+    }
+  }
+
+  // عملیات ثبت‌نام
+  const register = async (userData) => {
+    try {
+      const res = await axiosClient.post('/auth/register/', userData)
+      toast.success('ثبت‌نام با موفقیت انجام شد! اکنون می‌توانید وارد شوید.')
+      return { success: true, data: res.data }
+    } catch (error) {
+      let errorMessage = 'خطا در ثبت‌نام. لطفاً اطلاعات را بررسی کنید.'
+      if (error.response?.data) {
+        const errors = error.response.data
+        if (typeof errors === 'object') {
+          const firstKey = Object.keys(errors)[0]
+          const firstVal = Array.isArray(errors[firstKey]) ? errors[firstKey][0] : errors[firstKey]
+          errorMessage = `${firstKey}: ${firstVal}`
+        } else if (typeof errors === 'string') {
+          errorMessage = errors
+        }
+      }
+      toast.error(errorMessage)
+      return { success: false, error: errorMessage, fieldErrors: error.response?.data }
+    }
+  }
+
+  // عملیات خروج
+  const logout = () => {
+    localStorage.removeItem('access_token')
+    localStorage.removeItem('refresh_token')
+    localStorage.removeItem('user_info')
+    setUser(null)
+    setToken(null)
+    toast.success('با موفقیت خارج شدید.')
+  }
+
+  // نقش‌های کاربر
+  const role = user?.role || 'GUEST'
+  const isLibrarian = role === 'LIBRARIAN' || role === 'ADMIN'
+  const isAdmin = role === 'ADMIN'
+  const isAuthenticated = !!token
+
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        token,
+        loading,
+        login,
+        register,
+        logout,
+        isAuthenticated,
+        isLibrarian,
+        isAdmin,
+        role,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  )
+}
+
+export const useAuth = () => {
+  const context = useContext(AuthContext)
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider')
+  }
+  return context
+}

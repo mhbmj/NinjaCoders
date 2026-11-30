@@ -1,0 +1,187 @@
+import React, { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { BookOpen, Search, PlusCircle, Calendar, User, ArrowLeft } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import axiosClient from '../api/axiosClient'
+
+const Home = () => {
+  const { isLibrarian } = useAuth()
+  const [resources, setResources] = useState([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [searchQuery, setSearchQuery] = useState('')
+
+  useEffect(() => {
+    const fetchResources = async () => {
+      try {
+        const res = await axiosClient.get('/resources/')
+        const data = Array.isArray(res.data) ? res.data : res.data?.results || []
+        setResources(data)
+      } catch (err) {
+        console.warn('Could not load resources from backend:', err)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    fetchResources()
+  }, [])
+
+  const filteredResources = resources.filter((item) =>
+    item.title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+    item.authors?.some((a) => a.name?.toLowerCase().includes(searchQuery.toLowerCase()))
+  )
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
+      {/* Hero Liquid Glass Card */}
+      <div className="glass-card p-8 sm:p-12 mb-10 overflow-hidden">
+        {/* Glow accents */}
+        <div className="absolute top-0 right-0 w-80 h-80 bg-blue-500/10 dark:bg-blue-500/20 rounded-full blur-[80px] pointer-events-none" />
+        <div className="absolute bottom-0 left-0 w-80 h-80 bg-indigo-500/10 dark:bg-indigo-500/15 rounded-full blur-[80px] pointer-events-none" />
+
+        <div className="relative z-10 max-w-2xl">
+          <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-slate-900 dark:text-white mb-4 leading-tight">
+            بایگانی هوشمند و دسترسی به منابع دیجیتال
+          </h1>
+
+          <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base leading-relaxed mb-8 font-medium">
+            سامانه یکپارچه جست‌وجو، نگهداری و مطالعه امن اسناد و کتب الکترونیکی با پشتیبانی از فرمت‌های استاندارد PDF و EPUB
+          </p>
+
+          {/* Liquid Glass Search Box */}
+          <div className="relative max-w-xl group">
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="جست‌وجو در عنوان کتاب، پدیدآورنده یا موضوع..."
+              className="w-full bg-white/90 dark:bg-slate-900/70 border border-slate-300/80 dark:border-white/20 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm rounded-2xl py-3.5 pr-12 pl-4 backdrop-blur-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-cyan-400/40 focus:border-blue-600 dark:focus:border-cyan-400 transition-all"
+            />
+            <Search className="w-5 h-5 text-slate-400 group-focus-within:text-blue-600 dark:group-focus-within:text-cyan-400 absolute right-4 top-4 transition-colors" />
+          </div>
+        </div>
+      </div>
+
+      {/* Catalog Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
+        <div>
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
+            <span>کاتالوگ و منابع موجود</span>
+            <span className="text-xs px-2.5 py-1 rounded-full bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-white/10 font-medium">
+              {isLoading ? 'در حال بارگذاری...' : `${filteredResources.length} عنوان`}
+            </span>
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+            منابع منتشرشده و قابل مطالعه بر اساس سطح دسترسی شما
+          </p>
+        </div>
+
+        {isLibrarian && (
+          <Link
+            to="/create-resource"
+            className="glass-btn-primary inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>ثبت کتاب جدید</span>
+          </Link>
+        )}
+      </div>
+
+      {/* Resource Grid / Loading / Empty State */}
+      {isLoading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+          {[1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className="glass-card p-4 rounded-2xl animate-pulse"
+            >
+              <div className="w-full h-52 bg-slate-200/70 dark:bg-white/10 rounded-xl mb-4" />
+              <div className="h-4 bg-slate-200/80 dark:bg-white/15 rounded w-3/4 mb-2" />
+              <div className="h-3 bg-slate-200/60 dark:bg-white/10 rounded w-1/2" />
+            </div>
+          ))}
+        </div>
+      ) : filteredResources.length > 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+          {filteredResources.map((item) => (
+            <div
+              key={item.id}
+              className="glass-card group overflow-hidden !rounded-2xl hover:scale-[1.02] transition-all duration-300 flex flex-col justify-between"
+            >
+              {/* Cover area */}
+              <div className="h-52 bg-slate-100 dark:bg-slate-900/80 relative flex items-center justify-center overflow-hidden border-b border-slate-100 dark:border-white/5">
+                {item.cover_image ? (
+                  <img
+                    src={item.cover_image}
+                    alt={item.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  />
+                ) : (
+                  <div className="text-slate-400 dark:text-slate-500 flex flex-col items-center gap-2">
+                    <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600" />
+                    <span className="text-xs">بدون تصویر جلد</span>
+                  </div>
+                )}
+                {/* Format pill */}
+                <span className="absolute top-3 left-3 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md text-blue-700 dark:text-cyan-300 border border-slate-200 dark:border-white/15 text-[10px] uppercase font-bold px-2.5 py-0.5 rounded-full shadow-sm">
+                  {item.file_type || 'PDF'}
+                </span>
+              </div>
+
+              {/* Meta details */}
+              <div className="p-5 flex-1 flex flex-col justify-between">
+                <div>
+                  <h3
+                    className="font-bold text-slate-900 dark:text-white text-base mb-1.5 line-clamp-1 group-hover:text-blue-600 dark:group-hover:text-cyan-300 transition-colors"
+                    title={item.title}
+                  >
+                    {item.title}
+                  </h3>
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mb-3">
+                    <User className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+                    <span className="line-clamp-1">
+                      {item.authors?.map((a) => a.name).join('، ') || 'نویسنده نامشخص'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-slate-100 dark:border-white/10 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span className="inline-flex items-center gap-1 text-[11px]">
+                    <Calendar className="w-3 h-3 text-slate-400 dark:text-slate-500" />
+                    {item.publication_year || 'نامشخص'}
+                  </span>
+                  <span className="text-blue-600 dark:text-cyan-400 font-medium inline-flex items-center gap-1 group-hover:translate-x-[-2px] transition-transform">
+                    <span>مشاهده</span>
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        /* Empty state */
+        <div className="glass-card p-12 text-center max-w-lg mx-auto my-12">
+          <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-200/80 dark:bg-cyan-500/10 dark:border-cyan-400/30 flex items-center justify-center text-blue-600 dark:text-cyan-300 mx-auto mb-4 shadow-sm backdrop-blur-xl">
+            <BookOpen className="w-8 h-8" />
+          </div>
+          <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">هنوز منبعی ثبت نشده است</h3>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
+            کتابداران و مدیران می‌توانند از طریق دکمه زیر، اولین کتاب یا سند دیجیتال را همراه با فایل PDF/EPUB بارگذاری نمایند.
+          </p>
+          {isLibrarian && (
+            <Link
+              to="/create-resource"
+              className="glass-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>بارگذاری اولین کتاب</span>
+            </Link>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default Home
