@@ -168,7 +168,7 @@ const ForgotPassword = () => {
           {step === 1 && (
             <form onSubmit={handleSendCode} className="space-y-5" noValidate>
               <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed font-semibold">
-                آدرس ایمیل یا نام کاربری خود را وارد نمایید تا دستورالعمل تنظیم مجدد رمز برای شما ارسال شود.
+                آدرس ایمیل یا نام کاربری خود را وارد نمایید تا رمز یکبار مصرف برای شما ارسال شود.
               </p>
 
               <div>

@@ -39,7 +39,7 @@ describe('تست‌های جامع صفحه اختصاصی بازیابی رمز
 
       expect(screen.getByText('بازیابی رمز عبور')).toBeInTheDocument()
       expect(
-        screen.getByText('آدرس ایمیل یا نام کاربری خود را وارد نمایید تا دستورالعمل تنظیم مجدد رمز برای شما ارسال شود.')
+        screen.getByText('آدرس ایمیل یا نام کاربری خود را وارد نمایید تا رمز یکبار مصرف برای شما ارسال شود.')
       ).toBeInTheDocument()
       expect(screen.getByPlaceholderText('name@example.com')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /ارسال کد تایید/i })).toBeInTheDocument()
