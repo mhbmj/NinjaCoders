@@ -10,8 +10,8 @@ User = get_user_model()
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ("id", "username", "email", "role", "phone_number",
-                  "account_status", "date_joined")
+        fields = ("id", "username", "email", "first_name", "last_name",
+                  "role", "phone_number", "account_status", "date_joined")
         read_only_fields = fields
 
 
@@ -20,7 +20,8 @@ class RegisterSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ("username", "email", "password", "phone_number")
+        fields = ("username", "email", "password", "first_name",
+                  "last_name", "phone_number")
 
     def validate_email(self, value):
         if User.objects.filter(email__iexact=value).exists():
