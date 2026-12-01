@@ -247,7 +247,7 @@ const Register = () => {
                     required
                     dir="ltr"
                     placeholder={
-                      authMethod === 'email' ? 'name@example.com' : '۰۹*********'
+                      authMethod === 'email' ? 'name@example.com' : '09*********'
                     }
                     className={`${getInputClass('identifier', 'pr-11 pl-4 text-left')} font-mono`}
                   />
