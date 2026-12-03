@@ -1,6 +1,8 @@
 from rest_framework import generics, permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 
 from .serializers import (CustomTokenObtainPairSerializer,
@@ -27,3 +29,20 @@ class MeView(APIView):
 
     def get(self, request):
         return Response(UserSerializer(request.user).data)
+
+
+class LogoutView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        refresh = request.data.get("refresh")
+        if not refresh:
+            return Response({"detail": "رفرش‌توکن ارسال نشده است."}, status=400)
+        try:
+            token = RefreshToken(refresh)
+        except TokenError:
+            return Response({"detail": "رفرش‌توکن نامعتبر است."}, status=400)
+        if str(token.get("user_id")) != str(request.user.id):
+            return Response({"detail": "رفرش‌توکن نامعتبر است."}, status=400)
+        token.blacklist()
+        return Response({"detail": "با موفقیت خارج شدید."}, status=200)
