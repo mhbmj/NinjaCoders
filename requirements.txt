@@ -120,3 +120,6 @@ webcolors==25.10.0
 webencodings==0.5.1
 websocket-client==1.9.0
 Werkzeug==3.1.9
+Django==6.1.3
+djangorestframework==3.18.3
+django-cors-headers==4.9.0
