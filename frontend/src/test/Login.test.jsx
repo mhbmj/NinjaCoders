@@ -197,21 +197,12 @@ describe('تست‌های جامع فرم ورود (Login Component)', () => {
   })
 
   describe('۶. فرآیند فراموشی رمز عبور (Forgot Password)', () => {
-    it('کلیک روی فراموشی رمز عبور، مودال بازیابی را باز کرده و امکان ارسال ایمیل را فراهم می‌کند', () => {
+    it('لینک فراموشی رمز عبور به صفحه اختصاصی بازیابی رمز عبور متصل است', () => {
       renderComponent()
 
-      // کلیک روی دکمه فراموشی رمز عبور
-      const forgotLink = screen.getByRole('button', { name: /فراموشی رمز عبور؟/i })
-      fireEvent.click(forgotLink)
-
-      expect(screen.getByText('بازیابی رمز عبور')).toBeInTheDocument()
-      expect(screen.getByPlaceholderText('name@example.com')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: /ارسال لینک/i })).toBeInTheDocument()
-
-      // بستن مودال
-      const cancelBtn = screen.getByRole('button', { name: /انصراف/i })
-      fireEvent.click(cancelBtn)
-      expect(screen.queryByText('بازیابی رمز عبور')).not.toBeInTheDocument()
+      const forgotLink = screen.getByRole('link', { name: /فراموشی رمز عبور؟/i })
+      expect(forgotLink).toBeInTheDocument()
+      expect(forgotLink).toHaveAttribute('href', '/forgot-password')
     })
   })
 })
