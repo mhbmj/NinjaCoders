@@ -1,13 +1,14 @@
 
 import os
 import tempfile
-from io import BytesIO
+from io import BytesIO, StringIO
 from zipfile import ZIP_STORED, ZipFile
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
@@ -508,3 +509,121 @@ class ResourceAPITests(APITestCase):
             archived_resource.status,
             DigitalResource.Status.ARCHIVED
         )
+
+
+class SeedDataTests(TestCase):
+
+    def run_seed_command(self):
+        output = StringIO()
+        call_command("seed_data", stdout=output)
+        return output.getvalue()
+
+    def test_seed_command_creates_expected_users_and_books(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+
+                self.run_seed_command()
+
+                self.assertEqual(
+                    User.objects.filter(role=User.Role.ADMIN).count(),
+                    1
+                )
+
+                self.assertEqual(
+                    User.objects.filter(role=User.Role.LIBRARIAN).count(),
+                    2
+                )
+
+                self.assertEqual(
+                    User.objects.filter(role=User.Role.MEMBER).count(),
+                    2
+                )
+
+                self.assertEqual(
+                    DigitalResource.objects.count(),
+                    5
+                )
+
+                admin = User.objects.get(
+                    username="seed_admin"
+                )
+
+                self.assertTrue(admin.is_staff)
+                self.assertTrue(admin.is_superuser)
+
+                for username in [
+                    "seed_librarian1",
+                    "seed_librarian2",
+                    "seed_member1",
+                    "seed_member2",
+                ]:
+                    user = User.objects.get(username=username)
+                    self.assertTrue(user.is_active)
+                    self.assertTrue(user.has_usable_password())
+
+                for resource in DigitalResource.objects.all():
+                    self.assertTrue(resource.file_hash)
+                    self.assertEqual(len(resource.file_hash), 64)
+                    self.assertEqual(resource.authors.count(), 1)
+                    self.assertTrue(
+                        resource.file_path.storage.exists(
+                            resource.file_path.name
+                        )
+                    )
+
+    def test_seed_command_creates_unique_user_roles(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+
+                self.run_seed_command()
+
+                expected_users = {
+                    "seed_admin": User.Role.ADMIN,
+                    "seed_librarian1": User.Role.LIBRARIAN,
+                    "seed_librarian2": User.Role.LIBRARIAN,
+                    "seed_member1": User.Role.MEMBER,
+                    "seed_member2": User.Role.MEMBER,
+                }
+
+                for username, expected_role in expected_users.items():
+                    user = User.objects.get(username=username)
+                    self.assertEqual(user.role, expected_role)
+
+    def test_running_seed_command_twice_does_not_create_duplicates(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+
+                self.run_seed_command()
+
+                initial_user_count = User.objects.count()
+                initial_resource_count = DigitalResource.objects.count()
+                initial_category_count = Category.objects.count()
+                initial_author_count = Author.objects.count()
+                initial_publisher_count = Publisher.objects.count()
+
+                self.run_seed_command()
+
+                self.assertEqual(
+                    User.objects.count(),
+                    initial_user_count
+                )
+
+                self.assertEqual(
+                    DigitalResource.objects.count(),
+                    initial_resource_count
+                )
+
+                self.assertEqual(
+                    Category.objects.count(),
+                    initial_category_count
+                )
+
+                self.assertEqual(
+                    Author.objects.count(),
+                    initial_author_count
+                )
+
+                self.assertEqual(
+                    Publisher.objects.count(),
+                    initial_publisher_count
+                )
