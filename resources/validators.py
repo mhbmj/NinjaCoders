@@ -2,6 +2,7 @@
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
+import filetype
 from django.core.exceptions import ValidationError
 
 
@@ -16,8 +17,8 @@ ALLOWED_EXTENSIONS = {
 def validate_resource_file(uploaded_file):
     """
     Validate uploaded PDF and EPUB files.
-    Checks file extension, declared MIME type,
-    actual file signature/content, and maximum size.
+    Checks extension, actual MIME type, file size,
+    and basic file structure.
     """
 
     if not uploaded_file:
@@ -39,29 +40,48 @@ def validate_resource_file(uploaded_file):
 
     expected_mime = ALLOWED_EXTENSIONS[extension]
 
-    # 3. Check declared MIME type
-    if uploaded_file.content_type != expected_mime:
-        raise ValidationError(
-            "The uploaded file MIME type does not match its extension."
-        )
-
-    # 4. Check actual file content
+    # 3. Read actual file content
     uploaded_file.seek(0)
+    file_content = uploaded_file.read()
 
+    # 4. Detect actual MIME type from file content
     if extension == ".pdf":
-        file_signature = uploaded_file.read(5)
+        detected_type = filetype.guess(file_content)
 
-        if file_signature != b"%PDF-":
+        if (
+            detected_type is None
+            or detected_type.mime != expected_mime
+        ):
             raise ValidationError(
                 "The uploaded file is not a valid PDF file."
             )
 
+        # Additional PDF signature check
+        if not file_content.startswith(b"%PDF-"):
+            raise ValidationError(
+                "Invalid PDF file signature."
+            )
+
+    # 5. EPUB validation
     elif extension == ".epub":
         try:
             with ZipFile(uploaded_file) as epub_file:
+
                 if "mimetype" not in epub_file.namelist():
                     raise ValidationError(
                         "The uploaded file is not a valid EPUB file."
+                    )
+
+                # EPUB specification requires mimetype
+                # to be the first entry and stored without compression.
+                first_file = epub_file.infolist()[0]
+
+                if (
+                    first_file.filename != "mimetype"
+                    or first_file.compress_type != 0
+                ):
+                    raise ValidationError(
+                        "Invalid EPUB file structure."
                     )
 
                 mimetype_content = epub_file.read("mimetype")
@@ -71,7 +91,7 @@ def validate_resource_file(uploaded_file):
                         "The uploaded file is not a valid EPUB file."
                     )
 
-        except BadZipFile:
+        except (BadZipFile, IndexError):
             raise ValidationError(
                 "The uploaded file is not a valid EPUB file."
             )

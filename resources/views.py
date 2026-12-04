@@ -1,9 +1,10 @@
 
 from django.contrib.auth import get_user_model
 
-from rest_framework import generics
+from rest_framework import generics, status
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission
+from rest_framework.response import Response
 
 from .models import DigitalResource
 from .serializers import ResourceSerializer
@@ -13,7 +14,7 @@ User = get_user_model()
 
 
 def can_manage_resources(user):
-    """Check whether a user has permission to manage resources."""
+    """Check whether a user can manage resources."""
 
     if not user.is_authenticated:
         return False
@@ -40,9 +41,7 @@ class ResourcePagination(PageNumberPagination):
 
 
 class CanManageResources(BasePermission):
-    """
-    Only active administrators and librarians can create resources.
-    """
+    """Only active administrators and librarians can manage resources."""
 
     def has_permission(self, request, view):
         return can_manage_resources(request.user)
@@ -62,7 +61,7 @@ class ResourceListCreateView(generics.ListCreateAPIView):
         queryset = DigitalResource.objects.select_related(
             "category",
             "publisher",
-            "created_by"
+            "created_by",
         ).prefetch_related("authors")
 
         if not can_manage_resources(self.request.user):
@@ -75,13 +74,18 @@ class ResourceListCreateView(generics.ListCreateAPIView):
 
 class ResourceDetailView(generics.RetrieveAPIView):
     serializer_class = ResourceSerializer
-    permission_classes = [AllowAny]
+
+    def get_permissions(self):
+        if self.request.method == "DELETE":
+            return [CanManageResources()]
+
+        return [AllowAny()]
 
     def get_queryset(self):
         queryset = DigitalResource.objects.select_related(
             "category",
             "publisher",
-            "created_by"
+            "created_by",
         ).prefetch_related("authors")
 
         if not can_manage_resources(self.request.user):
@@ -90,3 +94,20 @@ class ResourceDetailView(generics.RetrieveAPIView):
             )
 
         return queryset
+
+    def delete(self, request, *args, **kwargs):
+        resource = self.get_object()
+
+        if resource.status == DigitalResource.Status.ARCHIVED:
+            return Response(
+                {"detail": "This resource is already archived."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        resource.status = DigitalResource.Status.ARCHIVED
+        resource.save(update_fields=["status"])
+
+        return Response(
+            {"detail": "Resource archived successfully."},
+            status=status.HTTP_200_OK,
+        )

@@ -2,26 +2,18 @@
 import os
 import tempfile
 from io import BytesIO
-from zipfile import ZipFile
+from zipfile import ZIP_STORED, ZipFile
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import (
-    SimpleTestCase,
-    TestCase,
-    override_settings,
-)
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from rest_framework.test import APITestCase
 
-from .models import (
-    DigitalResource,
-    Category,
-    Publisher,
-    Author,
-)
+from .models import DigitalResource, Category, Publisher, Author
 from .services import calculate_file_hash, save_resource_file
 from .validators import validate_resource_file, MAX_FILE_SIZE
 
@@ -29,38 +21,54 @@ from .validators import validate_resource_file, MAX_FILE_SIZE
 User = get_user_model()
 
 
+def create_valid_pdf():
+    """Return bytes that filetype recognizes as a PDF."""
+    return b"%PDF-1.4\n" + (b"PDF test content\n" * 30)
+
+
+def create_valid_epub():
+    """Create a minimal EPUB-like ZIP with the required mimetype entry."""
+    buffer = BytesIO()
+
+    with ZipFile(buffer, "w") as epub:
+        epub.writestr(
+            "mimetype",
+            "application/epub+zip",
+            compress_type=ZIP_STORED
+        )
+        epub.writestr(
+            "META-INF/container.xml",
+            "<container></container>"
+        )
+
+    return buffer.getvalue()
+
+
 class ResourceFileValidationTests(SimpleTestCase):
 
-    def test_valid_pdf_is_accepted(self):
+    def test_valid_pdf_file(self):
         uploaded_file = SimpleUploadedFile(
             "book.pdf",
-            b"%PDF-1.7\nValid PDF content",
+            create_valid_pdf(),
             content_type="application/pdf"
         )
 
         result = validate_resource_file(uploaded_file)
+
         self.assertEqual(result.name, "book.pdf")
 
-    def test_valid_epub_is_accepted(self):
-        buffer = BytesIO()
-
-        with ZipFile(buffer, "w") as epub:
-            epub.writestr(
-                "mimetype",
-                "application/epub+zip",
-                compress_type=0
-            )
-
+    def test_valid_epub_file(self):
         uploaded_file = SimpleUploadedFile(
             "book.epub",
-            buffer.getvalue(),
+            create_valid_epub(),
             content_type="application/epub+zip"
         )
 
         result = validate_resource_file(uploaded_file)
+
         self.assertEqual(result.name, "book.epub")
 
-    def test_invalid_extension_is_rejected(self):
+    def test_invalid_file_extension(self):
         uploaded_file = SimpleUploadedFile(
             "book.txt",
             b"Some text",
@@ -70,20 +78,20 @@ class ResourceFileValidationTests(SimpleTestCase):
         with self.assertRaises(ValidationError):
             validate_resource_file(uploaded_file)
 
-    def test_file_larger_than_50_mb_is_rejected(self):
+    def test_file_larger_than_50_mb(self):
         uploaded_file = SimpleUploadedFile(
             "large.pdf",
-            b"%PDF-" + b"A" * MAX_FILE_SIZE,
+            b"x" * (MAX_FILE_SIZE + 1),
             content_type="application/pdf"
         )
 
         with self.assertRaises(ValidationError):
             validate_resource_file(uploaded_file)
 
-    def test_fake_pdf_is_rejected(self):
+    def test_fake_pdf_file_is_rejected(self):
         uploaded_file = SimpleUploadedFile(
             "fake.pdf",
-            b"This is not a PDF file",
+            b"This is not a real PDF file.",
             content_type="application/pdf"
         )
 
@@ -94,105 +102,89 @@ class ResourceFileValidationTests(SimpleTestCase):
 class ResourceHashTests(SimpleTestCase):
 
     def test_same_content_produces_same_hash(self):
-        content = b"%PDF-1.7\nSame book content"
+        content = create_valid_pdf()
 
-        file_one = SimpleUploadedFile(
-            "book1.pdf",
-            content,
-            content_type="application/pdf"
-        )
+        file_one = SimpleUploadedFile("one.pdf", content)
+        file_two = SimpleUploadedFile("two.pdf", content)
 
-        file_two = SimpleUploadedFile(
-            "book2.pdf",
-            content,
-            content_type="application/pdf"
-        )
+        hash_one = calculate_file_hash(file_one)
+        hash_two = calculate_file_hash(file_two)
 
-        self.assertEqual(
-            calculate_file_hash(file_one),
-            calculate_file_hash(file_two)
-        )
+        self.assertEqual(hash_one, hash_two)
 
     def test_different_content_produces_different_hash(self):
         file_one = SimpleUploadedFile(
-            "book1.pdf",
-            b"%PDF-1.7\nFirst book",
-            content_type="application/pdf"
+            "one.pdf",
+            create_valid_pdf()
         )
 
         file_two = SimpleUploadedFile(
-            "book2.pdf",
-            b"%PDF-1.7\nSecond book",
-            content_type="application/pdf"
+            "two.pdf",
+            create_valid_pdf() + b"different"
         )
 
-        self.assertNotEqual(
-            calculate_file_hash(file_one),
-            calculate_file_hash(file_two)
-        )
+        hash_one = calculate_file_hash(file_one)
+        hash_two = calculate_file_hash(file_two)
+
+        self.assertNotEqual(hash_one, hash_two)
 
 
 class DuplicateResourceTests(TestCase):
 
-    def test_duplicate_file_is_rejected(self):
-        user = User.objects.create_user(
-            username="testuser",
-            email="test@example.com",
-            password="TestPassword123!"
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="duplicate_test_user",
+            email="duplicate@example.com",
+            password="test-password-123"
         )
 
-        category = Category.objects.create(
+        self.category = Category.objects.create(
             name="Test Category",
             slug="test-category"
         )
 
-        publisher = Publisher.objects.create(
+        self.publisher = Publisher.objects.create(
             name="Test Publisher"
         )
 
-        content = b"%PDF-1.7\nDuplicate book"
-
-        uploaded_file = SimpleUploadedFile(
-            "book.pdf",
-            content,
-            content_type="application/pdf"
+        existing_file = SimpleUploadedFile(
+            "existing.pdf",
+            create_valid_pdf()
         )
 
-        file_hash = calculate_file_hash(uploaded_file)
+        existing_hash = calculate_file_hash(existing_file)
 
-        existing_resource = DigitalResource(
-            title="Existing Book",
-            publisher=publisher,
-            category=category,
+        self.existing_resource = DigitalResource.objects.create(
+            title="Existing Resource",
+            publisher=self.publisher,
+            category=self.category,
             publication_year=2024,
             language="en",
+            file_path="resources/existing.pdf",
             file_type=DigitalResource.FileType.PDF,
-            file_size=len(content),
-            file_hash=file_hash,
-            status=DigitalResource.Status.DRAFT,
+            file_size=existing_file.size,
+            file_hash=existing_hash,
+            status=DigitalResource.Status.PUBLISHED,
             access_policy=DigitalResource.AccessPolicy.PUBLIC,
-            created_by=user
+            created_by=self.user
         )
 
-        existing_resource.file_path.name = "resources/existing.pdf"
-        existing_resource.save()
-
+    def test_duplicate_file_is_rejected(self):
         duplicate_file = SimpleUploadedFile(
             "duplicate.pdf",
-            content,
+            create_valid_pdf(),
             content_type="application/pdf"
         )
 
         new_resource = DigitalResource(
-            title="Duplicate Book",
-            publisher=publisher,
-            category=category,
+            title="Duplicate Resource",
+            publisher=self.publisher,
+            category=self.category,
             publication_year=2024,
             language="en",
             file_type=DigitalResource.FileType.PDF,
-            status=DigitalResource.Status.DRAFT,
             access_policy=DigitalResource.AccessPolicy.PUBLIC,
-            created_by=user
+            created_by=self.user
         )
 
         with self.assertRaises(ValidationError):
@@ -203,17 +195,19 @@ class ResourceAPITests(APITestCase):
 
     def setUp(self):
         self.member = User.objects.create_user(
-            username="member",
+            username="test_member",
             email="member@example.com",
-            password="TestPassword123!",
-            role=User.Role.MEMBER
+            password="test-password-123",
+            role=User.Role.MEMBER,
+            account_status=User.AccountStatus.ACTIVE
         )
 
         self.librarian = User.objects.create_user(
-            username="librarian",
+            username="test_librarian",
             email="librarian@example.com",
-            password="TestPassword123!",
-            role=User.Role.LIBRARIAN
+            password="test-password-123",
+            role=User.Role.LIBRARIAN,
+            account_status=User.AccountStatus.ACTIVE
         )
 
         self.category = Category.objects.create(
@@ -225,47 +219,51 @@ class ResourceAPITests(APITestCase):
             name="Test Publisher"
         )
 
-        self.published_resource = DigitalResource.objects.create(
-            title="Published Book",
-            publisher=self.publisher,
-            category=self.category,
-            publication_year=2024,
-            language="en",
-            file_path="resources/published.pdf",
-            file_type=DigitalResource.FileType.PDF,
-            file_size=100,
-            file_hash="a" * 64,
-            status=DigitalResource.Status.PUBLISHED,
-            access_policy=DigitalResource.AccessPolicy.PUBLIC,
-            created_by=self.librarian
+        self.author = Author.objects.create(
+            name="Test Author"
         )
 
-        self.draft_resource = DigitalResource.objects.create(
+        self.published_resource = self.create_resource(
+            title="Published Book",
+            file_hash="a" * 64,
+            status=DigitalResource.Status.PUBLISHED
+        )
+
+        self.draft_resource = self.create_resource(
             title="Draft Book",
-            publisher=self.publisher,
-            category=self.category,
-            publication_year=2024,
-            language="en",
-            file_path="resources/draft.pdf",
-            file_type=DigitalResource.FileType.PDF,
-            file_size=100,
             file_hash="b" * 64,
-            status=DigitalResource.Status.DRAFT,
-            access_policy=DigitalResource.AccessPolicy.PUBLIC,
-            created_by=self.librarian
+            status=DigitalResource.Status.DRAFT
         )
 
         self.list_url = reverse("resource-list-create")
+
+    def create_resource(self, title, file_hash, status):
+        return DigitalResource.objects.create(
+            title=title,
+            publisher=self.publisher,
+            category=self.category,
+            publication_year=2024,
+            language="en",
+            file_path=f"resources/{title.replace(' ', '_')}.pdf",
+            file_type=DigitalResource.FileType.PDF,
+            file_size=100,
+            file_hash=file_hash,
+            status=status,
+            access_policy=DigitalResource.AccessPolicy.PUBLIC,
+            created_by=self.librarian
+        )
 
     def test_anonymous_user_sees_only_published_resources(self):
         response = self.client.get(self.list_url)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["count"], 1)
-        self.assertEqual(
-            response.data["results"][0]["title"],
-            "Published Book"
-        )
+
+        returned_ids = [
+            item["id"] for item in response.data["results"]
+        ]
+
+        self.assertIn(self.published_resource.id, returned_ids)
+        self.assertNotIn(self.draft_resource.id, returned_ids)
 
     def test_member_sees_only_published_resources(self):
         self.client.force_authenticate(user=self.member)
@@ -273,7 +271,13 @@ class ResourceAPITests(APITestCase):
         response = self.client.get(self.list_url)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["count"], 1)
+
+        returned_ids = [
+            item["id"] for item in response.data["results"]
+        ]
+
+        self.assertIn(self.published_resource.id, returned_ids)
+        self.assertNotIn(self.draft_resource.id, returned_ids)
 
     def test_librarian_can_see_draft_resources(self):
         self.client.force_authenticate(user=self.librarian)
@@ -281,16 +285,17 @@ class ResourceAPITests(APITestCase):
         response = self.client.get(self.list_url)
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["count"], 2)
+
+        returned_ids = [
+            item["id"] for item in response.data["results"]
+        ]
+
+        self.assertIn(self.draft_resource.id, returned_ids)
 
     def test_member_cannot_create_resource(self):
         self.client.force_authenticate(user=self.member)
 
-        response = self.client.post(
-            self.list_url,
-            {},
-            format="multipart"
-        )
+        response = self.client.post(self.list_url, {})
 
         self.assertEqual(response.status_code, 403)
 
@@ -298,18 +303,14 @@ class ResourceAPITests(APITestCase):
         inactive_librarian = User.objects.create_user(
             username="inactive_librarian",
             email="inactive@example.com",
-            password="TestPassword123!",
+            password="test-password-123",
             role=User.Role.LIBRARIAN,
             account_status=User.AccountStatus.INACTIVE
         )
 
         self.client.force_authenticate(user=inactive_librarian)
 
-        response = self.client.post(
-            self.list_url,
-            {},
-            format="multipart"
-        )
+        response = self.client.post(self.list_url, {})
 
         self.assertEqual(response.status_code, 403)
 
@@ -317,66 +318,69 @@ class ResourceAPITests(APITestCase):
         blocked_librarian = User.objects.create_user(
             username="blocked_librarian",
             email="blocked@example.com",
-            password="TestPassword123!",
+            password="test-password-123",
             role=User.Role.LIBRARIAN,
             account_status=User.AccountStatus.BLOCKED
         )
 
         self.client.force_authenticate(user=blocked_librarian)
 
-        response = self.client.post(
-            self.list_url,
-            {},
-            format="multipart"
-        )
+        response = self.client.post(self.list_url, {})
 
         self.assertEqual(response.status_code, 403)
 
-    def test_librarian_can_see_resource_detail(self):
+    def test_librarian_can_view_draft_resource_detail(self):
         self.client.force_authenticate(user=self.librarian)
 
-        response = self.client.get(
-            reverse(
-                "resource-detail",
-                kwargs={"pk": self.draft_resource.pk}
-            )
+        url = reverse(
+            "resource-detail",
+            kwargs={"pk": self.draft_resource.id}
         )
+
+        response = self.client.get(url)
 
         self.assertEqual(response.status_code, 200)
 
-    def test_member_cannot_see_draft_resource_detail(self):
+    def test_member_cannot_view_draft_resource_detail(self):
         self.client.force_authenticate(user=self.member)
 
-        response = self.client.get(
-            reverse(
-                "resource-detail",
-                kwargs={"pk": self.draft_resource.pk}
-            )
+        url = reverse(
+            "resource-detail",
+            kwargs={"pk": self.draft_resource.id}
         )
+
+        response = self.client.get(url)
 
         self.assertEqual(response.status_code, 404)
 
     def test_resource_list_is_paginated(self):
+        for number in range(12):
+            self.create_resource(
+                title=f"Extra Book {number}",
+                file_hash=f"{number + 10:064x}",
+                status=DigitalResource.Status.PUBLISHED
+            )
+
         response = self.client.get(self.list_url)
 
-        self.assertIn("results", response.data)
+        self.assertEqual(response.status_code, 200)
         self.assertIn("count", response.data)
+        self.assertIn("results", response.data)
+        self.assertEqual(len(response.data["results"]), 10)
 
     def test_librarian_can_create_resource_with_pdf(self):
-        author = Author.objects.create(
-            name="Test Author"
-        )
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
 
-        uploaded_file = SimpleUploadedFile(
-            "my_book.pdf",
-            b"%PDF-1.7\nThis is a valid PDF test file.",
-            content_type="application/pdf"
-        )
+                self.client.force_authenticate(
+                    user=self.librarian
+                )
 
-        self.client.force_authenticate(user=self.librarian)
-
-        with tempfile.TemporaryDirectory() as temp_dir:
-            with override_settings(MEDIA_ROOT=temp_dir):
+                uploaded_file = SimpleUploadedFile(
+                    "original_book.pdf",
+                    create_valid_pdf(),
+                    content_type="application/pdf"
+                )
 
                 response = self.client.post(
                     self.list_url,
@@ -384,7 +388,7 @@ class ResourceAPITests(APITestCase):
                         "title": "New Test Book",
                         "publisher": self.publisher.id,
                         "category": self.category.id,
-                        "authors": [author.id],
+                        "authors": [self.author.id],
                         "publication_year": 2025,
                         "language": "en",
                         "file_path": uploaded_file,
@@ -408,19 +412,99 @@ class ResourceAPITests(APITestCase):
 
                 self.assertEqual(
                     resource.authors.first(),
-                    author
+                    self.author
                 )
 
+                self.assertTrue(resource.file_hash)
+                self.assertEqual(len(resource.file_hash), 64)
+
                 self.assertTrue(
-                    os.path.exists(
-                        os.path.join(
-                            temp_dir,
-                            resource.file_path.name
-                        )
-                    )
+                    os.path.exists(resource.file_path.path)
                 )
 
                 self.assertNotEqual(
                     os.path.basename(resource.file_path.name),
-                    "my_book.pdf"
+                    "original_book.pdf"
                 )
+
+    def test_member_cannot_archive_resource(self):
+        self.client.force_authenticate(user=self.member)
+
+        url = reverse(
+            "resource-detail",
+            kwargs={"pk": self.published_resource.id}
+        )
+
+        response = self.client.delete(url)
+
+        self.assertEqual(response.status_code, 403)
+
+        self.published_resource.refresh_from_db()
+
+        self.assertEqual(
+            self.published_resource.status,
+            DigitalResource.Status.PUBLISHED
+        )
+
+    def test_librarian_can_archive_resource_without_deleting_file(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+
+                resource = self.published_resource
+
+                resource.file_path.save(
+                    "archive_test.pdf",
+                    ContentFile(create_valid_pdf()),
+                    save=True
+                )
+
+                stored_file_name = resource.file_path.name
+
+                self.client.force_authenticate(
+                    user=self.librarian
+                )
+
+                url = reverse(
+                    "resource-detail",
+                    kwargs={"pk": resource.id}
+                )
+
+                response = self.client.delete(url)
+
+                self.assertEqual(response.status_code, 200)
+
+                resource.refresh_from_db()
+
+                self.assertEqual(
+                    resource.status,
+                    DigitalResource.Status.ARCHIVED
+                )
+
+                self.assertTrue(
+                    resource.file_path.storage.exists(stored_file_name)
+                )
+
+    def test_already_archived_resource_cannot_be_archived_again(self):
+        archived_resource = self.create_resource(
+            title="Already Archived Book",
+            file_hash="c" * 64,
+            status=DigitalResource.Status.ARCHIVED
+        )
+
+        self.client.force_authenticate(user=self.librarian)
+
+        url = reverse(
+            "resource-detail",
+            kwargs={"pk": archived_resource.id}
+        )
+
+        response = self.client.delete(url)
+
+        self.assertEqual(response.status_code, 400)
+
+        archived_resource.refresh_from_db()
+
+        self.assertEqual(
+            archived_resource.status,
+            DigitalResource.Status.ARCHIVED
+        )
