@@ -10,6 +10,31 @@ const axiosClient = axios.create({
   },
 })
 
+let pendingRefresh
+
+function refreshSession(access, refresh) {
+  if (pendingRefresh?.refresh === refresh && pendingRefresh.access === access) {
+    return pendingRefresh.promise
+  }
+
+  const operation = { access, refresh }
+  operation.promise = axios.post('auth/token/refresh/', { refresh }, { baseURL: API_BASE_URL })
+    .then(({ data }) => {
+      if (localStorage.getItem('access_token') !== access ||
+          localStorage.getItem('refresh_token') !== refresh || !data.access) {
+        throw new Error('Session changed or refresh response was invalid')
+      }
+      localStorage.setItem('access_token', data.access)
+      if (data.refresh) localStorage.setItem('refresh_token', data.refresh)
+      return data.access
+    })
+    .finally(() => {
+      if (pendingRefresh === operation) pendingRefresh = undefined
+    })
+  pendingRefresh = operation
+  return operation.promise
+}
+
 // Request Interceptor: تزریق خودکار توکن به هدر درخواست‌ها
 axiosClient.interceptors.request.use(
   (config) => {
@@ -25,22 +50,34 @@ axiosClient.interceptors.request.use(
 // Response Interceptor: رهگیری خطای ۴۰۱ و نمایش اعلان‌های سروری
 axiosClient.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     if (error.response) {
-      const { status, data } = error.response
+      const { status } = error.response
 
       if (status === 401) {
-        // توکن نامعتبر یا منقضی شده است
-        const currentToken = localStorage.getItem('access_token')
-        if (currentToken) {
-          localStorage.removeItem('access_token')
-          localStorage.removeItem('refresh_token')
-          localStorage.removeItem('user_info')
-          toast.error('نشست شما منقضی شده است. لطفاً مجدداً وارد شوید.')
-          setTimeout(() => {
-            window.location.href = '/login'
-          }, 1000)
+        const config = error.config
+        const access = localStorage.getItem('access_token')
+        if (!access || config?.headers?.Authorization !== `Bearer ${access}` ||
+            /\/auth\/(login|register|logout|token\/refresh)\/?$/.test(config.url)) {
+          throw error
         }
+        const refresh = localStorage.getItem('refresh_token')
+        if (refresh && !config._retried) {
+          try {
+            const renewed = await refreshSession(access, refresh)
+            if (localStorage.getItem('access_token') !== renewed) throw error
+            return axiosClient.request({ ...config, _retried: true })
+          } catch (refreshError) {
+            if (![400, 401, 403].includes(refreshError.response?.status)) throw refreshError
+          }
+          if (localStorage.getItem('access_token') !== access ||
+              localStorage.getItem('refresh_token') !== refresh) throw error
+        }
+        localStorage.removeItem('access_token')
+        localStorage.removeItem('refresh_token')
+        localStorage.removeItem('user_info')
+        toast.error('نشست شما منقضی شده است. لطفاً مجدداً وارد شوید.')
+        window.location.assign('/login')
       } else if (status === 403) {
         toast.error('شما مجوز انجام این عملیات را ندارید.')
       } else if (status >= 500) {
