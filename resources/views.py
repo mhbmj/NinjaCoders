@@ -9,12 +9,19 @@ from rest_framework.response import Response
 from .models import DigitalResource
 from .serializers import ResourceSerializer
 
+from .models import DigitalResource, Category, Author, Publisher
+from .serializers import (
+    ResourceSerializer,
+    CategoryListSerializer,
+    AuthorListSerializer,
+    PublisherListSerializer,
+)
 
 User = get_user_model()
 
 
 def can_manage_resources(user):
-    """Check whether a user can manage resources."""
+    """Check whether the user can manage library resources."""
 
     if not user.is_authenticated:
         return False
@@ -66,7 +73,8 @@ class ResourceListCreateView(generics.ListCreateAPIView):
 
         if not can_manage_resources(self.request.user):
             queryset = queryset.filter(
-                status=DigitalResource.Status.PUBLISHED
+                status=DigitalResource.Status.PUBLISHED,
+                access_policy=DigitalResource.AccessPolicy.PUBLIC,
             )
 
         return queryset.order_by("id")
@@ -90,7 +98,8 @@ class ResourceDetailView(generics.RetrieveAPIView):
 
         if not can_manage_resources(self.request.user):
             queryset = queryset.filter(
-                status=DigitalResource.Status.PUBLISHED
+                status=DigitalResource.Status.PUBLISHED,
+                access_policy=DigitalResource.AccessPolicy.PUBLIC,
             )
 
         return queryset
@@ -111,3 +120,21 @@ class ResourceDetailView(generics.RetrieveAPIView):
             {"detail": "Resource archived successfully."},
             status=status.HTTP_200_OK,
         )
+
+
+class CategoryListView(generics.ListAPIView):
+    queryset = Category.objects.all().order_by("name")
+    serializer_class = CategoryListSerializer
+    permission_classes = [AllowAny]
+
+
+class AuthorListView(generics.ListAPIView):
+    queryset = Author.objects.all().order_by("name")
+    serializer_class = AuthorListSerializer
+    permission_classes = [AllowAny]
+
+
+class PublisherListView(generics.ListAPIView):
+    queryset = Publisher.objects.all().order_by("name")
+    serializer_class = PublisherListSerializer
+    permission_classes = [AllowAny]

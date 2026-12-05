@@ -106,21 +106,10 @@ class Command(BaseCommand):
             )
         else:
             self.stdout.write(
-                f"User already exists: {username}"
-            )
-
-            # Keep the account's role and status consistent with seed data.
-            user.role = role
-            user.account_status = User.AccountStatus.ACTIVE
-            user.is_staff = is_admin
-            user.is_superuser = is_admin
-            user.save(
-                update_fields=[
-                    "role",
-                    "account_status",
-                    "is_staff",
-                    "is_superuser",
-                ]
+                self.style.WARNING(
+                    f"User already exists: {username}. "
+                    "Existing account information was left unchanged."
+                )
             )
 
         return user
@@ -170,43 +159,43 @@ class Command(BaseCommand):
         sample_books = [
             {
                 "title": "Sample Book 1",
-                "category": "ادبیات",
+                "category": "Ø§Ø¯Ø¨ÛŒØ§Øª",
                 "slug": "sample-literature",
-                "author": "نویسنده نمونه ۱",
+                "author": "Ù†ÙˆÛŒØ³Ù†Ø¯Ù‡ Ù†Ù…ÙˆÙ†Ù‡ Û±",
                 "year": 2020,
             },
             {
                 "title": "Sample Book 2",
-                "category": "فلسفه",
+                "category": "ÙÙ„Ø³ÙÙ‡",
                 "slug": "sample-philosophy",
-                "author": "نویسنده نمونه ۲",
+                "author": "Ù†ÙˆÛŒØ³Ù†Ø¯Ù‡ Ù†Ù…ÙˆÙ†Ù‡ Û²",
                 "year": 2021,
             },
             {
                 "title": "Sample Book 3",
-                "category": "تاریخ",
+                "category": "ØªØ§Ø±ÛŒØ®",
                 "slug": "sample-history",
-                "author": "نویسنده نمونه ۳",
+                "author": "Ù†ÙˆÛŒØ³Ù†Ø¯Ù‡ Ù†Ù…ÙˆÙ†Ù‡ Û³",
                 "year": 2022,
             },
             {
                 "title": "Sample Book 4",
-                "category": "علوم",
+                "category": "Ø¹Ù„ÙˆÙ…",
                 "slug": "sample-science",
-                "author": "نویسنده نمونه ۴",
+                "author": "Ù†ÙˆÛŒØ³Ù†Ø¯Ù‡ Ù†Ù…ÙˆÙ†Ù‡ Û´",
                 "year": 2023,
             },
             {
                 "title": "Sample Book 5",
-                "category": "داستان",
+                "category": "Ø¯Ø§Ø³ØªØ§Ù†",
                 "slug": "sample-fiction",
-                "author": "نویسنده نمونه ۵",
+                "author": "Ù†ÙˆÛŒØ³Ù†Ø¯Ù‡ Ù†Ù…ÙˆÙ†Ù‡ Ûµ",
                 "year": 2024,
             },
         ]
 
         publisher, _ = Publisher.objects.get_or_create(
-            name="ناشر نمونه"
+            name="Ù†Ø§Ø´Ø± Ù†Ù…ÙˆÙ†Ù‡"
         )
 
         for book in sample_books:
@@ -214,14 +203,14 @@ class Command(BaseCommand):
                 slug=book["slug"],
                 defaults={
                     "name": book["category"],
-                    "description": "دسته‌بندی نمونه برای داده‌های اولیه",
+                    "description": "Ø¯Ø³ØªÙ‡â€ŒØ¨Ù†Ø¯ÛŒ Ù†Ù…ÙˆÙ†Ù‡ Ø¨Ø±Ø§ÛŒ Ø¯Ø§Ø¯Ù‡â€ŒÙ‡Ø§ÛŒ Ø§ÙˆÙ„ÛŒÙ‡",
                 },
             )
 
             author, _ = Author.objects.get_or_create(
                 name=book["author"],
                 defaults={
-                    "biography": "نویسنده نمونه برای آزمایش پروژه",
+                    "biography": "Ù†ÙˆÛŒØ³Ù†Ø¯Ù‡ Ù†Ù…ÙˆÙ†Ù‡ Ø¨Ø±Ø§ÛŒ Ø¢Ø²Ù…Ø§ÛŒØ´ Ù¾Ø±ÙˆÚ˜Ù‡",
                 },
             )
 

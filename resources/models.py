@@ -7,13 +7,17 @@ from django.db import models
 
 
 def resource_upload_to(instance, filename):
-    """
-    Generate a unique UUID filename for uploaded resources.
-    """
+    """Generate a unique UUID filename for uploaded resources."""
     extension = Path(filename).suffix.lower()
     unique_filename = f"{uuid.uuid4().hex}{extension}"
-
     return f"resources/{unique_filename}"
+
+
+def cover_upload_to(instance, filename):
+    """Generate a unique UUID filename for cover images."""
+    extension = Path(filename).suffix.lower()
+    unique_filename = f"{uuid.uuid4().hex}{extension}"
+    return f"resource_covers/{unique_filename}"
 
 
 class Category(models.Model):
@@ -27,7 +31,7 @@ class Category(models.Model):
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="subcategories"
+        related_name="subcategories",
     )
 
     class Meta:
@@ -82,36 +86,48 @@ class DigitalResource(models.Model):
     publisher = models.ForeignKey(
         Publisher,
         on_delete=models.PROTECT,
-        related_name="resources"
+        related_name="resources",
+        null=True,
+        blank=True,
     )
 
     category = models.ForeignKey(
         Category,
         on_delete=models.PROTECT,
-        related_name="resources"
+        related_name="resources",
     )
 
     authors = models.ManyToManyField(
         Author,
         through="ResourceAuthor",
-        related_name="resources"
+        related_name="resources",
+        blank=True,
     )
 
-    publication_year = models.IntegerField()
+    publication_year = models.IntegerField(
+        null=True,
+        blank=True,
+    )
+
     language = models.CharField(max_length=10, default="fa")
     isbn = models.CharField(max_length=20, null=True, blank=True)
     description = models.TextField(null=True, blank=True)
 
     file_path = models.FileField(
         upload_to=resource_upload_to,
-        max_length=500
+        max_length=500,
     )
 
-    cover_image = models.CharField(max_length=500, null=True, blank=True)
+    cover_image = models.ImageField(
+        upload_to=cover_upload_to,
+        max_length=500,
+        null=True,
+        blank=True,
+    )
 
     file_type = models.CharField(
         max_length=10,
-        choices=FileType.choices
+        choices=FileType.choices,
     )
 
     file_size = models.PositiveBigIntegerField()
@@ -120,18 +136,18 @@ class DigitalResource(models.Model):
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
-        default=Status.DRAFT
+        default=Status.DRAFT,
     )
 
     access_policy = models.CharField(
         max_length=20,
-        choices=AccessPolicy.choices
+        choices=AccessPolicy.choices,
     )
 
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        related_name="created_resources"
+        related_name="created_resources",
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -148,12 +164,12 @@ class ResourceAuthor(models.Model):
 
     resource = models.ForeignKey(
         DigitalResource,
-        on_delete=models.CASCADE
+        on_delete=models.CASCADE,
     )
 
     author = models.ForeignKey(
         Author,
-        on_delete=models.CASCADE
+        on_delete=models.CASCADE,
     )
 
     class Meta:

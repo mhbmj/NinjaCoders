@@ -4,25 +4,75 @@ from pathlib import Path
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
-from .models import DigitalResource, Author
+from .models import (
+    DigitalResource,
+    Author,
+    Category,
+    Publisher,
+)
 from .services import save_resource_file
-from .validators import validate_resource_file
+from .validators import (
+    validate_resource_file,
+    validate_cover_image,
+)
+
+
+class AuthorDetailsField(serializers.PrimaryKeyRelatedField):
+    """
+    Accept an author ID on write and return author ID and name on read.
+    """
+
+    def to_representation(self, value):
+        return {
+            "id": value.pk,
+            "name": value.name,
+        }
+
+
+class CategoryListSerializer(serializers.ModelSerializer):
+    title = serializers.CharField(source="name", read_only=True)
+
+    class Meta:
+        model = Category
+        fields = ["id", "title", "name"]
+
+
+class AuthorListSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = Author
+        fields = ["id", "name"]
+
+
+class PublisherListSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = Publisher
+        fields = ["id", "name"]
 
 
 class ResourceSerializer(serializers.ModelSerializer):
 
-    authors = serializers.PrimaryKeyRelatedField(
+    authors = AuthorDetailsField(
         queryset=Author.objects.all(),
-        many=True
+        many=True,
+        required=False,
     )
 
+    language = serializers.CharField(
+        max_length=10,
+        required=True,
+    )
+
+    file_path = serializers.FileField(write_only=True)
+
+    file_type = serializers.CharField(read_only=True)
     file_hash = serializers.CharField(read_only=True)
     file_size = serializers.IntegerField(read_only=True)
     created_by = serializers.PrimaryKeyRelatedField(read_only=True)
 
     class Meta:
         model = DigitalResource
-
         fields = [
             "id",
             "title",
@@ -43,9 +93,9 @@ class ResourceSerializer(serializers.ModelSerializer):
             "created_by",
             "created_at",
         ]
-
         read_only_fields = [
             "id",
+            "file_type",
             "file_size",
             "file_hash",
             "created_by",
@@ -56,50 +106,36 @@ class ResourceSerializer(serializers.ModelSerializer):
         validate_resource_file(uploaded_file)
         return uploaded_file
 
-    def validate(self, attrs):
-        uploaded_file = attrs.get("file_path")
-        file_type = attrs.get("file_type")
-
-        if uploaded_file and file_type:
-            extension = Path(uploaded_file.name).suffix.lower()
-
-            if extension != f".{file_type}":
-                raise serializers.ValidationError({
-                    "file_type": "File type does not match the uploaded file."
-                })
-
-        return attrs
+    def validate_cover_image(self, uploaded_image):
+        return validate_cover_image(uploaded_image)
 
     def create(self, validated_data):
-        authors = validated_data.pop("authors")
+        authors = validated_data.pop("authors", [])
         uploaded_file = validated_data.pop("file_path")
+
+        file_type = Path(uploaded_file.name).suffix.lower().lstrip(".")
 
         resource = DigitalResource(
             **validated_data,
-            created_by=self.context["request"].user
+            file_type=file_type,
+            created_by=self.context["request"].user,
         )
 
         saved_file_name = None
 
         try:
             with transaction.atomic():
-                # Validate, hash, check duplicates, and save the file.
                 save_resource_file(resource, uploaded_file)
 
                 saved_file_name = resource.file_path.name
 
-                # Save the resource record in the database.
                 resource.save()
-
-                # Save the resource-author relationships.
                 resource.authors.set(authors)
 
         except IntegrityError:
-            # Remove the uploaded file if database saving failed.
             if saved_file_name:
                 resource.file_path.storage.delete(saved_file_name)
 
-            # Check whether the failure was caused by a duplicate file.
             if DigitalResource.objects.filter(
                 file_hash=resource.file_hash
             ).exists():
@@ -110,7 +146,6 @@ class ResourceSerializer(serializers.ModelSerializer):
             raise
 
         except Exception:
-            # Prevent orphaned files if another error occurs.
             if saved_file_name:
                 resource.file_path.storage.delete(saved_file_name)
 
