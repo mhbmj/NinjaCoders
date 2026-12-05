@@ -5,10 +5,13 @@ import { AuthProvider } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
 import Navbar from './components/Navbar'
 import LiquidBackground from './components/LiquidBackground'
+import ResourceDetail from './pages/ResourceDetail'
+import ProtectedRoute from './components/ProtectedRoute'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import ForgotPassword from './pages/ForgotPassword'
+import CreateResource from './pages/CreateResource'
 
 function App() {
   return (
@@ -41,10 +44,20 @@ function App() {
 
             <main className="flex-1 pb-12">
               <Routes>
+                <Route path="/resources/:id" element={<ResourceDetail />} />
                 <Route path="/" element={<Home />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
+                {/* TASK-FE-05: ثبت منبع فقط برای کتابدار و مدیر کل */}
+                <Route
+                  path="/create-resource"
+                  element={
+                    <ProtectedRoute allowedRoles={['LIBRARIAN', 'ADMIN']}>
+                      <CreateResource />
+                    </ProtectedRoute>
+                  }
+                />
               </Routes>
             </main>
           </div>
