@@ -42,6 +42,79 @@
            border border-white/30 dark:border-white/20
            rounded-2xl shadow-lg shadow-blue-500/25 active:scale-95 transition-all;
   }
+
+  /* Form controls — frosted glass surface (TASK-FE-05) */
+  .glass-field {
+    @apply w-full px-4 py-3 text-sm rounded-xl font-medium transition-all shadow-sm
+           bg-white/90 dark:bg-slate-900/70 backdrop-blur-md
+           border border-slate-300/90 dark:border-white/15
+           text-slate-900 dark:text-white
+           placeholder:text-slate-400 dark:placeholder:text-slate-500
+           focus:outline-none focus:border-blue-600 dark:focus:border-cyan-400
+           focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-cyan-400/40;
+  }
+
+  .glass-field-invalid {
+    @apply border-2 border-rose-500 bg-rose-50 dark:bg-rose-500/10
+           focus:border-rose-500 focus:ring-rose-500/20;
+  }
+
+  /* Drag & drop surface for uploads */
+  .glass-dropzone {
+    @apply relative overflow-hidden rounded-2xl border-2 border-dashed transition-all
+           border-slate-300 dark:border-white/20
+           bg-white/60 dark:bg-white/5 backdrop-blur-md;
+  }
+
+  .glass-dropzone-active {
+    @apply border-blue-500 dark:border-cyan-400
+           bg-blue-50/70 dark:bg-cyan-500/10 scale-[1.01]
+           shadow-lg shadow-blue-500/10;
+  }
+}
+
+/* =========================================================
+   SPECULAR RIM — inspired by the liquid-glass reference
+   (bilalgursen/liquid-glass, MIT): a 1px light line that
+   rides the rim of a frosted surface.
+   ========================================================= */
+
+.glass-rim {
+  position: relative;
+}
+
+.glass-rim::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.95),
+    rgba(255, 255, 255, 0.4) 28%,
+    rgba(255, 255, 255, 0.06) 55%,
+    rgba(255, 255, 255, 0.6)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.dark .glass-rim::before {
+  background: linear-gradient(
+    140deg,
+    rgba(255, 255, 255, 0.55),
+    rgba(255, 255, 255, 0.16) 30%,
+    rgba(255, 255, 255, 0.04) 58%,
+    rgba(255, 255, 255, 0.3)
+  );
 }
 
 /* =========================================================
