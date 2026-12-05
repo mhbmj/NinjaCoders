@@ -5,11 +5,8 @@ import { AuthProvider } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
 import Navbar from './components/Navbar'
 import LiquidBackground from './components/LiquidBackground'
-feature/resource-catalog
 import ResourceDetail from './pages/ResourceDetail'
-
 import ProtectedRoute from './components/ProtectedRoute'
-develop
 import Home from './pages/Home'
 import Login from './pages/Login'
 import Register from './pages/Register'
