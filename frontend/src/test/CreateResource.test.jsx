@@ -1,0 +1,467 @@
+import React from 'react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
+import {
+  MAX_RESOURCE_FILE_BYTES,
+  buildResourceFormData,
+  formatFileSize,
+  getExtension,
+  mapServerErrors,
+  splitAuthors,
+  validateCoverImage,
+  validateDocumentFile,
+  validateResourceForm,
+} from '../utils/resourceValidation'
+import CreateResource from '../pages/CreateResource'
+import ProtectedRoute from '../components/ProtectedRoute'
+import { useAuth } from '../context/AuthContext'
+import axiosClient from '../api/axiosClient'
+
+const navigateMock = vi.fn()
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: vi.fn(),
+}))
+
+vi.mock('../api/axiosClient', () => ({
+  default: {
+    get: vi.fn(),
+    post: vi.fn(),
+  },
+}))
+
+vi.mock('react-hot-toast', () => ({
+  default: {
+    success: vi.fn(),
+    error: vi.fn(),
+  },
+}))
+
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    useNavigate: () => navigateMock,
+  }
+})
+
+const librarian = {
+  user: { id: 1, username: 'librarian_user', role: 'LIBRARIAN' },
+  role: 'LIBRARIAN',
+  isAuthenticated: true,
+  isLibrarian: true,
+  isAdmin: false,
+  loading: false,
+}
+
+const makeFile = (name, type, content, size) => {
+  const file = new File([content], name, { type })
+  if (size) Object.defineProperty(file, 'size', { value: size })
+  return file
+}
+
+const renderCreateResource = () =>
+  render(
+    <MemoryRouter>
+      <CreateResource />
+    </MemoryRouter>
+  )
+
+beforeAll(() => {
+  // jsdom پیاده‌سازی createObjectURL ندارد؛ برای پیش‌نمایش جلد شبیه‌سازی می‌کنیم
+  global.URL.createObjectURL = vi.fn(() => 'blob:mock-cover')
+  global.URL.revokeObjectURL = vi.fn()
+})
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  axiosClient.get.mockResolvedValue({ data: [{ id: 1, title: 'کتاب' }] })
+  useAuth.mockReturnValue(librarian)
+})
+
+/* ============================================================
+   منطق خالص اعتبارسنجی فایل (الزامات SR-RES-03 / SR-RES-04)
+   ============================================================ */
+
+describe('اعتبارسنجی فایل اصلی منبع', () => {
+  it('فایل PDF با MIME صحیح را می‌پذیرد', () => {
+    expect(validateDocumentFile(makeFile('book.pdf', 'application/pdf', '%PDF-1.4'))).toBe('')
+  })
+
+  it('فایل EPUB را می‌پذیرد', () => {
+    expect(validateDocumentFile(makeFile('book.epub', 'application/epub+zip', 'PK'))).toBe('')
+  })
+
+  it('نبود فایل را با پیام الزامی بودن رد می‌کند', () => {
+    expect(validateDocumentFile(null)).toBe('بارگذاری فایل اصلی منبع الزامی است.')
+  })
+
+  it('پسوند غیرمجاز (docx) را رد می‌کند', () => {
+    const error = validateDocumentFile(makeFile('book.docx', 'application/msword', 'x'))
+    expect(error).toBe('فقط فایل‌های PDF و EPUB قابل بارگذاری هستند.')
+  })
+
+  it('MIME ناسازگار با پسوند را رد می‌کند', () => {
+    const error = validateDocumentFile(makeFile('book.pdf', 'text/html', '%PDF'))
+    expect(error).toContain('هم‌خوانی ندارد')
+  })
+
+  it('فایل بزرگ‌تر از ۵۰ مگابایت را رد می‌کند (SR-RES-04)', () => {
+    const heavy = makeFile('big.pdf', 'application/pdf', '%PDF', MAX_RESOURCE_FILE_BYTES + 1)
+    const error = validateDocumentFile(heavy)
+    expect(error).toContain('۵۰ مگابایت')
+  })
+
+  it('فایل خالی را رد می‌کند', () => {
+    const empty = makeFile('empty.pdf', 'application/pdf', '', 0)
+    expect(validateDocumentFile(empty)).toBe('فایل انتخاب‌شده خالی است.')
+  })
+})
+
+describe('اعتبارسنجی تصویر جلد', () => {
+  it('نبود جلد مجاز است (اختیاری بودن طبق SR-RES-01)', () => {
+    expect(validateCoverImage(null)).toBe('')
+  })
+
+  it('تصویر PNG را می‌پذیرد', () => {
+    expect(validateCoverImage(makeFile('cover.png', 'image/png', 'x'))).toBe('')
+  })
+
+  it('فرمت GIF را رد می‌کند', () => {
+    const error = validateCoverImage(makeFile('cover.gif', 'image/gif', 'x'))
+    expect(error).toContain('JPG، PNG یا WebP')
+  })
+
+  it('تصویر بزرگ‌تر از ۵ مگابایت را رد می‌کند', () => {
+    const heavy = makeFile('cover.png', 'image/png', 'x', 6 * 1024 * 1024)
+    expect(validateCoverImage(heavy)).toContain('۵ مگابایت')
+  })
+})
+
+/* ============================================================
+   اعتبارسنجی فیلدهای فرم
+   ============================================================ */
+
+describe('اعتبارسنجی فیلدهای الزامی فرم', () => {
+  const baseValues = {
+    title: 'تاریخ مشروطه ایران',
+    authors: 'احمد کسروی',
+    language: 'fa',
+    category: 'book',
+    access_policy: 'members',
+  }
+  const validFile = { file: makeFile('book.pdf', 'application/pdf', '%PDF-1.4') }
+
+  it('فرم کامل و معتبر هیچ خطایی ندارد', () => {
+    expect(validateResourceForm(baseValues, validFile)).toEqual({})
+  })
+
+  it('نبود عنوان، دسته‌بندی و فایل را گزارش می‌کند', () => {
+    const errors = validateResourceForm(
+      { ...baseValues, title: '  ', category: '', authors: '' },
+      {}
+    )
+    expect(errors.title).toBe('عنوان منبع الزامی است.')
+    expect(errors.category).toBe('انتخاب دسته‌بندی الزامی است.')
+    expect(errors.authors).toBeUndefined()
+    expect(errors.file).toBe('بارگذاری فایل اصلی منبع الزامی است.')
+  })
+
+  it('سال انتشار غیرعددی را رد می‌کند', () => {
+    const errors = validateResourceForm({ ...baseValues, publication_year: 'سال' }, validFile)
+    expect(errors.publication_year).toBe('سال انتشار باید عدد باشد.')
+  })
+
+  it('سال انتشار خارج از بازه معقول را رد می‌کند', () => {
+    const errors = validateResourceForm({ ...baseValues, publication_year: '12' }, validFile)
+    expect(errors.publication_year).toContain('چهاررقمی')
+  })
+
+  it('شابک نامعتبر را رد و شابک ۱۳ رقمی را می‌پذیرد', () => {
+    expect(
+      validateResourceForm({ ...baseValues, isbn: '123' }, validFile).isbn
+    ).toContain('۱۰ یا ۱۳ رقم')
+    expect(
+      validateResourceForm({ ...baseValues, isbn: '978-964-00-0000-0' }, validFile).isbn
+    ).toBeUndefined()
+  })
+
+  it('نبود شابک و جلد را مجاز می‌داند (UR-RES-03)', () => {
+    const errors = validateResourceForm({ ...baseValues, isbn: '' }, validFile)
+    expect(errors.isbn).toBeUndefined()
+    expect(errors.cover_image).toBeUndefined()
+  })
+})
+
+/* ============================================================
+   کمکی‌ها و ساخت بدنه درخواست
+   ============================================================ */
+
+describe('توابع کمکی', () => {
+  it('پسوند فایل را با حروف کوچک برمی‌گرداند', () => {
+    expect(getExtension('Book.PDF')).toBe('.pdf')
+    expect(getExtension('noext')).toBe('')
+  })
+
+  it('حجم فایل را خوانا قالب‌بندی می‌کند', () => {
+    expect(formatFileSize(0)).toBe('0 KB')
+    expect(formatFileSize(2048)).toBe('2 KB')
+    expect(formatFileSize(5 * 1024 * 1024)).toBe('5 MB')
+  })
+
+  it('نویسندگان را بر اساس کاما فارسی و لاتین جدا می‌کند', () => {
+    expect(splitAuthors('احمد کسروی، محمدعلی فروغی,  عبدالحسین ')).toEqual([
+      'احمد کسروی',
+      'محمدعلی فروغی',
+      'عبدالحسین',
+    ])
+    expect(splitAuthors('')).toEqual([])
+  })
+})
+
+describe('ساخت FormData برای ارسال multipart', () => {
+  it('فیلدها را با کلیدهای API و نویسندگان تکراری می‌سازد', () => {
+    const formData = buildResourceFormData(
+      {
+        title: 'تاریخ مشروطه',
+        authors: 'احمد کسروی، محمدعلی فروغی',
+        publisher: 'امیرکبیر',
+        publication_year: '1385',
+        calendar_type: 'shamsi',
+        language: 'fa',
+        category: 'book',
+        access_policy: 'members',
+        status: 'published',
+        isbn: '',
+        description: '',
+      },
+      { file: makeFile('book.pdf', 'application/pdf', '%PDF'), coverImage: null }
+    )
+
+    expect(formData.get('title')).toBe('تاریخ مشروطه')
+    expect(formData.getAll('authors')).toEqual(['احمد کسروی', 'محمدعلی فروغی'])
+    expect(formData.get('language')).toBe('fa')
+    expect(formData.get('category')).toBe('book')
+    expect(formData.get('file_path')).toBeInstanceOf(File)
+    // فیلدهای خالی نباید ارسال شوند تا اعتبارسنجی سمت سرور ناکام نشود
+    expect(formData.has('isbn')).toBe(false)
+    expect(formData.has('description')).toBe(false)
+    expect(formData.has('cover_image')).toBe(false)
+  })
+})
+
+describe('نگاشت خطاهای سرور', () => {
+  it('خطای فیلد را جدا و خطای کلی را در non_field_errors می‌گذارد', () => {
+    const { fieldErrors, formError } = mapServerErrors({
+      title: ['منبعی با این عنوان قبلاً ثبت شده است.'],
+      non_field_errors: ['فایل ارسالی تکراری است (هش یکسان).'],
+    })
+    expect(fieldErrors.title).toBe('منبعی با این عنوان قبلاً ثبت شده است.')
+    expect(formError).toBe('فایل ارسالی تکراری است (هش یکسان).')
+  })
+
+  it('پاسخ درهم‌ریخته را بدون خطا مدیریت می‌کند', () => {
+    expect(mapServerErrors(null)).toEqual({ fieldErrors: {}, formError: '' })
+    expect(mapServerErrors('خطای رشته‌ای').formError).toBe('خطای رشته‌ای')
+  })
+})
+
+/* ============================================================
+   رفتار کامپوننت
+   ============================================================ */
+
+describe('صفحه ثبت منبع (CreateResource)', () => {
+  it('عنوان صفحه و فیلدهای اصلی را رندر می‌کند', () => {
+    renderCreateResource()
+    expect(screen.getByRole('heading', { name: 'ثبت منبع دیجیتال جدید' })).toBeInTheDocument()
+    expect(screen.getByLabelText(/عنوان منبع/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/نویسنده/)).toBeInTheDocument()
+    expect(screen.getByLabelText(/دسته‌بندی/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /ثبت منبع/ })).toBeInTheDocument()
+  })
+
+  it('ارسال فرم خالی خطاهای الزامی را نشان می‌دهد و درخواستی نمی‌فرستد', async () => {
+    renderCreateResource()
+    fireEvent.click(screen.getByRole('button', { name: /ثبت منبع/ }))
+
+    expect(await screen.findByText('عنوان منبع الزامی است.')).toBeInTheDocument()
+    expect(screen.queryByText('نام حداقل یک نویسنده الزامی است.')).toBeNull()
+    expect(screen.getByText('انتخاب دسته‌بندی الزامی است.')).toBeInTheDocument()
+    expect(screen.getByText('بارگذاری فایل اصلی منبع الزامی است.')).toBeInTheDocument()
+    expect(axiosClient.post).not.toHaveBeenCalled()
+  })
+
+  it('انتخاب فایل با پسوند غیرمجاز همان لحظه خطا را نشان می‌دهد', async () => {
+    renderCreateResource()
+    const badFile = makeFile('book.docx', 'application/msword', 'x')
+    fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
+      target: { files: [badFile] },
+    })
+
+    expect(
+      await screen.findByText('فقط فایل‌های PDF و EPUB قابل بارگذاری هستند.')
+    ).toBeInTheDocument()
+  })
+
+  it('پیش‌نمایش جلد را پس از انتخاب تصویر نشان می‌دهد', async () => {
+    renderCreateResource()
+    fireEvent.change(screen.getByLabelText('انتخاب تصویر جلد'), {
+      target: { files: [makeFile('cover.png', 'image/png', 'x')] },
+    })
+
+    const preview = await screen.findByAltText('پیش‌نمایش جلد')
+    expect(preview).toHaveAttribute('src', 'blob:mock-cover')
+  })
+
+  it('فرم معتبر را به‌صورت multipart ارسال و به کاتالوگ هدایت می‌کند', async () => {
+    axiosClient.post.mockResolvedValueOnce({ data: { id: 7 } })
+    renderCreateResource()
+
+    fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
+      target: { name: 'title', value: 'تاریخ مشروطه ایران' },
+    })
+    fireEvent.change(screen.getByLabelText(/نویسنده/), {
+      target: { name: 'authors', value: 'احمد کسروی' },
+    })
+    await screen.findByRole('option', { name: 'کتاب' })
+    fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
+      target: { name: 'category', value: '1' },
+    })
+    fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
+      target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4 test')] },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /ثبت منبع/ }))
+
+    await waitFor(() => expect(axiosClient.post).toHaveBeenCalled())
+
+    const [url, body] = axiosClient.post.mock.calls[0]
+    expect(url).toBe('/resources/')
+    expect(body).toBeInstanceOf(FormData)
+    expect(body.get('title')).toBe('تاریخ مشروطه ایران')
+    expect(body.getAll('authors')).toEqual(['احمد کسروی'])
+    expect(body.get('category')).toBe('1')
+    expect(body.get('file_path')).toBeInstanceOf(File)
+    expect(body.get('file_type')).toBe('pdf')
+
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/', { replace: true }))
+  })
+
+  it('خطای فیلد از سرور را زیر همان ورودی نمایش می‌دهد', async () => {
+    axiosClient.post.mockRejectedValueOnce({
+      response: { status: 400, data: { title: ['منبعی با این عنوان وجود دارد.'] } },
+    })
+    renderCreateResource()
+
+    fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
+      target: { name: 'title', value: 'تکرار' },
+    })
+    fireEvent.change(screen.getByLabelText(/نویسنده/), {
+      target: { name: 'authors', value: 'نویسنده' },
+    })
+    await screen.findByRole('option', { name: 'کتاب' })
+    fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
+      target: { name: 'category', value: '1' },
+    })
+    fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
+      target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4')] },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /ثبت منبع/ }))
+
+    expect(await screen.findByText('منبعی با این عنوان وجود دارد.')).toBeInTheDocument()
+    expect(navigateMock).not.toHaveBeenCalled()
+  })
+
+  it('پیام فایل تکراری (SR-RES-07) را به‌صورت خطای کلی نشان می‌دهد', async () => {
+    axiosClient.post.mockRejectedValueOnce({
+      response: {
+        status: 400,
+        data: { non_field_errors: ['فایلی با همین هش قبلاً ثبت شده است.'] },
+      },
+    })
+    renderCreateResource()
+
+    fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
+      target: { name: 'title', value: 'منبع تکراری' },
+    })
+    fireEvent.change(screen.getByLabelText(/نویسنده/), {
+      target: { name: 'authors', value: 'نویسنده' },
+    })
+    await screen.findByRole('option', { name: 'کتاب' })
+    fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
+      target: { name: 'category', value: '1' },
+    })
+    fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
+      target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4')] },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /ثبت منبع/ }))
+
+    expect(await screen.findByText('فایلی با همین هش قبلاً ثبت شده است.')).toBeInTheDocument()
+  })
+})
+
+/* ============================================================
+   محافظت نقش مسیر /create-resource
+   ============================================================ */
+
+describe('ProtectedRoute برای مسیر ثبت منبع', () => {
+  const renderGuarded = () =>
+    render(
+      <MemoryRouter initialEntries={['/create-resource']}>
+        <Routes>
+          <Route path="/login" element={<div>صفحه ورود</div>} />
+          <Route path="/" element={<div>کاتالوگ</div>} />
+          <Route
+            path="/create-resource"
+            element={
+              <ProtectedRoute allowedRoles={['LIBRARIAN', 'ADMIN']}>
+                <CreateResource />
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    )
+
+  it('کتابدار به فرم دسترسی دارد', () => {
+    renderGuarded()
+    expect(screen.getByRole('heading', { name: 'ثبت منبع دیجیتال جدید' })).toBeInTheDocument()
+  })
+
+  it('مدیر کل نیز دسترسی دارد', () => {
+    useAuth.mockReturnValue({ ...librarian, role: 'ADMIN', isAdmin: true })
+    renderGuarded()
+    expect(screen.getByRole('heading', { name: 'ثبت منبع دیجیتال جدید' })).toBeInTheDocument()
+  })
+
+  it('کاربر مهمان به صفحه ورود هدایت می‌شود', () => {
+    useAuth.mockReturnValue({
+      user: null,
+      role: 'GUEST',
+      isAuthenticated: false,
+      isLibrarian: false,
+      isAdmin: false,
+      loading: false,
+    })
+    renderGuarded()
+    expect(screen.getByText('صفحه ورود')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'ثبت منبع دیجیتال جدید' })).not.toBeInTheDocument()
+  })
+
+  it('عضو عادی صفحه «دسترسی غیرمجاز» را می‌بیند', () => {
+    useAuth.mockReturnValue({
+      user: { username: 'member' },
+      role: 'MEMBER',
+      isAuthenticated: true,
+      isLibrarian: false,
+      isAdmin: false,
+      loading: false,
+    })
+    renderGuarded()
+    expect(screen.getByText('دسترسی به این بخش مجاز نیست')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'ثبت منبع دیجیتال جدید' })).not.toBeInTheDocument()
+  })
+})
