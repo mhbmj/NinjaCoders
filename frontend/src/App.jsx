@@ -5,6 +5,7 @@ import { AuthProvider } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
 import Navbar from './components/Navbar'
 import LiquidBackground from './components/LiquidBackground'
+import ResourceDetail from './pages/ResourceDetail'
 import Home from './pages/Home'
 import Login from './pages/Login'
 import Register from './pages/Register'
@@ -41,6 +42,7 @@ function App() {
 
             <main className="flex-1 pb-12">
               <Routes>
+                <Route path="/resources/:id" element={<ResourceDetail />} />
                 <Route path="/" element={<Home />} />
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
