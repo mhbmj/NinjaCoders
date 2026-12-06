@@ -309,7 +309,10 @@ export const mapServerErrors = (data) => {
     const message = toMessage(value)
     if (!message) return
     if (SERVER_FIELD_KEYS.includes(key)) {
-      fieldErrors[key === 'file_path' ? 'file' : key] = message
+      const field = key === 'file_path' ? 'file' : key
+      fieldErrors[field] = field === 'file' && message === 'This file has already been uploaded.'
+        ? 'این فایل قبلاً ثبت شده است.'
+        : message
     } else if (!formError) {
       formError = message
     }
