@@ -639,11 +639,14 @@ const CreateResource = () => {
               accept=".pdf,.epub,application/pdf,application/epub+zip"
               onChange={handleFileChange}
               className="sr-only"
+              aria-invalid={Boolean(fieldErrors.file)}
               data-testid="resource-file-input"
             />
 
             {values.file ? (
-              <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white/70 dark:bg-white/5 backdrop-blur-md p-4">
+              <div className={`rounded-2xl border bg-white/70 p-4 backdrop-blur-md dark:bg-white/5 ${
+                fieldErrors.file ? 'border-rose-500 dark:border-rose-400' : 'border-slate-200 dark:border-white/10'
+              }`}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-start gap-3 min-w-0">
                     <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/80 dark:border-blue-400/30 text-blue-600 dark:text-blue-300 flex items-center justify-center shrink-0">

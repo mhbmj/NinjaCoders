@@ -1,6 +1,7 @@
 
 from pathlib import Path
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
@@ -138,7 +139,10 @@ class ResourceSerializer(serializers.ModelSerializer):
 
         try:
             with transaction.atomic():
-                save_resource_file(resource, uploaded_file)
+                try:
+                    save_resource_file(resource, uploaded_file)
+                except DjangoValidationError as exc:
+                    raise serializers.ValidationError({"file_path": exc.messages}) from exc
 
                 saved_file_name = resource.file_path.name
 
