@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
 
 export default function ResourceDetail() {
+  const catalogQuery = useLocation().state?.catalogQuery
   const { id } = useParams()
   const [resource, setResource] = useState(null)
   const [message, setMessage] = useState('')
@@ -25,7 +26,7 @@ export default function ResourceDetail() {
 
   return (
     <article className="glass-card mx-auto max-w-3xl p-8 space-y-5">
-      <Link to="/" className="text-blue-600 dark:text-cyan-300">بازگشت به کاتالوگ</Link>
+      <Link to={{ pathname: '/', search: catalogQuery || '' }} className="text-blue-600 dark:text-cyan-300">بازگشت به کاتالوگ</Link>
       {message ? <p role="alert">{message}</p> : resource ? (
         <>
           <h1 className="text-2xl font-bold">{resource.title}</h1>

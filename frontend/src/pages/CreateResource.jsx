@@ -280,7 +280,7 @@ const CreateResource = () => {
           type: 'network',
           title: 'ارتباط با سرور برقرار نشد',
           description:
-            'سرویس بک‌اند در دسترس نیست. از اجرای سرور Django و تنظیم آدرس API مطمئن شوید و دوباره تلاش کنید.',
+            'اتصال اینترنت را بررسی کنید و دوباره روی «ثبت منبع» بزنید.',
         })
       } else {
         setBanner(formError || !Object.keys(serverFieldErrors).length ? {

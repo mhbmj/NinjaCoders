@@ -28,5 +28,7 @@ it('paginates, starts a new search and opens the selected resource', async () =>
   fireEvent.click(await screen.findByRole('link', { name: /کتاب نمونه/ }))
   expect(await screen.findByText('شرح کتاب')).toBeInTheDocument()
   expect(axiosClient.get.mock.calls[2][1].params).toEqual({ page: 1, search: 'نمونه' })
+  const back = screen.getByRole('link', { name: 'بازگشت به کاتالوگ' })
+  expect(new URL(back.href).searchParams.get('search')).toBe('نمونه')
   expect(axiosClient.get.mock.calls[3][0]).toBe('/resources/9/')
 })
