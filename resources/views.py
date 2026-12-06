@@ -39,7 +39,7 @@ def can_manage_resources(user):
 
 
 def can_access_members_resources(user):
-    """Check whether an active member can access members resources."""
+    """Check whether an active member or researcher can access members resources."""
 
     if not user.is_authenticated:
         return False
@@ -48,7 +48,10 @@ def can_access_members_resources(user):
         return False
 
     return (
-        user.role == User.Role.MEMBER
+        user.role in [
+            User.Role.MEMBER,
+            User.Role.RESEARCHER,
+        ]
         and user.account_status == User.AccountStatus.ACTIVE
     )
 

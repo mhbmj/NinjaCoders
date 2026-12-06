@@ -21,6 +21,14 @@ class ResourceAccessControlTests(APITestCase):
             account_status=User.AccountStatus.ACTIVE,
         )
 
+        self.researcher = User.objects.create_user(
+            username="access_test_researcher",
+            email="access_researcher@example.com",
+            password="test-password-123",
+            role=User.Role.RESEARCHER,
+            account_status=User.AccountStatus.ACTIVE,
+        )
+
         self.librarian = User.objects.create_user(
             username="access_test_librarian",
             email="access_librarian@example.com",
@@ -109,6 +117,19 @@ class ResourceAccessControlTests(APITestCase):
         self.assertIn(self.members_resource.id, returned_ids)
         self.assertNotIn(self.confidential_resource.id, returned_ids)
 
+    def test_active_researcher_sees_public_and_members_resources_in_list(self):
+        self.client.force_authenticate(user=self.researcher)
+
+        response = self.client.get(self.list_url)
+
+        self.assertEqual(response.status_code, 200)
+
+        returned_ids = self.get_returned_ids(response)
+
+        self.assertIn(self.public_resource.id, returned_ids)
+        self.assertIn(self.members_resource.id, returned_ids)
+        self.assertNotIn(self.confidential_resource.id, returned_ids)
+
     def test_guest_can_view_public_resource_detail(self):
         url = self.get_resource_detail_url(self.public_resource)
 
@@ -150,6 +171,24 @@ class ResourceAccessControlTests(APITestCase):
 
     def test_member_cannot_view_confidential_resource_without_permission(self):
         self.client.force_authenticate(user=self.member)
+
+        url = self.get_resource_detail_url(self.confidential_resource)
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_active_researcher_can_view_members_resource_detail(self):
+        self.client.force_authenticate(user=self.researcher)
+
+        url = self.get_resource_detail_url(self.members_resource)
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+
+    def test_researcher_cannot_view_confidential_resource_without_permission(self):
+        self.client.force_authenticate(user=self.researcher)
 
         url = self.get_resource_detail_url(self.confidential_resource)
 
