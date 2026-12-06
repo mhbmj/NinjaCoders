@@ -60,14 +60,19 @@ const Home = () => {
             event.preventDefault()
             setParams(searchQuery.trim() ? { search: searchQuery.trim() } : {})
           }}>
-            <input
+            <label htmlFor="catalog-search" className="mb-2 block text-sm font-semibold">جست‌وجو در منابع</label>
+            <div className="relative">
+            <input id="catalog-search"
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="جست‌وجو در عنوان کتاب، پدیدآورنده یا موضوع..."
               className="w-full bg-white/90 dark:bg-slate-900/70 border border-slate-300/80 dark:border-white/20 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 text-sm rounded-2xl py-3.5 pr-12 pl-4 backdrop-blur-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-cyan-400/40 focus:border-blue-600 dark:focus:border-cyan-400 transition-all"
             />
-            <button type="submit" aria-label="جست‌وجو"><Search className="w-5 h-5 text-slate-400 group-focus-within:text-blue-600 dark:group-focus-within:text-cyan-400 absolute right-4 top-4 transition-colors" /></button>
+            <button type="submit" aria-label="جست‌وجو" className="absolute right-1 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-xl text-blue-700 dark:text-cyan-300 focus-visible:outline-blue-600">
+              <Search size={20} />
+            </button>
+            </div>
           </form>
         </div>
       </div>
@@ -116,7 +121,7 @@ const Home = () => {
       ) : resources.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
           {resources.map((item) => (
-            <Link to={`/resources/${item.id}`}
+            <Link to={`/resources/${item.id}`} state={{ catalogQuery: params.toString() }}
               key={item.id}
               className="glass-card group overflow-hidden !rounded-2xl hover:scale-[1.02] transition-all duration-300 flex flex-col justify-between"
             >

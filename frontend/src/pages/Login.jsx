@@ -98,13 +98,18 @@ const Login = () => {
           <form onSubmit={handleSubmit} className="space-y-5" noValidate>
             {/* Username / Email */}
             <div>
-              <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
+              <label htmlFor="login-username" className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
                 نام کاربری یا ایمیل <span className="text-blue-600 dark:text-cyan-400">*</span>
               </label>
               <div className="relative">
                 <input
                   type="text"
+                  id="login-username"
                   name="username"
+                  required
+                  autoComplete="username"
+                  aria-invalid={Boolean(fieldErrors.username)}
+                  aria-describedby={fieldErrors.username ? 'login-username-error' : undefined}
                   value={formData.username}
                   onChange={handleChange}
                   dir="ltr"
@@ -113,7 +118,7 @@ const Login = () => {
                 <User className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
               </div>
               {fieldErrors.username && (
-                <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                <p id="login-username-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{fieldErrors.username}</span>
                 </p>
@@ -123,7 +128,7 @@ const Login = () => {
             {/* Password with Forgot Password link */}
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                <label htmlFor="login-password" className="text-xs font-bold text-slate-800 dark:text-slate-200">
                   رمز عبور <span className="text-blue-600 dark:text-cyan-400">*</span>
                 </label>
                 <Link
@@ -137,7 +142,12 @@ const Login = () => {
               <div className="relative">
                 <input
                   type={showPassword ? 'text' : 'password'}
+                  id="login-password"
                   name="password"
+                  required
+                  autoComplete="current-password"
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
                   value={formData.password}
                   onChange={handleChange}
                   dir="ltr"
@@ -146,14 +156,15 @@ const Login = () => {
                 <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                 <button
                   type="button"
+                  aria-label={showPassword ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور'}
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute left-4 top-3.5 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
+                  className="absolute left-1 top-1/2 -translate-y-1/2 grid size-11 place-items-center text-slate-500 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
               {fieldErrors.password && (
-                <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                <p id="login-password-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{fieldErrors.password}</span>
                 </p>
