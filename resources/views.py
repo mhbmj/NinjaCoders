@@ -6,9 +6,6 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 
-from .models import DigitalResource
-from .serializers import ResourceSerializer
-
 from .models import DigitalResource, Category, Author, Publisher
 from .serializers import (
     ResourceSerializer,
@@ -38,6 +35,21 @@ def can_manage_resources(user):
             User.Role.ADMIN,
             User.Role.LIBRARIAN,
         ]
+    )
+
+
+def can_access_members_resources(user):
+    """Check whether an active member can access members resources."""
+
+    if not user.is_authenticated:
+        return False
+
+    if not user.is_active:
+        return False
+
+    return (
+        user.role == User.Role.MEMBER
+        and user.account_status == User.AccountStatus.ACTIVE
     )
 
 
@@ -71,9 +83,22 @@ class ResourceListCreateView(generics.ListCreateAPIView):
             "created_by",
         ).prefetch_related("authors")
 
-        if not can_manage_resources(self.request.user):
+        if can_manage_resources(self.request.user):
+            return queryset.order_by("id")
+
+        queryset = queryset.filter(
+            status=DigitalResource.Status.PUBLISHED,
+        )
+
+        if can_access_members_resources(self.request.user):
             queryset = queryset.filter(
-                status=DigitalResource.Status.PUBLISHED,
+                access_policy__in=[
+                    DigitalResource.AccessPolicy.PUBLIC,
+                    DigitalResource.AccessPolicy.MEMBERS,
+                ]
+            )
+        else:
+            queryset = queryset.filter(
                 access_policy=DigitalResource.AccessPolicy.PUBLIC,
             )
 
@@ -96,9 +121,22 @@ class ResourceDetailView(generics.RetrieveAPIView):
             "created_by",
         ).prefetch_related("authors")
 
-        if not can_manage_resources(self.request.user):
+        if can_manage_resources(self.request.user):
+            return queryset
+
+        queryset = queryset.filter(
+            status=DigitalResource.Status.PUBLISHED,
+        )
+
+        if can_access_members_resources(self.request.user):
             queryset = queryset.filter(
-                status=DigitalResource.Status.PUBLISHED,
+                access_policy__in=[
+                    DigitalResource.AccessPolicy.PUBLIC,
+                    DigitalResource.AccessPolicy.MEMBERS,
+                ]
+            )
+        else:
+            queryset = queryset.filter(
                 access_policy=DigitalResource.AccessPolicy.PUBLIC,
             )
 

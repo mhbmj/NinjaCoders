@@ -74,93 +74,91 @@ class ResourceAccessControlTests(APITestCase):
             created_by=self.librarian,
         )
 
+    def get_resource_detail_url(self, resource):
+        return reverse(
+            "resource-detail",
+            kwargs={"pk": resource.id},
+        )
+
+    def get_returned_ids(self, response):
+        return [
+            item["id"] for item in response.data["results"]
+        ]
+
     def test_guest_sees_only_public_resources_in_list(self):
         response = self.client.get(self.list_url)
 
         self.assertEqual(response.status_code, 200)
 
-        returned_ids = [
-            item["id"] for item in response.data["results"]
-        ]
+        returned_ids = self.get_returned_ids(response)
 
         self.assertIn(self.public_resource.id, returned_ids)
         self.assertNotIn(self.members_resource.id, returned_ids)
         self.assertNotIn(self.confidential_resource.id, returned_ids)
 
-    def test_member_sees_only_public_resources_in_list(self):
+    def test_active_member_sees_public_and_members_resources_in_list(self):
         self.client.force_authenticate(user=self.member)
 
         response = self.client.get(self.list_url)
 
         self.assertEqual(response.status_code, 200)
 
-        returned_ids = [
-            item["id"] for item in response.data["results"]
-        ]
+        returned_ids = self.get_returned_ids(response)
 
         self.assertIn(self.public_resource.id, returned_ids)
-        self.assertNotIn(self.members_resource.id, returned_ids)
+        self.assertIn(self.members_resource.id, returned_ids)
         self.assertNotIn(self.confidential_resource.id, returned_ids)
 
     def test_guest_can_view_public_resource_detail(self):
-        url = reverse(
-            "resource-detail",
-            kwargs={"pk": self.public_resource.id},
-        )
+        url = self.get_resource_detail_url(self.public_resource)
 
         response = self.client.get(url)
 
         self.assertEqual(response.status_code, 200)
 
     def test_guest_cannot_view_members_resource_detail(self):
-        url = reverse(
-            "resource-detail",
-            kwargs={"pk": self.members_resource.id},
-        )
+        url = self.get_resource_detail_url(self.members_resource)
 
         response = self.client.get(url)
 
         self.assertEqual(response.status_code, 404)
 
     def test_guest_cannot_view_confidential_resource_detail(self):
-        url = reverse(
-            "resource-detail",
-            kwargs={"pk": self.confidential_resource.id},
-        )
+        url = self.get_resource_detail_url(self.confidential_resource)
 
         response = self.client.get(url)
 
         self.assertEqual(response.status_code, 404)
 
-    def test_member_cannot_view_members_resource_without_subscription(self):
+    def test_active_member_can_view_members_resource_detail(self):
         self.client.force_authenticate(user=self.member)
 
-        url = reverse(
-            "resource-detail",
-            kwargs={"pk": self.members_resource.id},
-        )
+        url = self.get_resource_detail_url(self.members_resource)
 
         response = self.client.get(url)
 
-        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.status_code, 200)
+
+    def test_active_member_can_view_public_resource_detail(self):
+        self.client.force_authenticate(user=self.member)
+
+        url = self.get_resource_detail_url(self.public_resource)
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
 
     def test_member_cannot_view_confidential_resource_without_permission(self):
         self.client.force_authenticate(user=self.member)
 
-        url = reverse(
-            "resource-detail",
-            kwargs={"pk": self.confidential_resource.id},
-        )
+        url = self.get_resource_detail_url(self.confidential_resource)
 
         response = self.client.get(url)
 
         self.assertEqual(response.status_code, 404)
 
     def test_resource_metadata_does_not_expose_file_path(self):
-        url = reverse(
-            "resource-detail",
-            kwargs={"pk": self.public_resource.id},
-        )
+        url = self.get_resource_detail_url(self.public_resource)
 
         response = self.client.get(url)
 
