@@ -3,8 +3,6 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { BookOpen, Search, PlusCircle, Calendar, User, ArrowLeft } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import axiosClient from '../api/axiosClient'
-import featuredFront from '../assets/featured-front.png'
-import featuredBack from '../assets/featured-back.png'
 
 const Home = () => {
   const { isLibrarian } = useAuth()
@@ -48,9 +46,8 @@ const Home = () => {
         <div className="absolute top-0 right-0 w-80 h-80 bg-blue-500/10 dark:bg-blue-500/20 rounded-full blur-[80px] pointer-events-none" />
         <div className="absolute bottom-0 left-0 w-80 h-80 bg-indigo-500/10 dark:bg-indigo-500/15 rounded-full blur-[80px] pointer-events-none" />
 
-        <div dir="rtl" className="relative z-10 grid items-center gap-8 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-14">
-          <div className="order-2 min-w-0 md:order-1">
-          <h1 className="text-[2.5rem] font-black tracking-tight text-slate-900 dark:text-white mb-4 leading-tight">
+        <div className="relative z-10 max-w-2xl">
+          <h1 className="text-3xl sm:text-5xl font-black tracking-tight text-slate-900 dark:text-white mb-4 leading-tight">
             بایگانی هوشمند و دسترسی به منابع دیجیتال
           </h1>
 
@@ -77,19 +74,6 @@ const Home = () => {
             </button>
             </div>
           </form>
-          </div>
-
-          <div aria-hidden="true" className="relative order-1 mx-auto aspect-[10/9] w-full max-w-[34rem] md:order-2 [perspective:900px]">
-            <div className="absolute inset-x-[10%] bottom-[5%] h-[12%] rounded-[50%] bg-slate-950/25 blur-xl dark:bg-black/60" />
-            <img
-              src={featuredBack}
-              alt=""
-              className="absolute bottom-[-4%] right-[-17%] w-[97%] max-w-none drop-shadow-xl [transform:rotateY(-12deg)_rotateZ(7deg)]"
-            />
-            <div className="absolute bottom-[-4%] left-[-12%] w-[100%] drop-shadow-2xl [transform:rotateY(-15deg)_rotateZ(-5deg)]">
-              <img src={featuredFront} alt="" className="block w-full" />
-            </div>
-          </div>
         </div>
       </div>
 
