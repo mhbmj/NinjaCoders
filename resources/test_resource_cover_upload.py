@@ -40,12 +40,36 @@ class ResourceCoverUploadTests(APITestCase):
             account_status=User.AccountStatus.ACTIVE,
         )
 
+        self.member = User.objects.create_user(
+            username="cover_test_member",
+            email="cover_member@example.com",
+            password="test-password-123",
+            role=User.Role.MEMBER,
+            account_status=User.AccountStatus.ACTIVE,
+        )
+
         self.category = Category.objects.create(
             name="Cover Test Category",
             slug="cover-test-category",
         )
 
         self.url = reverse("resource-list-create")
+
+    def close_streaming_file(self, response):
+        """
+        Close resources registered by Django's streaming response
+        without calling response.close() and emitting request_finished.
+        """
+        resource_closers = getattr(
+            response,
+            "_resource_closers",
+            [],
+        )
+
+        for closer in resource_closers:
+            closer()
+
+        resource_closers.clear()
 
     def create_cover_image(self):
         buffer = BytesIO()
@@ -76,6 +100,7 @@ class ResourceCoverUploadTests(APITestCase):
                 "category": self.category.id,
                 "language": "en",
                 "access_policy": DigitalResource.AccessPolicy.PUBLIC,
+                "status": DigitalResource.Status.PUBLISHED,
                 "file_path": resource_file,
                 "cover_image": cover_image,
             },
@@ -83,6 +108,28 @@ class ResourceCoverUploadTests(APITestCase):
         )
 
         return response
+
+    def get_cover_path(self, upload_response):
+        cover_url = upload_response.data["cover_image"]
+        return urlsplit(cover_url).path
+
+    def assert_cover_access(
+        self,
+        cover_path,
+        expected_status,
+        user=None,
+    ):
+        self.client.force_authenticate(user=user)
+
+        response = self.client.get(cover_path)
+
+        try:
+            self.assertEqual(
+                response.status_code,
+                expected_status,
+            )
+        finally:
+            self.close_streaming_file(response)
 
     def test_librarian_can_upload_resource_with_cover_image(self):
         response = self.upload_resource_with_cover()
@@ -109,8 +156,7 @@ class ResourceCoverUploadTests(APITestCase):
 
         self.assertEqual(upload_response.status_code, 201)
 
-        cover_url = upload_response.data["cover_image"]
-        cover_path = urlsplit(cover_url).path
+        cover_path = self.get_cover_path(upload_response)
 
         cover_response = self.client.get(cover_path)
 
@@ -119,7 +165,6 @@ class ResourceCoverUploadTests(APITestCase):
                 cover_response.status_code,
                 200,
                 (
-                    f"Cover URL: {cover_url}\n"
                     f"Cover path: {cover_path}\n"
                     f"MEDIA_ROOT: {self.media_directory.name}\n"
                     f"Response status: {cover_response.status_code}\n"
@@ -143,11 +188,7 @@ class ResourceCoverUploadTests(APITestCase):
             )
 
         finally:
-            # Close only the underlying file.
-            # Calling response.close() sends request_finished,
-            # which can close the database connection during APITestCase.
-            if cover_response.file_to_stream:
-                cover_response.file_to_stream.close()
+            self.close_streaming_file(cover_response)
 
     def test_uploaded_cover_is_included_in_resource_catalog(self):
         upload_response = self.upload_resource_with_cover()
@@ -246,3 +287,133 @@ class ResourceCoverUploadTests(APITestCase):
                 storage.exists(file_name),
                 f"Orphaned uploaded file was not cleaned up: {file_name}",
             )
+
+    def test_members_cover_requires_active_member(self):
+        upload_response = self.upload_resource_with_cover()
+
+        self.assertEqual(upload_response.status_code, 201)
+
+        resource = DigitalResource.objects.get(title="Cover Test Book")
+        resource.access_policy = DigitalResource.AccessPolicy.MEMBERS
+        resource.save(update_fields=["access_policy"])
+
+        cover_path = self.get_cover_path(upload_response)
+
+        self.assert_cover_access(
+            cover_path,
+            200,
+            user=self.member,
+        )
+
+        inactive_member = User.objects.create_user(
+            username="cover_test_inactive_member",
+            email="cover_inactive_member@example.com",
+            password="test-password-123",
+            role=User.Role.MEMBER,
+            account_status=User.AccountStatus.INACTIVE,
+        )
+
+        self.assert_cover_access(
+            cover_path,
+            404,
+            user=inactive_member,
+        )
+
+        self.assert_cover_access(
+            cover_path,
+            404,
+            user=None,
+        )
+
+        self.assert_cover_access(
+            cover_path,
+            200,
+            user=self.librarian,
+        )
+
+    def test_confidential_cover_is_hidden_from_non_managers(self):
+        upload_response = self.upload_resource_with_cover()
+
+        self.assertEqual(upload_response.status_code, 201)
+
+        resource = DigitalResource.objects.get(title="Cover Test Book")
+        resource.access_policy = DigitalResource.AccessPolicy.CONFIDENTIAL
+        resource.save(update_fields=["access_policy"])
+
+        cover_path = self.get_cover_path(upload_response)
+
+        self.assert_cover_access(
+            cover_path,
+            404,
+            user=None,
+        )
+
+        self.assert_cover_access(
+            cover_path,
+            404,
+            user=self.member,
+        )
+
+        self.assert_cover_access(
+            cover_path,
+            200,
+            user=self.librarian,
+        )
+
+    def test_draft_cover_is_hidden_from_non_managers(self):
+        upload_response = self.upload_resource_with_cover()
+
+        self.assertEqual(upload_response.status_code, 201)
+
+        resource = DigitalResource.objects.get(title="Cover Test Book")
+        resource.status = DigitalResource.Status.DRAFT
+        resource.save(update_fields=["status"])
+
+        cover_path = self.get_cover_path(upload_response)
+
+        self.assert_cover_access(
+            cover_path,
+            404,
+            user=None,
+        )
+
+        self.assert_cover_access(
+            cover_path,
+            404,
+            user=self.member,
+        )
+
+        self.assert_cover_access(
+            cover_path,
+            200,
+            user=self.librarian,
+        )
+
+    def test_archived_cover_is_hidden_from_non_managers(self):
+        upload_response = self.upload_resource_with_cover()
+
+        self.assertEqual(upload_response.status_code, 201)
+
+        resource = DigitalResource.objects.get(title="Cover Test Book")
+        resource.status = DigitalResource.Status.ARCHIVED
+        resource.save(update_fields=["status"])
+
+        cover_path = self.get_cover_path(upload_response)
+
+        self.assert_cover_access(
+            cover_path,
+            404,
+            user=None,
+        )
+
+        self.assert_cover_access(
+            cover_path,
+            404,
+            user=self.member,
+        )
+
+        self.assert_cover_access(
+            cover_path,
+            200,
+            user=self.librarian,
+        )

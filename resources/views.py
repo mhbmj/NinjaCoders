@@ -3,11 +3,11 @@ from pathlib import Path
 import mimetypes
 
 from django.contrib.auth import get_user_model
-from django.core.files.storage import default_storage
 from django.db.models import Q
 from django.http import FileResponse, Http404
 
 from rest_framework import generics
+from rest_framework.decorators import api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
@@ -45,6 +45,26 @@ def can_access_members_resources(user):
     )
 
 
+def can_access_resource_cover(user, resource):
+    """
+    Apply the same access policy to cover images as resource metadata.
+    """
+
+    if can_manage_resources(user):
+        return True
+
+    if resource.status != DigitalResource.Status.PUBLISHED:
+        return False
+
+    if resource.access_policy == DigitalResource.AccessPolicy.PUBLIC:
+        return True
+
+    if resource.access_policy == DigitalResource.AccessPolicy.MEMBERS:
+        return can_access_members_resources(user)
+
+    return False
+
+
 class CanManageResources(BasePermission):
     def has_permission(self, request, view):
         return can_manage_resources(request.user)
@@ -72,7 +92,6 @@ class ResourceListCreateView(generics.ListCreateAPIView):
             .prefetch_related("authors")
         )
 
-        # Apply access restrictions before search and pagination.
         if not can_manage_resources(self.request.user):
             queryset = queryset.filter(
                 status=DigitalResource.Status.PUBLISHED
@@ -90,7 +109,6 @@ class ResourceListCreateView(generics.ListCreateAPIView):
                     access_policy=DigitalResource.AccessPolicy.PUBLIC
                 )
 
-        # Search only within resources visible to the current user.
         search_term = self.request.query_params.get("search", "").strip()
 
         if search_term:
@@ -180,24 +198,47 @@ class PublisherListView(generics.ListAPIView):
     permission_classes = [AllowAny]
 
 
+@api_view(["GET"])
+@permission_classes([AllowAny])
 def serve_resource_cover(request, path):
     """
-    Serve cover images only from the resource_covers directory.
+    Serve a cover image only if the requesting user can access
+    the associated resource.
+
     Original PDF and EPUB resource files remain private.
     """
 
-    # Reject paths that contain directory traversal.
-    if not path or Path(path).name != path or path in {".", ".."}:
+    if (
+        not path
+        or "\\" in path
+        or Path(path).name != path
+        or path in {".", ".."}
+    ):
         raise Http404("Cover image not found.")
 
     storage_path = f"resource_covers/{path}"
 
-    try:
-        image_file = default_storage.open(storage_path, "rb")
-    except (FileNotFoundError, OSError):
+    resource = (
+        DigitalResource.objects
+        .filter(cover_image=storage_path)
+        .only("id", "cover_image", "status", "access_policy")
+        .first()
+    )
+
+    if resource is None:
         raise Http404("Cover image not found.")
 
-    content_type, _ = mimetypes.guess_type(path)
+    if not can_access_resource_cover(request.user, resource):
+        raise Http404("Cover image not found.")
+
+    try:
+        image_file = resource.cover_image.open("rb")
+    except (FileNotFoundError, OSError, ValueError):
+        raise Http404("Cover image not found.")
+
+    content_type, _ = mimetypes.guess_type(
+        resource.cover_image.name
+    )
 
     return FileResponse(
         image_file,
