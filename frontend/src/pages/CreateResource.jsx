@@ -36,10 +36,35 @@ import {
   validateResourceForm,
 } from '../utils/resourceValidation'
 
+function useLookupOptions(path) {
+  const [options, setOptions] = useState([])
+  const [status, setStatus] = useState('loading')
+  useEffect(() => {
+    const controller = new AbortController()
+    async function load() {
+      const items = []
+      let page = 1
+      while (true) {
+        const { data } = await axiosClient.get(path, { params: { page }, signal: controller.signal })
+        items.push(...(Array.isArray(data) ? data : data.results))
+        if (!data.next) break
+        page += 1
+      }
+      if (!controller.signal.aborted) {
+        setOptions(items)
+        setStatus('ready')
+      }
+    }
+    load().catch(() => { if (!controller.signal.aborted) setStatus('error') })
+    return () => controller.abort()
+  }, [path])
+  return [options, status]
+}
+
 const INITIAL_VALUES = {
   title: '',
   description: '',
-  authors: '',
+  authors: [],
   publisher: '',
   publication_year: '',
   calendar_type: 'shamsi',
@@ -95,6 +120,8 @@ const CreateResource = () => {
   const [isDragging, setIsDragging] = useState(false)
   const [categories, setCategories] = useState([])
   const [categoriesState, setCategoriesState] = useState('loading')
+  const [authors, authorStatus] = useLookupOptions('/authors/')
+  const [publishers, publisherStatus] = useLookupOptions('/publishers/')
   const [coverPreview, setCoverPreview] = useState(null)
 
   const fileInputRef = useRef(null)
@@ -378,34 +405,42 @@ const CreateResource = () => {
                 <div>
                   <Label htmlFor="authors">نویسنده / پدیدآورنده</Label>
                   <div className="relative">
-                    <input
+                    <select
                       id="authors"
                       name="authors"
-                      type="text"
+                      multiple
                       value={values.authors}
-                      onChange={handleChange}
-                      placeholder="شناسهٔ نویسندگان را با ویرگول جدا کنید"
+                      onChange={event => setField('authors', Array.from(event.target.selectedOptions, option => option.value))}
+                      disabled={authorStatus !== 'ready'}
                       className={fieldClass('authors', 'pr-11')}
-                    />
+                    >
+
+                      {authors.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
                     <User className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   </div>
+                  {authorStatus === 'error' && <p role="status">دریافت فهرست ممکن نشد؛ این فیلد اختیاری است.</p>}
                   <FieldError message={fieldErrors.authors} />
                 </div>
 
                 <div>
                   <Label htmlFor="publisher">ناشر</Label>
                   <div className="relative">
-                    <input
+                    <select
                       id="publisher"
                       name="publisher"
-                      type="text"
+
                       value={values.publisher}
                       onChange={handleChange}
-                      placeholder="شناسهٔ ناشر"
+                      disabled={publisherStatus !== 'ready'}
                       className={fieldClass('publisher', 'pr-11')}
-                    />
+                    >
+                      <option value="">بدون ناشر</option>
+                      {publishers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                    </select>
                     <Building2 className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   </div>
+                  {publisherStatus === 'error' && <p role="status">دریافت فهرست ممکن نشد؛ این فیلد اختیاری است.</p>}
                   <FieldError message={fieldErrors.publisher} />
                 </div>
               </div>

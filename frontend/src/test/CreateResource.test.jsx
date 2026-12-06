@@ -76,7 +76,13 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  axiosClient.get.mockResolvedValue({ data: [{ id: 1, title: 'کتاب' }] })
+  axiosClient.get.mockImplementation(async path => ({
+    data: {
+      '/categories/': [{ id: 1, title: 'کتاب' }],
+      '/authors/': [{ id: 5, name: 'احمد کسروی' }],
+      '/publishers/': [{ id: 4, name: 'ناشر نمونه' }],
+    }[path],
+  }))
   useAuth.mockReturnValue(librarian)
 })
 
@@ -321,9 +327,10 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'تاریخ مشروطه ایران' },
     })
-    fireEvent.change(screen.getByLabelText(/نویسنده/), {
-      target: { name: 'authors', value: 'احمد کسروی' },
-    })
+    const author = await screen.findByRole('option', { name: 'احمد کسروی' })
+    author.selected = true
+    fireEvent.change(screen.getByLabelText(/نویسنده/))
+    fireEvent.change(screen.getByLabelText('ناشر'), { target: { value: '4' } })
     await screen.findByRole('option', { name: 'کتاب' })
     fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
       target: { name: 'category', value: '1' },
@@ -340,7 +347,8 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     expect(url).toBe('/resources/')
     expect(body).toBeInstanceOf(FormData)
     expect(body.get('title')).toBe('تاریخ مشروطه ایران')
-    expect(body.getAll('authors')).toEqual(['احمد کسروی'])
+    expect(body.getAll('authors')).toEqual(['5'])
+    expect(body.get('publisher')).toBe('4')
     expect(body.get('category')).toBe('1')
     expect(body.get('file_path')).toBeInstanceOf(File)
     expect(body.get('file_type')).toBe('pdf')
@@ -357,9 +365,6 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'تکرار' },
     })
-    fireEvent.change(screen.getByLabelText(/نویسنده/), {
-      target: { name: 'authors', value: 'نویسنده' },
-    })
     await screen.findByRole('option', { name: 'کتاب' })
     fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
       target: { name: 'category', value: '1' },
@@ -371,6 +376,9 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.click(screen.getByRole('button', { name: /ثبت منبع/ }))
 
     expect(await screen.findByText('منبعی با این عنوان وجود دارد.')).toBeInTheDocument()
+    const body = axiosClient.post.mock.calls[0][1]
+    expect(body.has('authors')).toBe(false)
+    expect(body.has('publisher')).toBe(false)
     expect(navigateMock).not.toHaveBeenCalled()
   })
 
@@ -385,9 +393,6 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
 
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'منبع تکراری' },
-    })
-    fireEvent.change(screen.getByLabelText(/نویسنده/), {
-      target: { name: 'authors', value: 'نویسنده' },
     })
     await screen.findByRole('option', { name: 'کتاب' })
     fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
