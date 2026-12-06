@@ -142,12 +142,12 @@ const Home = () => {
               className="glass-card group overflow-hidden !rounded-2xl hover:scale-[1.02] transition-all duration-300 flex flex-col justify-between"
             >
               {/* Cover area */}
-              <div className="h-52 bg-slate-100 dark:bg-slate-900/80 relative flex items-center justify-center overflow-hidden border-b border-slate-100 dark:border-white/5">
+              <div className="relative flex h-60 items-center justify-center overflow-hidden border-b border-slate-100 bg-slate-100 px-5 py-4 dark:border-white/5 dark:bg-slate-900/80 sm:h-52 sm:p-3">
                 {item.cover_image ? (
                   <img
                     src={item.cover_image}
                     alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    className="h-full w-full object-contain transition-transform duration-500 motion-safe:group-hover:scale-[1.03]"
                   />
                 ) : (
                   <div className="text-slate-400 dark:text-slate-500 flex flex-col items-center gap-2">
