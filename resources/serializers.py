@@ -123,6 +123,19 @@ class ResourceSerializer(serializers.ModelSerializer):
 
         saved_file_name = None
 
+        def cleanup_uploaded_files():
+            if saved_file_name:
+                resource.file_path.storage.delete(saved_file_name)
+
+            cover_image = resource.cover_image
+
+            if (
+                cover_image
+                and cover_image.name
+                and cover_image._committed
+            ):
+                cover_image.storage.delete(cover_image.name)
+
         try:
             with transaction.atomic():
                 save_resource_file(resource, uploaded_file)
@@ -133,8 +146,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 resource.authors.set(authors)
 
         except IntegrityError:
-            if saved_file_name:
-                resource.file_path.storage.delete(saved_file_name)
+            cleanup_uploaded_files()
 
             if DigitalResource.objects.filter(
                 file_hash=resource.file_hash
@@ -146,9 +158,7 @@ class ResourceSerializer(serializers.ModelSerializer):
             raise
 
         except Exception:
-            if saved_file_name:
-                resource.file_path.storage.delete(saved_file_name)
-
+            cleanup_uploaded_files()
             raise
 
         return resource

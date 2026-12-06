@@ -60,7 +60,9 @@ def create_sample_pdf(title):
     pdf.extend(b"0000000000 65535 f \n")
 
     for offset in offsets[1:]:
-        pdf.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+        pdf.extend(
+            f"{offset:010d} 00000 n \n".encode("ascii")
+        )
 
     pdf.extend(
         (
@@ -159,43 +161,43 @@ class Command(BaseCommand):
         sample_books = [
             {
                 "title": "Sample Book 1",
-                "category": "Ø§Ø¯Ø¨ÛŒØ§Øª",
+                "category": "ادبیات",
                 "slug": "sample-literature",
-                "author": "Ù†ÙˆÛŒØ³Ù†Ø¯Ù‡ Ù†Ù…ÙˆÙ†Ù‡ Û±",
+                "author": "نویسنده نمونه ۱",
                 "year": 2020,
             },
             {
                 "title": "Sample Book 2",
-                "category": "ÙÙ„Ø³ÙÙ‡",
+                "category": "فلسفه",
                 "slug": "sample-philosophy",
-                "author": "Ù†ÙˆÛŒØ³Ù†Ø¯Ù‡ Ù†Ù…ÙˆÙ†Ù‡ Û²",
+                "author": "نویسنده نمونه ۲",
                 "year": 2021,
             },
             {
                 "title": "Sample Book 3",
-                "category": "ØªØ§Ø±ÛŒØ®",
+                "category": "تاریخ",
                 "slug": "sample-history",
-                "author": "Ù†ÙˆÛŒØ³Ù†Ø¯Ù‡ Ù†Ù…ÙˆÙ†Ù‡ Û³",
+                "author": "نویسنده نمونه ۳",
                 "year": 2022,
             },
             {
                 "title": "Sample Book 4",
-                "category": "Ø¹Ù„ÙˆÙ…",
+                "category": "علوم",
                 "slug": "sample-science",
-                "author": "Ù†ÙˆÛŒØ³Ù†Ø¯Ù‡ Ù†Ù…ÙˆÙ†Ù‡ Û´",
+                "author": "نویسنده نمونه ۴",
                 "year": 2023,
             },
             {
                 "title": "Sample Book 5",
-                "category": "Ø¯Ø§Ø³ØªØ§Ù†",
+                "category": "داستان",
                 "slug": "sample-fiction",
-                "author": "Ù†ÙˆÛŒØ³Ù†Ø¯Ù‡ Ù†Ù…ÙˆÙ†Ù‡ Ûµ",
+                "author": "نویسنده نمونه ۵",
                 "year": 2024,
             },
         ]
 
         publisher, _ = Publisher.objects.get_or_create(
-            name="Ù†Ø§Ø´Ø± Ù†Ù…ÙˆÙ†Ù‡"
+            name="ناشر نمونه"
         )
 
         for book in sample_books:
@@ -203,14 +205,18 @@ class Command(BaseCommand):
                 slug=book["slug"],
                 defaults={
                     "name": book["category"],
-                    "description": "Ø¯Ø³ØªÙ‡â€ŒØ¨Ù†Ø¯ÛŒ Ù†Ù…ÙˆÙ†Ù‡ Ø¨Ø±Ø§ÛŒ Ø¯Ø§Ø¯Ù‡â€ŒÙ‡Ø§ÛŒ Ø§ÙˆÙ„ÛŒÙ‡",
+                    "description": (
+                        "دسته‌بندی نمونه برای داده‌های اولیه"
+                    ),
                 },
             )
 
             author, _ = Author.objects.get_or_create(
                 name=book["author"],
                 defaults={
-                    "biography": "Ù†ÙˆÛŒØ³Ù†Ø¯Ù‡ Ù†Ù…ÙˆÙ†Ù‡ Ø¨Ø±Ø§ÛŒ Ø¢Ø²Ù…Ø§ÛŒØ´ Ù¾Ø±ÙˆÚ˜Ù‡",
+                    "biography": (
+                        "نویسنده نمونه برای آزمایش پروژه"
+                    ),
                 },
             )
 

@@ -203,3 +203,99 @@ class ResourceAccessControlTests(APITestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("file_path", response.data)
+
+    # Search tests
+
+    def test_guest_search_returns_only_matching_public_resources(self):
+        response = self.client.get(
+            self.list_url,
+            {"search": "Resource"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        returned_ids = self.get_returned_ids(response)
+
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(returned_ids, [self.public_resource.id])
+
+    def test_active_member_search_returns_public_and_members_resources(self):
+        self.client.force_authenticate(user=self.member)
+
+        response = self.client.get(
+            self.list_url,
+            {"search": "Resource"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        returned_ids = self.get_returned_ids(response)
+
+        self.assertEqual(response.data["count"], 2)
+        self.assertIn(self.public_resource.id, returned_ids)
+        self.assertIn(self.members_resource.id, returned_ids)
+        self.assertNotIn(self.confidential_resource.id, returned_ids)
+
+    def test_guest_search_does_not_reveal_confidential_resources(self):
+        response = self.client.get(
+            self.list_url,
+            {"search": "Confidential"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 0)
+        self.assertEqual(response.data["results"], [])
+
+    def test_member_search_does_not_reveal_confidential_resources(self):
+        self.client.force_authenticate(user=self.member)
+
+        response = self.client.get(
+            self.list_url,
+            {"search": "Confidential"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 0)
+        self.assertEqual(response.data["results"], [])
+
+    def test_search_is_case_insensitive_and_ignores_surrounding_whitespace(self):
+        response = self.client.get(
+            self.list_url,
+            {"search": "  pUbLiC rEsOuRcE  "},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            self.get_returned_ids(response),
+            [self.public_resource.id],
+        )
+
+    def test_search_count_is_calculated_before_pagination(self):
+        second_public_resource = self.create_resource(
+            title="Public Resource Second",
+            file_hash="d" * 64,
+            access_policy=DigitalResource.AccessPolicy.PUBLIC,
+        )
+
+        response = self.client.get(
+            self.list_url,
+            {
+                "search": "Public Resource",
+                "page_size": 1,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 2)
+        self.assertEqual(len(response.data["results"]), 1)
+
+        returned_ids = self.get_returned_ids(response)
+
+        self.assertIn(
+            returned_ids[0],
+            [
+                self.public_resource.id,
+                second_public_resource.id,
+            ],
+        )
