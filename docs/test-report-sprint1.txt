@@ -1,8 +1,8 @@
 Creating test database for alias 'default' ('test_library_db')...
-Found 17 test(s).
+Found 84 test(s).
 Operations to perform:
   Synchronize unmigrated apps: corsheaders, messages, rest_framework, staticfiles
-  Apply all migrations: accounts, admin, auth, contenttypes, sessions, token_blacklist
+  Apply all migrations: accounts, admin, auth, contenttypes, resources, sessions, token_blacklist
 Synchronizing apps without migrations:
   Creating tables...
     Running deferred SQL...
@@ -25,6 +25,10 @@ Running migrations:
   Applying admin.0001_initial... OK
   Applying admin.0002_logentry_remove_auto_add... OK
   Applying admin.0003_logentry_add_action_flag_choices... OK
+  Applying resources.0001_initial... OK
+  Applying resources.0002_alter_digitalresource_file_path... OK
+  Applying resources.0003_alter_digitalresource_authors_and_more... OK
+  Applying resources.0004_alter_digitalresource_cover_image... OK
   Applying sessions.0001_initial... OK
   Applying token_blacklist.0001_initial... OK
   Applying token_blacklist.0002_outstandingtoken_jti_hex... OK
@@ -37,7 +41,9 @@ Running migrations:
   Applying token_blacklist.0010_fix_migrate_to_bigautofield... OK
   Applying token_blacklist.0011_linearizes_history... OK
   Applying token_blacklist.0012_alter_outstandingtoken_user... OK
-  Applying token_blacklist.0013_alter_blacklistedtoken_options_and_more...test_login_blocked_account (accounts.tests.LoginTests.test_login_blocked_account) ... ok
+  Applying token_blacklist.0013_alter_blacklistedtoken_options_and_more...test_login_inactive_account (accounts.tests.InactiveAccountTests.test_login_inactive_account) ... ok
+test_me_inactive_account_with_valid_token (accounts.tests.InactiveAccountTests.test_me_inactive_account_with_valid_token) ... ok
+test_login_blocked_account (accounts.tests.LoginTests.test_login_blocked_account) ... ok
 test_login_success (accounts.tests.LoginTests.test_login_success) ... ok
 test_login_wrong_password (accounts.tests.LoginTests.test_login_wrong_password) ... ok
 test_logout_blacklists_refresh_token (accounts.tests.LogoutAndRefreshTests.test_logout_blacklists_refresh_token) ... ok
@@ -54,9 +60,74 @@ test_register_duplicate_email (accounts.tests.RegisterTests.test_register_duplic
 test_register_ignores_role_field (accounts.tests.RegisterTests.test_register_ignores_role_field) ... ok
 test_register_success (accounts.tests.RegisterTests.test_register_success) ... ok
 test_register_weak_password (accounts.tests.RegisterTests.test_register_weak_password) ... ok
+test_active_member_can_view_members_resource_detail (resources.test_access_control.ResourceAccessControlTests.test_active_member_can_view_members_resource_detail) ... ok
+test_active_member_can_view_public_resource_detail (resources.test_access_control.ResourceAccessControlTests.test_active_member_can_view_public_resource_detail) ... ok
+test_active_member_search_returns_public_and_members_resources (resources.test_access_control.ResourceAccessControlTests.test_active_member_search_returns_public_and_members_resources) ... ok
+test_active_member_sees_public_and_members_resources_in_list (resources.test_access_control.ResourceAccessControlTests.test_active_member_sees_public_and_members_resources_in_list) ... ok
+test_active_researcher_can_view_members_resource_detail (resources.test_access_control.ResourceAccessControlTests.test_active_researcher_can_view_members_resource_detail) ... ok
+test_active_researcher_sees_public_and_members_resources_in_list (resources.test_access_control.ResourceAccessControlTests.test_active_researcher_sees_public_and_members_resources_in_list) ... ok
+test_guest_can_view_public_resource_detail (resources.test_access_control.ResourceAccessControlTests.test_guest_can_view_public_resource_detail) ... ok
+test_guest_cannot_view_confidential_resource_detail (resources.test_access_control.ResourceAccessControlTests.test_guest_cannot_view_confidential_resource_detail) ... ok
+test_guest_cannot_view_members_resource_detail (resources.test_access_control.ResourceAccessControlTests.test_guest_cannot_view_members_resource_detail) ... ok
+test_guest_search_does_not_reveal_confidential_resources (resources.test_access_control.ResourceAccessControlTests.test_guest_search_does_not_reveal_confidential_resources) ... ok
+test_guest_search_returns_only_matching_public_resources (resources.test_access_control.ResourceAccessControlTests.test_guest_search_returns_only_matching_public_resources) ... ok
+test_guest_sees_only_public_resources_in_list (resources.test_access_control.ResourceAccessControlTests.test_guest_sees_only_public_resources_in_list) ... ok
+test_member_cannot_view_confidential_resource_without_permission (resources.test_access_control.ResourceAccessControlTests.test_member_cannot_view_confidential_resource_without_permission) ... ok
+test_member_search_does_not_reveal_confidential_resources (resources.test_access_control.ResourceAccessControlTests.test_member_search_does_not_reveal_confidential_resources) ... ok
+test_researcher_cannot_view_confidential_resource_without_permission (resources.test_access_control.ResourceAccessControlTests.test_researcher_cannot_view_confidential_resource_without_permission) ... ok
+test_resource_metadata_does_not_expose_file_path (resources.test_access_control.ResourceAccessControlTests.test_resource_metadata_does_not_expose_file_path) ... ok
+test_search_count_is_calculated_before_pagination (resources.test_access_control.ResourceAccessControlTests.test_search_count_is_calculated_before_pagination) ... ok
+test_search_is_case_insensitive_and_ignores_surrounding_whitespace (resources.test_access_control.ResourceAccessControlTests.test_search_is_case_insensitive_and_ignores_surrounding_whitespace) ... ok
+test_authors_endpoint_returns_id_and_name (resources.test_lookup_endpoints.LookupEndpointTests.test_authors_endpoint_returns_id_and_name) ... ok
+test_categories_endpoint_returns_id_title_and_name (resources.test_lookup_endpoints.LookupEndpointTests.test_categories_endpoint_returns_id_title_and_name) ... ok
+test_lookup_endpoints_are_public (resources.test_lookup_endpoints.LookupEndpointTests.test_lookup_endpoints_are_public) ... ok
+test_publishers_endpoint_returns_id_and_name (resources.test_lookup_endpoints.LookupEndpointTests.test_publishers_endpoint_returns_id_and_name) ... ok
+test_archived_cover_is_hidden_from_non_managers (resources.test_resource_cover_upload.ResourceCoverUploadTests.test_archived_cover_is_hidden_from_non_managers) ... ok
+test_confidential_cover_is_hidden_from_non_managers (resources.test_resource_cover_upload.ResourceCoverUploadTests.test_confidential_cover_is_hidden_from_non_managers) ... ok
+test_draft_cover_is_hidden_from_non_managers (resources.test_resource_cover_upload.ResourceCoverUploadTests.test_draft_cover_is_hidden_from_non_managers) ... ok
+test_librarian_can_upload_resource_with_cover_image (resources.test_resource_cover_upload.ResourceCoverUploadTests.test_librarian_can_upload_resource_with_cover_image) ... ok
+test_members_cover_requires_active_member (resources.test_resource_cover_upload.ResourceCoverUploadTests.test_members_cover_requires_active_member) ... ok
+test_original_resource_file_is_not_served_by_cover_route (resources.test_resource_cover_upload.ResourceCoverUploadTests.test_original_resource_file_is_not_served_by_cover_route) ... ok
+test_uploaded_cover_is_included_in_resource_catalog (resources.test_resource_cover_upload.ResourceCoverUploadTests.test_uploaded_cover_is_included_in_resource_catalog) ... ok
+test_uploaded_cover_url_returns_actual_image (resources.test_resource_cover_upload.ResourceCoverUploadTests.test_uploaded_cover_url_returns_actual_image) ... ok
+test_uploaded_files_are_cleaned_up_when_save_fails (resources.test_resource_cover_upload.ResourceCoverUploadTests.test_uploaded_files_are_cleaned_up_when_save_fails) ... ok
+test_epub_file_type_is_detected_automatically (resources.test_resource_optional_metadata.OptionalResourceMetadataTests.test_epub_file_type_is_detected_automatically) ... ok
+test_resource_can_be_created_without_optional_metadata (resources.test_resource_optional_metadata.OptionalResourceMetadataTests.test_resource_can_be_created_without_optional_metadata) ... ok
+test_existing_user_account_information_is_not_modified (resources.test_seed_data.SeedDataUserTests.test_existing_user_account_information_is_not_modified) ... ok
+test_duplicate_file_is_rejected (resources.tests.DuplicateResourceTests.test_duplicate_file_is_rejected) ... ok
+test_already_archived_resource_cannot_be_archived_again (resources.tests.ResourceAPITests.test_already_archived_resource_cannot_be_archived_again) ... ok
+test_anonymous_user_sees_only_published_resources (resources.tests.ResourceAPITests.test_anonymous_user_sees_only_published_resources) ... ok
+test_blocked_librarian_cannot_create_resource (resources.tests.ResourceAPITests.test_blocked_librarian_cannot_create_resource) ... ok
+test_inactive_librarian_cannot_create_resource (resources.tests.ResourceAPITests.test_inactive_librarian_cannot_create_resource) ... ok
+test_librarian_can_archive_resource_without_deleting_file (resources.tests.ResourceAPITests.test_librarian_can_archive_resource_without_deleting_file) ... ok
+test_librarian_can_create_resource_with_pdf (resources.tests.ResourceAPITests.test_librarian_can_create_resource_with_pdf) ... ok
+test_librarian_can_see_draft_resources (resources.tests.ResourceAPITests.test_librarian_can_see_draft_resources) ... ok
+test_librarian_can_view_draft_resource_detail (resources.tests.ResourceAPITests.test_librarian_can_view_draft_resource_detail) ... ok
+test_member_cannot_archive_resource (resources.tests.ResourceAPITests.test_member_cannot_archive_resource) ... ok
+test_member_cannot_create_resource (resources.tests.ResourceAPITests.test_member_cannot_create_resource) ... ok
+test_member_cannot_view_draft_resource_detail (resources.tests.ResourceAPITests.test_member_cannot_view_draft_resource_detail) ... ok
+test_member_sees_only_published_resources (resources.tests.ResourceAPITests.test_member_sees_only_published_resources) ... ok
+test_resource_list_is_paginated (resources.tests.ResourceAPITests.test_resource_list_is_paginated) ... ok
+test_running_seed_command_twice_does_not_create_duplicates (resources.tests.SeedDataTests.test_running_seed_command_twice_does_not_create_duplicates) ... ok
+test_seed_command_creates_expected_users_and_books (resources.tests.SeedDataTests.test_seed_command_creates_expected_users_and_books) ... ok
+test_seed_command_creates_unique_user_roles (resources.tests.SeedDataTests.test_seed_command_creates_unique_user_roles) ... ok
+test_accepts_valid_jpeg_image (resources.test_cover_image_validation.CoverImageValidationTests.test_accepts_valid_jpeg_image) ... ok
+test_accepts_valid_png_image (resources.test_cover_image_validation.CoverImageValidationTests.test_accepts_valid_png_image) ... ok
+test_accepts_valid_webp_image (resources.test_cover_image_validation.CoverImageValidationTests.test_accepts_valid_webp_image) ... ok
+test_rejects_extension_that_does_not_match_image_format (resources.test_cover_image_validation.CoverImageValidationTests.test_rejects_extension_that_does_not_match_image_format) ... ok
+test_rejects_image_larger_than_maximum_size (resources.test_cover_image_validation.CoverImageValidationTests.test_rejects_image_larger_than_maximum_size) ... ok
+test_rejects_invalid_image_content (resources.test_cover_image_validation.CoverImageValidationTests.test_rejects_invalid_image_content) ... ok
+test_rejects_unsupported_extension (resources.test_cover_image_validation.CoverImageValidationTests.test_rejects_unsupported_extension) ... ok
+test_fake_pdf_file_is_rejected (resources.tests.ResourceFileValidationTests.test_fake_pdf_file_is_rejected) ... ok
+test_file_larger_than_50_mb (resources.tests.ResourceFileValidationTests.test_file_larger_than_50_mb) ... ok
+test_invalid_file_extension (resources.tests.ResourceFileValidationTests.test_invalid_file_extension) ... ok
+test_valid_epub_file (resources.tests.ResourceFileValidationTests.test_valid_epub_file) ... ok
+test_valid_pdf_file (resources.tests.ResourceFileValidationTests.test_valid_pdf_file) ... ok
+test_different_content_produces_different_hash (resources.tests.ResourceHashTests.test_different_content_produces_different_hash) ... ok
+test_same_content_produces_same_hash (resources.tests.ResourceHashTests.test_same_content_produces_same_hash) ... ok
 
 ----------------------------------------------------------------------
-Ran 17 tests in 20.983s
+Ran 84 tests in 97.567s
 
 OK
 Destroying test database for alias 'default' ('test_library_db')...

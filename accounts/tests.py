@@ -168,3 +168,21 @@ class PermissionTests(APITestCase):
         request = SimpleNamespace(user=AnonymousUser())
         for perm in (IsAdminUser, IsLibrarian, IsResearcher):
             self.assertFalse(perm().has_permission(request, None))
+
+
+class InactiveAccountTests(APITestCase):
+    def test_login_inactive_account(self):
+        create_user("sleepy", account_status="inactive")
+        res = self.client.post(
+            reverse("auth-login"),
+            {"username": "sleepy", "password": PASSWORD}, format="json")
+        self.assertEqual(res.status_code, 403)
+
+    def test_me_inactive_account_with_valid_token(self):
+        user = create_user("sleepy2")
+        token = str(RefreshToken.for_user(user).access_token)
+        user.account_status = "inactive"
+        user.save()
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        res = self.client.get(reverse("auth-me"))
+        self.assertEqual(res.status_code, 403)
