@@ -1,0 +1,25 @@
+# Python & Django
+*.pyc
+__pycache__/
+*.sqlite3
+db.sqlite3
+/media
+venv/
+.env
+
+# Node & Frontend
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,86 @@
+import React, { useState, useEffect } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { ArrowRight, BookOpen } from 'lucide-react'
+import axiosClient from '../api/axiosClient'
+
+export default function ResourceDetail() {
+  const catalogQuery = useLocation().state?.catalogQuery
+  const { id } = useParams()
+  const [resource, setResource] = useState(null)
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setResource(null)
+    setMessage('')
+    axiosClient.get(`/resources/${id}/`, { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setResource(data)
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setMessage(error.response?.status === 404 ? 'منبع پیدا نشد.' : 'دریافت مشخصات منبع ممکن نشد.')
+        }
+      })
+    return () => controller.abort()
+  }, [id])
+
+  const details = resource ? [
+    ['نویسندگان', resource.authors?.map(author => author?.name).filter(Boolean).join('، ')],
+    ['سال انتشار', resource.publication_year],
+    ['زبان', { fa: 'فارسی', en: 'انگلیسی', ar: 'عربی' }[resource.language] || resource.language],
+    ['قالب فایل', resource.file_type?.toUpperCase()],
+    ...(resource.isbn ? [['شابک', resource.isbn]] : []),
+  ] : []
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
+      <Link
+        to={{ pathname: '/', search: catalogQuery || '' }}
+        className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-bold text-blue-700 hover:bg-blue-500/10 dark:text-cyan-300"
+      >
+        <ArrowRight size={18} aria-hidden="true" />
+        بازگشت به کاتالوگ
+      </Link>
+
+      <article className="glass-card p-5 sm:p-8 lg:p-10">
+        {message ? <p role="alert">{message}</p> : resource ? (
+          <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:gap-10">
+            <h1 className="break-words text-2xl font-black leading-snug text-slate-950 dark:text-white sm:text-3xl md:col-start-1 md:row-start-1">
+              {resource.title}
+            </h1>
+
+            <div className="grid min-h-56 place-items-center rounded-2xl bg-slate-100/80 p-4 dark:bg-slate-900/70 md:col-start-2 md:row-span-2 md:row-start-1">
+              {resource.cover_image ? (
+                <img
+                  src={resource.cover_image}
+                  alt={'جلد ' + resource.title}
+                  className="max-h-72 w-full object-contain drop-shadow-lg md:max-h-96"
+                />
+              ) : (
+                <BookOpen size={52} aria-hidden="true" className="text-slate-400" />
+              )}
+            </div>
+
+            <div className="min-w-0 space-y-6 md:col-start-1 md:row-start-2">
+              <dl className="grid grid-cols-2 gap-3">
+                {details.map(([label, value]) => (
+                  <div key={label} className="rounded-xl border border-slate-200/80 bg-white/70 p-3 dark:border-white/10 dark:bg-slate-900/60 sm:p-4">
+                    <dt className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</dt>
+                    <dd className="mt-1 break-words text-sm font-bold text-slate-900 dark:text-slate-100">{value || 'نامشخص'}</dd>
+                  </div>
+                ))}
+              </dl>
+              {resource.description && (
+                <section className="border-t border-slate-200 pt-5 dark:border-white/10">
+                  <h2 className="mb-2 font-bold">توضیحات</h2>
+                  <p className="whitespace-pre-line break-words text-sm leading-7 text-slate-700 dark:text-slate-300">{resource.description}</p>
+                </section>
+              )}
+            </div>
+          </div>
+        ) : <p role="status">در حال دریافت مشخصات…</p>}
+      </article>
+    </div>
+  )
+}
