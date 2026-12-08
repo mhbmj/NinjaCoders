@@ -98,7 +98,7 @@ const Label = ({ htmlFor, children, required = false }) => (
 )
 
 const SectionHeading = ({ icon: Icon, title, hint }) => (
-  <div className="flex items-start gap-3 mb-5">
+  <div className={`flex gap-3 mb-5 ${hint ? 'items-start' : 'items-center'}`}>
     <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-white/10 border border-blue-200/80 dark:border-white/15 flex items-center justify-center text-blue-600 dark:text-cyan-300 shrink-0">
       <Icon className="w-4.5 h-4.5" />
     </div>
@@ -560,7 +560,7 @@ const CreateResource = () => {
                     value={toPersianDigits(values.isbn)}
                     onChange={handleChange}
                     placeholder="اختیاری"
-                    className={fieldClass('isbn', 'text-left font-mono')}
+                    className={fieldClass('isbn', 'text-left font-mono placeholder:font-sans placeholder:text-right')}
                   />
                   <FieldError message={fieldErrors.isbn} />
                 </div>
@@ -628,7 +628,6 @@ const CreateResource = () => {
             <SectionHeading
               icon={FileText}
               title="فایل اصلی منبع"
-              hint="فقط PDF و EPUB — حداکثر ۵۰ مگابایت."
             />
 
             <input
