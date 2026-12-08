@@ -1,3 +1,4 @@
+import { toPersianDigits } from '../utils/digits'
 import React, { useState, useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ArrowRight, BookOpen } from 'lucide-react'
@@ -47,7 +48,7 @@ export default function ResourceDetail() {
         {message ? <p role="alert">{message}</p> : resource ? (
           <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:gap-10">
             <h1 className="break-words text-2xl font-black leading-snug text-slate-950 dark:text-white sm:text-3xl md:col-start-1 md:row-start-1">
-              {resource.title}
+              {toPersianDigits(resource.title)}
             </h1>
 
             <div className="grid min-h-56 place-items-center rounded-2xl bg-slate-100/80 p-4 dark:bg-slate-900/70 md:col-start-2 md:row-span-2 md:row-start-1">
@@ -67,14 +68,14 @@ export default function ResourceDetail() {
                 {details.map(([label, value]) => (
                   <div key={label} className="rounded-xl border border-slate-200/80 bg-white/70 p-3 dark:border-white/10 dark:bg-slate-900/60 sm:p-4">
                     <dt className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</dt>
-                    <dd className="mt-1 break-words text-sm font-bold text-slate-900 dark:text-slate-100">{value || 'نامشخص'}</dd>
+                    <dd className="mt-1 break-words text-sm font-bold text-slate-900 dark:text-slate-100">{toPersianDigits(value || 'نامشخص')}</dd>
                   </div>
                 ))}
               </dl>
               {resource.description && (
                 <section className="border-t border-slate-200 pt-5 dark:border-white/10">
                   <h2 className="mb-2 font-bold">توضیحات</h2>
-                  <p className="whitespace-pre-line break-words text-sm leading-7 text-slate-700 dark:text-slate-300">{resource.description}</p>
+                  <p className="whitespace-pre-line break-words text-sm leading-7 text-slate-700 dark:text-slate-300">{toPersianDigits(resource.description)}</p>
                 </section>
               )}
             </div>

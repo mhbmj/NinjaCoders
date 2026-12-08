@@ -1,3 +1,4 @@
+import { toPersianDigits } from '../utils/digits'
 import React, { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BookOpen, Search, PlusCircle, Calendar, User, ArrowLeft } from 'lucide-react'
@@ -99,7 +100,7 @@ const Home = () => {
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
             <span>کاتالوگ و منابع موجود</span>
             <span className="text-xs px-2.5 py-1 rounded-full bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-white/10 font-medium">
-              {error ? 'خطا' : isLoading ? 'در حال بارگذاری...' : `${total} عنوان`}
+              {error ? 'خطا' : isLoading ? 'در حال بارگذاری...' : `${toPersianDigits(total)} عنوان`}
             </span>
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
@@ -181,7 +182,7 @@ const Home = () => {
                 <div className="pt-3 border-t border-slate-100 dark:border-white/10 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                   <span className="inline-flex items-center gap-1 text-[11px]">
                     <Calendar className="w-3 h-3 text-slate-400 dark:text-slate-500" />
-                    {item.publication_year || 'نامشخص'}
+                    {toPersianDigits(item.publication_year || 'نامشخص')}
                   </span>
                   <span className="text-blue-600 dark:text-cyan-400 font-medium inline-flex items-center gap-1 group-hover:translate-x-[-2px] transition-transform">
                     <span>مشاهده</span>
