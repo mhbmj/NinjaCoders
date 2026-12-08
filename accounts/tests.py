@@ -76,6 +76,17 @@ class LoginTests(APITestCase):
             self.assertIn(key, res.data)
         self.assertEqual(AccessToken(res.data["access"])["role"], "MEMBER")
 
+    def test_login_with_mixed_case_username_or_email(self):
+        for identifier in ("ALI", self.user.email.upper()):
+            with self.subTest(identifier=identifier):
+                response = self.client.post(
+                    self.url,
+                    {"username": identifier, "password": PASSWORD},
+                    format="json",
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data["user"]["id"], self.user.id)
+
     def test_login_wrong_password(self):
         res = self.client.post(
             self.url, {"username": "ali", "password": "wrong-pass-1"},
