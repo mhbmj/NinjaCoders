@@ -211,9 +211,9 @@ describe('توابع کمکی', () => {
   })
 
   it('حجم فایل را خوانا قالب‌بندی می‌کند', () => {
-    expect(formatFileSize(0)).toBe('0 KB')
-    expect(formatFileSize(2048)).toBe('2 KB')
-    expect(formatFileSize(5 * 1024 * 1024)).toBe('5 MB')
+    expect(formatFileSize(0)).toBe('۰ کیلوبایت')
+    expect(formatFileSize(2048)).toBe('۲ کیلوبایت')
+    expect(formatFileSize(5 * 1024 * 1024)).toBe('۵ مگابایت')
   })
 
   it('نویسندگان را بر اساس کاما فارسی و لاتین جدا می‌کند', () => {

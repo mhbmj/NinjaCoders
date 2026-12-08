@@ -1,3 +1,4 @@
+import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -89,7 +90,7 @@ const Register = () => {
     const { name, value } = e.target
     setFormData((prev) => ({
       ...prev,
-      [name]: value,
+      [name]: name === 'identifier' && authMethod === 'phone' ? toAsciiDigits(value) : value,
     }))
 
     if (fieldErrors[name]) {
@@ -242,12 +243,12 @@ const Register = () => {
                   <input
                     type={authMethod === 'email' ? 'email' : 'tel'}
                     name="identifier"
-                    value={formData.identifier}
+                    value={authMethod === 'phone' ? toPersianDigits(formData.identifier) : formData.identifier}
                     onChange={handleChange}
                     required
                     dir="ltr"
                     placeholder={
-                      authMethod === 'email' ? 'name@example.com' : '09*********'
+                      authMethod === 'email' ? 'name@example.com' : '۰۹*********'
                     }
                     className={`${getInputClass('identifier', 'pr-11 pl-4 text-left')} font-mono`}
                   />
@@ -333,7 +334,7 @@ const Register = () => {
                     {authMethod === 'email' ? 'آدرس ایمیل:' : 'شماره موبایل:'}
                   </span>
                   <span className="font-bold text-slate-900 dark:text-white font-mono" dir="ltr">
-                    {formData.identifier}
+                    {authMethod === 'phone' ? toPersianDigits(formData.identifier) : formData.identifier}
                   </span>
                 </div>
                 <button
