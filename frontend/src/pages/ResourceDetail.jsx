@@ -5,7 +5,8 @@ import { ArrowRight, BookOpen } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 
 export default function ResourceDetail() {
-  const catalogQuery = useLocation().state?.catalogQuery
+  const { catalogQuery, managementQuery } = useLocation().state ?? {}
+  const fromManagement = typeof managementQuery === 'string'
   const { id } = useParams()
   const [resource, setResource] = useState(null)
   const [message, setMessage] = useState('')
@@ -37,18 +38,20 @@ export default function ResourceDetail() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
       <Link
-        to={{ pathname: '/', search: catalogQuery || '' }}
+        to={fromManagement
+          ? { pathname: '/dashboard/resources', search: managementQuery }
+          : { pathname: '/', search: catalogQuery || '' }}
         className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-bold text-blue-700 hover:bg-blue-500/10 dark:text-cyan-300"
       >
         <ArrowRight size={18} aria-hidden="true" />
-        بازگشت به کاتالوگ
+        {fromManagement ? 'بازگشت به مدیریت منابع' : 'بازگشت به کاتالوگ'}
       </Link>
 
       <article className="glass-card p-5 sm:p-8 lg:p-10">
         {message ? <p role="alert">{message}</p> : resource ? (
           <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:gap-10">
             <h1 className="break-words text-2xl font-black leading-snug text-slate-950 dark:text-white sm:text-3xl md:col-start-1 md:row-start-1">
-              {toPersianDigits(resource.title)}
+              {toPersianDigits(resource.title || 'بدون عنوان')}
             </h1>
 
             <div className="grid min-h-56 place-items-center rounded-2xl bg-slate-100/80 p-4 dark:bg-slate-900/70 md:col-start-2 md:row-span-2 md:row-start-1">

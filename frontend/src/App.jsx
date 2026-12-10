@@ -11,6 +11,7 @@ import Register from './pages/Register'
 import ForgotPassword from './pages/ForgotPassword'
 import CreateResource from './pages/CreateResource'
 import Dashboard from './pages/Dashboard'
+import ManageResources from './pages/ManageResources'
 
 function App() {
   return (
@@ -27,6 +28,11 @@ function App() {
               <Route path="/dashboard" element={
                 <ProtectedRoute allowedRoles={['LIBRARIAN', 'ADMIN']}>
                   <Dashboard />
+                </ProtectedRoute>
+              } />
+              <Route path="/dashboard/resources" element={
+                <ProtectedRoute allowedRoles={['LIBRARIAN', 'ADMIN']}>
+                  <ManageResources />
                 </ProtectedRoute>
               } />
               {/* TASK-FE-05: ثبت منبع فقط برای کتابدار و مدیر کل */}
