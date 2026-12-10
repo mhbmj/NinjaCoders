@@ -38,7 +38,7 @@ const ProtectedRoute = ({ allowedRoles = [], children }) => {
             دسترسی به این بخش مجاز نیست
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-7">
-            ثبت و بارگذاری منبع فقط برای کاربران دارای نقش «کتابدار» یا «مدیر کل» فعال است.
+            دسترسی به این بخش فقط برای کاربران دارای نقش «کتابدار» یا «مدیر کل» فعال است.
             برای دریافت این دسترسی با مدیر سامانه تماس بگیرید.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
