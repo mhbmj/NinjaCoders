@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { ArrowRight, BookOpen } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
+import ArchiveResourceButton from '../components/ArchiveResourceButton'
 
 export default function ResourceDetail() {
   const { state } = useLocation()
@@ -65,6 +66,15 @@ export default function ResourceDetail() {
                   ویرایش منبع
                 </Link>
               )}
+              {!loading && isAuthenticated && isLibrarian && (
+                resource.status === 'archived' ? (
+                  <span role="status" className="rounded-full bg-slate-200 px-3 py-1 text-sm font-medium dark:bg-slate-700">بایگانی‌شده</span>
+                ) : (
+                  <ArchiveResourceButton key={resource.id} resource={resource} onArchived={archivedId => {
+                    setResource(current => current?.id === archivedId ? { ...current, status: 'archived' } : current)
+                  }} />
+                )
+              )}
             </div>
 
             <div className="grid min-h-56 place-items-center rounded-2xl bg-slate-100/80 p-4 dark:bg-slate-900/70 md:col-start-2 md:row-span-2 md:row-start-1">
@@ -91,7 +101,7 @@ export default function ResourceDetail() {
               {resource.description && (
                 <section className="border-t border-slate-200 pt-5 dark:border-white/10">
                   <h2 className="mb-2 font-bold">توضیحات</h2>
-                  <p className="whitespace-pre-line break-words text-sm leading-7 text-slate-700 dark:text-slate-300">{toPersianDigits(resource.description)}</p>
+                  <p className="whitespace-pre-line break-words text-justify text-sm leading-7 text-slate-700 dark:text-slate-300">{toPersianDigits(resource.description)}</p>
                 </section>
               )}
             </div>

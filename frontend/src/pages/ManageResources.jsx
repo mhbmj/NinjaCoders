@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
+import ArchiveResourceButton from '../components/ArchiveResourceButton'
 import { toPersianDigits } from '../utils/digits'
 
 const statuses = {
@@ -53,6 +54,13 @@ export default function ManageResources() {
     setParams(nextPage === 1 ? {} : { page: String(nextPage) })
   }
 
+  const markArchived = id => {
+    setResponse(current => current?.state === 'ready' ? {
+      ...current,
+      rows: current.rows.map(row => row.id === id ? { ...row, status: 'archived' } : row),
+    } : current)
+  }
+
   return (
     <div dir="rtl" className="mx-auto max-w-5xl px-3 sm:px-6">
       <section className="glass-card p-4 text-slate-900 dark:text-slate-100 sm:p-8" aria-labelledby="manage-resources-title">
@@ -78,9 +86,10 @@ export default function ManageResources() {
                 <table className="w-full table-fixed text-start text-sm">
                   <thead className="bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                     <tr>
-                      <th scope="col" className="w-[40%] px-2 py-3 text-start sm:px-4">عنوان</th>
-                      <th scope="col" className="w-[30%] px-2 py-3 text-start sm:px-4">دسته‌بندی</th>
-                      <th scope="col" className="px-2 py-3 text-start sm:px-4">وضعیت</th>
+                      <th scope="col" className="w-[32%] px-2 py-3 text-start sm:px-4">عنوان</th>
+                      <th scope="col" className="w-[23%] px-2 py-3 text-start sm:px-4">دسته‌بندی</th>
+                      <th scope="col" className="w-[23%] px-2 py-3 text-start sm:px-4">وضعیت</th>
+                      <th scope="col" className="px-2 py-3 text-start sm:px-4">عملیات</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
@@ -103,6 +112,9 @@ export default function ManageResources() {
                           <td className="break-words px-2 py-3 sm:px-4">{category}</td>
                           <td className="px-2 py-3 sm:px-4">
                             <span className={`inline-block rounded-full px-2 py-1 text-xs font-medium ${color}`}>{label}</span>
+                          </td>
+                          <td className="break-words px-2 py-3 sm:px-4">
+                            {resource.status !== 'archived' && <ArchiveResourceButton resource={resource} onArchived={markArchived} />}
                           </td>
                         </tr>
                       )
