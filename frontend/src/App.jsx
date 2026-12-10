@@ -10,6 +10,7 @@ import Login from './pages/Login'
 import Register from './pages/Register'
 import ForgotPassword from './pages/ForgotPassword'
 import CreateResource from './pages/CreateResource'
+import Dashboard from './pages/Dashboard'
 
 function App() {
   return (
@@ -23,6 +24,11 @@ function App() {
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
+              <Route path="/dashboard" element={
+                <ProtectedRoute allowedRoles={['LIBRARIAN', 'ADMIN']}>
+                  <Dashboard />
+                </ProtectedRoute>
+              } />
               {/* TASK-FE-05: ثبت منبع فقط برای کتابدار و مدیر کل */}
               <Route
                 path="/create-resource"

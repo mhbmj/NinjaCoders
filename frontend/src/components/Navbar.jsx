@@ -68,6 +68,7 @@ export default function Navbar() {
           {isAuthenticated ? (
             <>
               {isLibrarian && <Link to="/create-resource" className={action}><Plus size={18} />افزودن منبع</Link>}
+              {isLibrarian && <Link to="/dashboard" className={action}>{role === 'ADMIN' ? 'پنل مدیر' : 'پنل کتابدار'}</Link>}
               <button type="button" className={action} onClick={() => { logout(); setOpen(false); navigate('/login') }}><LogOut size={18} />خروج از حساب</button>
             </>
           ) : (
