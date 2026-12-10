@@ -89,22 +89,20 @@ export default function ResourceDetail() {
               )}
             </div>
 
-            <div className="min-w-0 space-y-6 md:col-start-1 md:row-start-2">
-              <dl className="grid grid-cols-2 gap-3">
-                {details.map(([label, value]) => (
-                  <div key={label} className="rounded-xl border border-slate-200/80 bg-white/70 p-3 dark:border-white/10 dark:bg-slate-900/60 sm:p-4">
-                    <dt className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</dt>
-                    <dd className="mt-1 break-words text-sm font-bold text-slate-900 dark:text-slate-100">{toPersianDigits(value || 'نامشخص')}</dd>
-                  </div>
-                ))}
-              </dl>
-              {resource.description && (
-                <section className="border-t border-slate-200 pt-5 dark:border-white/10">
-                  <h2 className="mb-2 font-bold">توضیحات</h2>
-                  <p className="whitespace-pre-line break-words text-justify text-sm leading-7 text-slate-700 dark:text-slate-300">{toPersianDigits(resource.description)}</p>
-                </section>
-              )}
-            </div>
+            <dl className="grid min-w-0 grid-cols-2 gap-3 md:col-start-1 md:row-start-2">
+              {details.map(([label, value]) => (
+                <div key={label} className="rounded-xl border border-slate-200/80 bg-white/70 p-3 dark:border-white/10 dark:bg-slate-900/60 sm:p-4">
+                  <dt className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</dt>
+                  <dd className="mt-1 break-words text-sm font-bold text-slate-900 dark:text-slate-100">{toPersianDigits(value || 'نامشخص')}</dd>
+                </div>
+              ))}
+            </dl>
+            {resource.description && (
+              <section className="min-w-0 border-t border-slate-200 pt-5 dark:border-white/10 md:col-span-2 md:row-start-3">
+                <h2 className="mb-2 font-bold">توضیحات</h2>
+                <p className="whitespace-pre-line break-words text-justify text-sm leading-7 text-slate-700 dark:text-slate-300">{toPersianDigits(resource.description)}</p>
+              </section>
+            )}
           </div>
         ) : <p role="status">در حال دریافت مشخصات…</p>}
       </article>
