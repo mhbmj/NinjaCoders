@@ -13,6 +13,7 @@ import CreateResource from './pages/CreateResource'
 import Dashboard from './pages/Dashboard'
 import ManageResources from './pages/ManageResources'
 import EditResource from './pages/EditResource'
+import Subscriptions from './pages/Subscriptions'
 
 function App() {
   return (
@@ -23,6 +24,7 @@ function App() {
             <Routes>
               <Route path="/resources/:id" element={<ResourceDetail />} />
               <Route path="/" element={<Home />} />
+              <Route path="/subscriptions" element={<Subscriptions />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
