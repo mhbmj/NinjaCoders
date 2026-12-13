@@ -64,7 +64,7 @@ export default function Navbar() {
               <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-1 text-xs text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200">{roles[role] || 'عضو عادی'}</span>
             </div>
           )}
-          <Link to="/" className={action}><Library size={18} />کاتالوگ منابع</Link>
+          <Link to="/resources" className={action}><Library size={18} />کاتالوگ منابع</Link>
           <Link to="/subscriptions" className={action}>{isAuthenticated ? 'اشتراک من' : 'طرح‌های اشتراک'}</Link>
           {isAuthenticated ? (
             <>

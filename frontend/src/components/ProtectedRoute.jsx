@@ -43,7 +43,7 @@ const ProtectedRoute = ({ allowedRoles = [], children }) => {
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
             <Link
-              to="/"
+              to="/resources"
               className="glass-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm"
             >
               <ArrowRight className="w-4 h-4" />
