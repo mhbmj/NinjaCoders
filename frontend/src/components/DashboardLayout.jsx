@@ -1,12 +1,11 @@
 import React, { useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { BookOpen, CreditCard, KeyRound, LayoutDashboard, Library, PanelRight, Users } from 'lucide-react'
+import { CreditCard, KeyRound, LayoutDashboard, Library, PanelRight, Users } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 const links = [
   ['/dashboard', 'پیشخوان', LayoutDashboard],
   ['/dashboard/resources', 'مدیریت منابع', Library],
-  ['/resources', 'مشاهدهٔ کاتالوگ', BookOpen],
 ]
 const adminTools = [
   ['مدیریت اشتراک‌ها', CreditCard],
