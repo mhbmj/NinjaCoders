@@ -1,14 +1,12 @@
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, BookOpen, Library, Plus } from 'lucide-react'
-import { useAuth } from '../context/AuthContext'
+import { ArrowLeft, BookOpen, Library } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import { toPersianDigits } from '../utils/digits'
 
 const labels = { draft: 'پیش‌نویس', published: 'منتشرشده', archived: 'بایگانی‌شده' }
 
 export default function Dashboard() {
-  const { isAdmin } = useAuth()
   const [summary, setSummary] = useState(null)
   const [attempt, setAttempt] = useState(0)
 
@@ -29,12 +27,6 @@ export default function Dashboard() {
 
   return (
     <section className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-black sm:text-3xl">{isAdmin ? 'پنل مدیر' : 'پنل کتابدار'}</h1>
-        <Link to="/create-resource" className="glass-btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm">
-          <Plus size={18} />افزودن منبع
-        </Link>
-      </div>
       <div className="relative isolate flex items-center justify-between overflow-hidden rounded-3xl bg-gradient-to-l from-indigo-950 via-indigo-800 to-blue-600 p-6 text-white shadow-lg sm:p-8">
         <div>
           <p className="font-medium text-indigo-100">مجموع منابع کتابخانه</p>

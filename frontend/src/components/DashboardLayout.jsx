@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { CreditCard, KeyRound, LayoutDashboard, Library, PanelRight, Users } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom'
+import { CreditCard, KeyRound, LayoutDashboard, Library, PanelRight, Plus, Users } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 const links = [
@@ -62,10 +62,22 @@ function PanelMenu() {
 
 export default function DashboardLayout() {
   const { pathname } = useLocation()
+  const overview = useMatch('/dashboard')
+  const { isAdmin } = useAuth()
   return (
-    <div dir="rtl" className="mx-auto flex max-w-7xl flex-col gap-5 px-3 py-3 text-slate-900 dark:text-slate-100 sm:px-6 lg:flex-row lg:items-start lg:px-8">
-      <PanelMenu key={pathname} />
-      <div className="min-w-0 flex-1"><Outlet /></div>
+    <div dir="rtl" className="mx-auto max-w-7xl px-3 py-3 text-slate-900 dark:text-slate-100 sm:px-6 lg:px-8">
+      {overview && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-black sm:text-3xl">{isAdmin ? 'پنل مدیر' : 'پنل کتابدار'}</h1>
+          <Link to="/create-resource" className="glass-btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm">
+            <Plus size={18} />افزودن منبع
+          </Link>
+        </div>
+      )}
+      <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
+        <PanelMenu key={pathname} />
+        <div className="min-w-0 flex-1"><Outlet /></div>
+      </div>
     </div>
   )
 }
