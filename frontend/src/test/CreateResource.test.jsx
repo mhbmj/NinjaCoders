@@ -353,7 +353,7 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     expect(body.get('file_path')).toBeInstanceOf(File)
     expect(body.get('file_type')).toBe('pdf')
 
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/', { replace: true }))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/resources', { replace: true }))
   })
 
   it('خطای فیلد از سرور را زیر همان ورودی نمایش می‌دهد', async () => {
@@ -418,7 +418,7 @@ describe('ProtectedRoute برای مسیر ثبت منبع', () => {
       <MemoryRouter initialEntries={['/create-resource']}>
         <Routes>
           <Route path="/login" element={<div>صفحه ورود</div>} />
-          <Route path="/" element={<div>کاتالوگ</div>} />
+          <Route path="/resources" element={<div>کاتالوگ</div>} />
           <Route
             path="/create-resource"
             element={

@@ -10,7 +10,7 @@ export default function Dashboard() {
       <div className="mt-8 flex flex-wrap items-center gap-4">
         <Link to="/dashboard/resources" className="glass-btn-primary px-5 py-3">مدیریت منابع</Link>
         <Link to="/create-resource" className="rounded-xl px-4 py-3 text-blue-700 hover:underline dark:text-cyan-300">افزودن منبع</Link>
-        <Link to="/" className="rounded-xl px-4 py-3 text-blue-700 hover:underline dark:text-cyan-300">مشاهدهٔ کاتالوگ</Link>
+        <Link to="/resources" className="rounded-xl px-4 py-3 text-blue-700 hover:underline dark:text-cyan-300">مشاهدهٔ کاتالوگ</Link>
       </div>
     </section>
   )

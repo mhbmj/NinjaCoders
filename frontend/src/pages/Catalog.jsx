@@ -1,0 +1,139 @@
+import { toPersianDigits } from '../utils/digits'
+import React, { useEffect, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { BookOpen, PlusCircle, SlidersHorizontal, ChevronDown } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import { fetchCatalog, readFilters } from '../api/catalog'
+import CatalogFilters from '../components/CatalogFilters'
+import CatalogSearch from '../components/CatalogSearch'
+import ResourceGrid from '../components/ResourceGrid'
+
+export default function Catalog() {
+  const { isLibrarian } = useAuth()
+  const [response, setResponse] = useState(null)
+  const [params, setParams] = useSearchParams()
+  const search = params.get('search') || ''
+  const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1)
+  const searchInput = useRef(null)
+  const [attempt, setAttempt] = useState(0)
+  const [open, setOpen] = useState(false)
+  const isLoading = response?.params !== params || response?.attempt !== attempt
+  const { results: resources = [], count: total = resources.length, next: hasNext, error, unavailable } =
+    isLoading ? {} : response.data
+  const trigger = useRef(null)
+  const results = useRef(null)
+  const filters = readFilters(params)
+  const hasFilters = Object.keys(filters).length > 0
+
+  function closePanel() {
+    setOpen(false)
+    trigger.current?.focus({ preventScroll: true })
+  }
+
+  function applyFilters(selected, preserveSearch = false) {
+    const term = preserveSearch ? search : searchInput.current.value.trim()
+    setParams(term ? { search: term, ...selected } : selected)
+    setOpen(false)
+    requestAnimationFrame(() => results.current?.focus())
+  }
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchCatalog(params, controller.signal).then(data => {
+      if (!controller.signal.aborted) setResponse({ params, attempt, data })
+    }).catch(() => {
+      if (!controller.signal.aborted) setResponse({ params, attempt, data: { error: true } })
+    })
+    return () => controller.abort()
+  }, [params, attempt])
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-black text-slate-950 dark:text-white sm:text-3xl">کاتالوگ منابع</h1>
+        {isLibrarian && (
+          <Link
+            to="/create-resource"
+            className="glass-btn-primary inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm"
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>ثبت کتاب جدید</span>
+          </Link>
+        )}
+      </div>
+
+      <div className="mb-6 flex items-center gap-3">
+        <CatalogSearch search={search} inputRef={searchInput} onSearch={() => applyFilters(filters)} />
+        <button type="button" ref={trigger} aria-label="جست‌وجوی پیشرفته" aria-expanded={open}
+          aria-controls={open ? 'catalog-filters' : undefined}
+          onClick={() => setOpen(current => !current)}
+          className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-3 text-sm font-bold text-blue-700 hover:bg-blue-100 dark:border-cyan-800 dark:bg-cyan-950 dark:text-cyan-200 md:px-5">
+          <SlidersHorizontal size={19} aria-hidden="true" />
+          <span className="hidden md:inline">جست‌وجوی پیشرفته</span>
+          <ChevronDown size={16} aria-hidden="true" className={open ? 'hidden rotate-180 md:block' : 'hidden md:block'} />
+        </button>
+      </div>
+
+      {(open || hasFilters) && (
+        <CatalogFilters params={params} open={open} close={closePanel} apply={applyFilters} />
+      )}
+      <h2 ref={results} tabIndex={-1} className="mb-5 flex scroll-mt-28 items-center gap-2.5 text-lg font-bold text-slate-900 outline-none dark:text-white">
+        <span>{search || hasFilters ? 'نتایج جست‌وجو' : 'همهٔ منابع'}</span>
+        {!unavailable && <span aria-live="polite" className="text-xs px-2.5 py-1 rounded-full bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-white/10 font-medium">
+          {error ? 'خطا' : isLoading ? 'در حال بارگذاری...' : `${toPersianDigits(total)} عنوان`}
+        </span>}
+      </h2>
+
+      {/* Resource Grid / Loading / Empty State */}
+      {isLoading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+          {[1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className="glass-card p-4 rounded-2xl animate-pulse"
+            >
+              <div className="w-full h-52 bg-slate-200/70 dark:bg-white/10 rounded-xl mb-4" />
+              <div className="h-4 bg-slate-200/80 dark:bg-white/15 rounded w-3/4 mb-2" />
+              <div className="h-3 bg-slate-200/60 dark:bg-white/10 rounded w-1/2" />
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <div role="alert">دریافت منابع ممکن نشد. <button onClick={() => setAttempt(attempt + 1)}>تلاش دوباره</button></div>
+      ) : unavailable ? (
+        <p role="status">سرور هنوز از این ترکیب فیلترها پشتیبانی نمی‌کند. برای دیدن نتایج، فیلترها را تغییر دهید.</p>
+      ) : resources.length > 0 ? (
+        <ResourceGrid resources={resources} catalogQuery={params.toString()} />
+      ) : search || hasFilters ? (
+        <p role="status">منبعی برای این جست‌وجو پیدا نشد.</p>
+      ) : (
+        /* Empty state */
+        <div className="glass-card p-12 text-center max-w-lg mx-auto my-12">
+          <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-200/80 dark:bg-cyan-500/10 dark:border-cyan-400/30 flex items-center justify-center text-blue-600 dark:text-cyan-300 mx-auto mb-4 shadow-sm backdrop-blur-xl">
+            <BookOpen className="w-8 h-8" />
+          </div>
+          <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">هنوز منبعی ثبت نشده است</h3>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
+            کتابداران و مدیران می‌توانند از طریق دکمه زیر، اولین کتاب یا سند دیجیتال را همراه با فایل PDF/EPUB بارگذاری نمایند.
+          </p>
+          {isLibrarian && (
+            <Link
+              to="/create-resource"
+              className="glass-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm"
+            >
+              <PlusCircle className="w-4 h-4" />
+              <span>بارگذاری اولین کتاب</span>
+            </Link>
+          )}
+        </div>
+      )}
+      {!isLoading && !error && !unavailable && (page > 1 || hasNext) && (
+        <nav aria-label="صفحه‌بندی کاتالوگ" className="flex justify-center gap-6 my-6">
+          <button disabled={page === 1} onClick={() => setParams({ ...filters, page: String(page - 1), search })}>قبلی</button>
+          <span>صفحه {page.toLocaleString('fa-IR')}</span>
+          <button disabled={!hasNext} onClick={() => setParams({ ...filters, page: String(page + 1), search })}>بعدی</button>
+        </nav>
+      )}
+    </div>
+  )
+}
