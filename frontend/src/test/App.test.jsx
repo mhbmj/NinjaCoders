@@ -67,6 +67,14 @@ it.each([
   expect(await main.findByRole('heading', { name: title })).toBeVisible()
   const panelLink = screen.queryByRole('link', { name: /^پنل / })
   if (role === 'ADMIN' || role === 'LIBRARIAN') {
+    const menu = within(main.getByRole('navigation', { name: 'منوی پنل' }))
+    const users = menu.queryByRole('link', { name: 'مدیریت کاربران' })
+    if (role === 'ADMIN') expect(users).toHaveAttribute('href', '/dashboard/users')
+    else expect(users).toBeNull()
+    for (const name of ['مدیریت اشتراک‌ها', 'مجوزهای دسترسی']) {
+      if (role === 'ADMIN') expect(menu.getByText(name).closest('button')).toBeDisabled()
+      else expect(menu.queryByText(name)).toBeNull()
+    }
     expect(panelLink).toHaveAttribute('href', '/dashboard')
     expect(main.getByRole('link', { name: 'افزودن منبع' })).toHaveAttribute('href', '/create-resource')
   } else {

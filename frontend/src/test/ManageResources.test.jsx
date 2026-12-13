@@ -32,6 +32,7 @@ function openPage({ role, path = '/dashboard/resources', loadResources }) {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
   localStorage.clear()
   window.history.replaceState({}, '', '/')
@@ -46,6 +47,30 @@ it.each(['ADMIN', 'LIBRARIAN'])('shows resource titles, categories and statuses 
   expect(within(draft).getByText('پیش‌نویس')).toBeVisible()
   expect(screen.getByRole('row', { name: /کتاب در دسترس.*منتشرشده/ })).toBeVisible()
   expect(screen.getByRole('row', { name: /کتاب قدیمی.*بایگانی‌شده/ })).toBeVisible()
+})
+
+it('shows the server count, collapses the panel menu and opens a resource', async () => {
+  openPage({ role: 'ADMIN', path: '/dashboard', loadResources: () => ({ ...firstPage, count: 23 }) })
+  expect(await screen.findByText('۲۳')).toBeVisible()
+  const user = userEvent.setup()
+  const toggle = screen.getByRole('button', { name: 'جمع کردن منو' })
+  await user.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await user.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await user.click(screen.getByText('کتاب ناتمام'))
+  expect(await screen.findByText('توضیحات پیش‌نویس کتاب')).toBeVisible()
+  expect(screen.getByRole('link', { name: 'بازگشت به مدیریت منابع' })).toHaveAttribute('href', '/dashboard/resources')
+})
+
+it('starts collapsed on mobile and resets the menu after navigation', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }))
+  openPage({ role: 'LIBRARIAN', path: '/dashboard', loadResources: () => firstPage })
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'باز کردن منوی پنل' }))
+  await user.click(screen.getByRole('link', { name: 'مدیریت منابع' }))
+  expect(await screen.findByRole('heading', { name: 'مدیریت منابع' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'باز کردن منوی پنل' })).toHaveAttribute('aria-expanded', 'false')
 })
 
 it('navigates to the next page and back without mixing rows', async () => {
