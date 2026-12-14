@@ -1,0 +1,80 @@
+import math
+
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.db.models import Q
+from django.utils import timezone
+
+
+class SubscriptionPlan(models.Model):
+    title = models.CharField(max_length=100)
+    duration_days = models.PositiveIntegerField(validators=[MinValueValidator(1)])
+    price = models.DecimalField(max_digits=10, decimal_places=2)
+    download_limit = models.PositiveIntegerField()
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        db_table = "subscription_plans"
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.title
+
+
+class UserSubscription(models.Model):
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        EXPIRED = "expired", "Expired"
+        CANCELED = "canceled", "Canceled"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="subscriptions",
+    )
+    plan = models.ForeignKey(
+        SubscriptionPlan,
+        on_delete=models.PROTECT,
+        related_name="user_subscriptions",
+    )
+    start_date = models.DateTimeField()
+    end_date = models.DateTimeField()
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.ACTIVE
+    )
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="assigned_subscriptions",
+    )
+
+    class Meta:
+        db_table = "user_subscriptions"
+        ordering = ["-start_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user"],
+                condition=Q(status="active"),
+                name="one_active_subscription_per_user",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user} - {self.plan} ({self.status})"
+
+    @property
+    def effective_status(self):
+        """وضعیت واقعی بر اساس زمان سرور."""
+        if self.status == self.Status.ACTIVE and self.end_date <= timezone.now():
+            return self.Status.EXPIRED
+        return self.status
+
+    @property
+    def days_remaining(self):
+        if self.effective_status != self.Status.ACTIVE:
+            return 0
+        seconds = (self.end_date - timezone.now()).total_seconds()
+        return max(0, math.ceil(seconds / 86400))

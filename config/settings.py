@@ -35,6 +35,7 @@ INSTALLED_APPS = [
 
     "accounts",
     "resources",
+    "subscriptions",
 ]
 
 MIDDLEWARE = [
@@ -122,6 +123,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "accounts.authentication.ActiveAccountJWTAuthentication",
     ),
+    "EXCEPTION_HANDLER": "accounts.exceptions.api_exception_handler",
 }
 
 # JWT

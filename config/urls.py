@@ -26,4 +26,5 @@ urlpatterns = [
         serve_resource_cover,
         name="resource-cover",
     ),
+    path("api/", include("subscriptions.urls")),
 ]
