@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from '../App'
@@ -33,6 +33,100 @@ afterEach(() => {
   vi.restoreAllMocks()
   localStorage.clear()
   window.history.replaceState({}, '', '/')
+})
+
+const draft = { ...resource, version: 3, status: 'draft', file_type: 'pdf', calendar_type: 'jalali', access_policy: 'public' }
+const click = name => fireEvent.click(screen.getByRole('button', { name }))
+const change = (name, value) => fireEvent.change(screen.getByLabelText(name), { target: { value } })
+
+it('creates an incomplete draft from the panel without publishing', async () => {
+  const post = vi.spyOn(axiosClient, 'post').mockResolvedValue({ data: { id: 8, status: 'draft' } })
+  openPage({ role: 'ADMIN', path: '/dashboard/resources/new', response: draft })
+  await screen.findByLabelText('عنوان')
+  change('عنوان', 'کتاب ناتمام')
+  click('ذخیره پیش‌نویس')
+  await screen.findByRole('heading', { name: 'ویرایش منبع' })
+  expect(post).toHaveBeenCalledWith('/resources/', { title: 'کتاب ناتمام', status: 'draft' })
+})
+
+it('patches only changes and publishes using the returned version', async () => {
+  const patch = vi.spyOn(axiosClient, 'patch').mockResolvedValue({ data: { version: 4 } })
+  const post = vi.spyOn(axiosClient, 'post').mockResolvedValue({ data: { status: 'published' } })
+  openPage({ role: 'LIBRARIAN', response: draft })
+  await screen.findByLabelText('عنوان')
+  change('سال انتشار', '۲۰۲۵')
+  change('نوع تقویم', 'gregorian')
+  change('سیاست دسترسی', 'members')
+  click('ذخیره پیش‌نویس')
+  await screen.findByText('تغییرات ذخیره شد.')
+  expect(patch).toHaveBeenCalledWith('/resources/8/', { publication_year: 2025, calendar_type: 'gregorian', access_policy: 'members', version: 3 })
+  expect(post).not.toHaveBeenCalled()
+  click('انتشار منبع')
+  await screen.findByText('منبع منتشر شد.')
+  expect(post).toHaveBeenCalledWith('/resources/8/publish/', { version: 4 })
+})
+
+it('shows missing publication fields without submitting', async () => {
+  const post = vi.spyOn(axiosClient, 'post')
+  openPage({ role: 'ADMIN', response: { ...draft, title: '', category: null, file_type: null } })
+  await screen.findByLabelText('عنوان')
+  click('انتشار منبع')
+  expect(screen.getByLabelText('عنوان')).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.getByLabelText('دسته‌بندی')).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.getByLabelText('فایل اصلی')).toHaveAttribute('aria-invalid', 'true')
+  expect(post).not.toHaveBeenCalled()
+})
+
+it('retains the input after conflict until the user reloads', async () => {
+  vi.spyOn(axiosClient, 'patch').mockRejectedValue({ response: { status: 409 } })
+  openPage({ role: 'ADMIN', response: draft })
+  await screen.findByLabelText('عنوان')
+  change('عنوان', 'موقت')
+  click('ذخیره پیش‌نویس')
+  const reload = await screen.findByRole('button', { name: 'دریافت نسخهٔ جدید' })
+  expect(screen.getByLabelText('عنوان')).toHaveValue('موقت')
+  fireEvent.click(reload)
+  expect(await screen.findByLabelText('عنوان')).toHaveValue(resource.title)
+})
+
+it('shows publish errors on the relevant field', async () => {
+  vi.spyOn(axiosClient, 'post').mockRejectedValue({ response: { status: 400, data: { errors: { access_policy: ['مجموعه انتخاب نشده است.'] } } } })
+  openPage({ role: 'ADMIN', response: draft })
+  await screen.findByLabelText('عنوان')
+  click('انتشار منبع')
+  await screen.findByText('مجموعه انتخاب نشده است.')
+  expect(screen.getByLabelText('سیاست دسترسی')).toHaveAttribute('aria-invalid', 'true')
+})
+
+it('replaces only the selected file and prevents duplicate submissions', async () => {
+  let finish
+  const patch = vi.spyOn(axiosClient, 'patch').mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  openPage({ role: 'ADMIN', response: draft })
+  const input = await screen.findByLabelText('فایل اصلی')
+  const file = new File(['%PDF-1.4'], 'new.pdf', { type: 'application/pdf' })
+  fireEvent.change(input, { target: { files: [file] } })
+  click('ذخیره پیش‌نویس')
+  expect(screen.getByRole('button', { name: 'ذخیره پیش‌نویس' })).toBeDisabled()
+  click('ذخیره پیش‌نویس')
+  expect(patch).toHaveBeenCalledTimes(1)
+  const body = patch.mock.calls[0][1]
+  expect(body.get('file_path')).toEqual(file)
+  expect(body.has('cover_image')).toBe(false)
+  expect(body.get('version')).toBe('3')
+  finish({ data: { version: 4 } })
+  await screen.findByText('تغییرات ذخیره شد.')
+})
+
+it('shows duplicate file errors in Persian and preserves the selected file', async () => {
+  vi.spyOn(axiosClient, 'patch').mockRejectedValue({ response: { status: 400, data: { errors: { file_path: ['This file has already been uploaded.'] } } } })
+  openPage({ role: 'ADMIN', response: draft })
+  const input = await screen.findByLabelText('فایل اصلی')
+  const file = new File(['%PDF-1.4'], 'duplicate.pdf', { type: 'application/pdf' })
+  fireEvent.change(input, { target: { files: [file] } })
+  click('ذخیره پیش‌نویس')
+  await screen.findByText('این فایل قبلاً ثبت شده است.')
+  expect(input.files[0]).toBe(file)
+  expect(input).toHaveAttribute('aria-invalid', 'true')
 })
 
 it.each(['ADMIN', 'LIBRARIAN'])('prefills the resource form and keeps save disabled for %s', async role => {

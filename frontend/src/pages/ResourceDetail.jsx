@@ -77,12 +77,12 @@ export default function ResourceDetail() {
               )}
             </div>
 
-            <div className="grid min-h-56 place-items-center rounded-2xl bg-slate-100/80 p-4 dark:bg-slate-900/70 md:col-start-2 md:row-span-2 md:row-start-1">
+            <div className="grid min-h-56 place-items-center rounded-2xl bg-white p-4 md:col-start-2 md:row-span-2 md:row-start-1">
               {resource.cover_image ? (
                 <img
                   src={resource.cover_image}
                   alt={'جلد ' + resource.title}
-                  className="max-h-72 w-full object-contain drop-shadow-lg md:max-h-96"
+                  className="max-h-72 w-full object-contain md:max-h-96"
                 />
               ) : (
                 <BookOpen size={52} aria-hidden="true" className="text-slate-400" />

@@ -44,6 +44,7 @@ function App() {
                   </ProtectedRoute>
                 } />
                 <Route path="resources" element={<ManageResources />} />
+                <Route path="resources/new" element={<EditResource />} />
                 <Route path="resources/:id/edit" element={<EditResource />} />
               </Route>
               {/* TASK-FE-05: ثبت منبع فقط برای کتابدار و مدیر کل */}

@@ -12,7 +12,7 @@ export default function ResourceGrid({ resources, catalogQuery = '' }) {
           className="glass-card group overflow-hidden !rounded-2xl hover:scale-[1.02] transition-all duration-300 flex flex-col justify-between"
         >
           {/* Cover area */}
-          <div className="relative flex h-60 items-center justify-center overflow-hidden border-b border-slate-100 bg-slate-100 px-5 py-4 dark:border-white/5 dark:bg-slate-900/80 sm:h-52 sm:p-3">
+          <div className="relative flex h-60 items-center justify-center overflow-hidden border-b border-slate-100 bg-white px-5 py-4 sm:h-52 sm:p-3">
             {item.cover_image ? (
               <img
                 src={item.cover_image}
