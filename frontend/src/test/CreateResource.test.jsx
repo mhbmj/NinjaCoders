@@ -211,9 +211,9 @@ describe('توابع کمکی', () => {
   })
 
   it('حجم فایل را خوانا قالب‌بندی می‌کند', () => {
-    expect(formatFileSize(0)).toBe('۰ کیلوبایت')
-    expect(formatFileSize(2048)).toBe('۲ کیلوبایت')
-    expect(formatFileSize(5 * 1024 * 1024)).toBe('۵ مگابایت')
+    expect(formatFileSize(0)).toBe('0 KB')
+    expect(formatFileSize(2048)).toBe('2 KB')
+    expect(formatFileSize(5 * 1024 * 1024)).toBe('5 MB')
   })
 
   it('نویسندگان را بر اساس کاما فارسی و لاتین جدا می‌کند', () => {
@@ -353,7 +353,7 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     expect(body.get('file_path')).toBeInstanceOf(File)
     expect(body.get('file_type')).toBe('pdf')
 
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/resources', { replace: true }))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/', { replace: true }))
   })
 
   it('خطای فیلد از سرور را زیر همان ورودی نمایش می‌دهد', async () => {
@@ -418,7 +418,7 @@ describe('ProtectedRoute برای مسیر ثبت منبع', () => {
       <MemoryRouter initialEntries={['/create-resource']}>
         <Routes>
           <Route path="/login" element={<div>صفحه ورود</div>} />
-          <Route path="/resources" element={<div>کاتالوگ</div>} />
+          <Route path="/" element={<div>کاتالوگ</div>} />
           <Route
             path="/create-resource"
             element={

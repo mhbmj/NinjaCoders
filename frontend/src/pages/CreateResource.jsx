@@ -1,4 +1,3 @@
-import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
@@ -24,7 +23,6 @@ import {
 } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
-import useLookupOptions from '../hooks/useLookupOptions'
 import {
   ACCESS_POLICY_OPTIONS,
   CALENDAR_OPTIONS,
@@ -37,6 +35,31 @@ import {
   mapServerErrors,
   validateResourceForm,
 } from '../utils/resourceValidation'
+
+function useLookupOptions(path) {
+  const [options, setOptions] = useState([])
+  const [status, setStatus] = useState('loading')
+  useEffect(() => {
+    const controller = new AbortController()
+    async function load() {
+      const items = []
+      let page = 1
+      while (true) {
+        const { data } = await axiosClient.get(path, { params: { page }, signal: controller.signal })
+        items.push(...(Array.isArray(data) ? data : data.results))
+        if (!data.next) break
+        page += 1
+      }
+      if (!controller.signal.aborted) {
+        setOptions(items)
+        setStatus('ready')
+      }
+    }
+    load().catch(() => { if (!controller.signal.aborted) setStatus('error') })
+    return () => controller.abort()
+  }, [path])
+  return [options, status]
+}
 
 const INITIAL_VALUES = {
   title: '',
@@ -74,7 +97,7 @@ const Label = ({ htmlFor, children, required = false }) => (
 )
 
 const SectionHeading = ({ icon: Icon, title, hint }) => (
-  <div className={`flex gap-3 mb-5 ${hint ? 'items-start' : 'items-center'}`}>
+  <div className="flex items-start gap-3 mb-5">
     <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-white/10 border border-blue-200/80 dark:border-white/15 flex items-center justify-center text-blue-600 dark:text-cyan-300 shrink-0">
       <Icon className="w-4.5 h-4.5" />
     </div>
@@ -163,7 +186,7 @@ const CreateResource = () => {
 
   const handleChange = (event) => {
     const { name, value } = event.target
-    setField(name, name === 'publication_year' || name === 'isbn' ? toAsciiDigits(value) : value)
+    setField(name, value)
   }
 
   const acceptResourceFile = (file) => {
@@ -245,7 +268,7 @@ const CreateResource = () => {
 
       setUploadProgress(100)
       toast.success('منبع جدید با موفقیت ثبت شد و در کاتالوگ نمایش داده می‌شود.')
-      navigate('/resources', { replace: true })
+      navigate('/', { replace: true })
     } catch (error) {
       const status = error?.response?.status
       const payload = error?.response?.data
@@ -354,7 +377,7 @@ const CreateResource = () => {
             <SectionHeading
               icon={BookOpen}
               title="مشخصات توصیفی منبع"
-              hint="فیلدهای ستاره‌دار الزامی هستند."
+              hint="فیلدهای ستاره‌دار الزامی هستند (SR-RES-01)."
             />
 
             <div className="space-y-5">
@@ -497,7 +520,7 @@ const CreateResource = () => {
                       name="publication_year"
                       type="text"
                       inputMode="numeric"
-                      value={toPersianDigits(values.publication_year)}
+                      value={values.publication_year}
                       onChange={handleChange}
                       placeholder="مثال: ۱۴۰۲"
                       className={fieldClass('publication_year', 'pr-11')}
@@ -533,10 +556,10 @@ const CreateResource = () => {
                     name="isbn"
                     type="text"
                     dir="ltr"
-                    value={toPersianDigits(values.isbn)}
+                    value={values.isbn}
                     onChange={handleChange}
                     placeholder="اختیاری"
-                    className={fieldClass('isbn', 'text-left font-mono placeholder:font-sans placeholder:text-right')}
+                    className={fieldClass('isbn', 'text-left font-mono')}
                   />
                   <FieldError message={fieldErrors.isbn} />
                 </div>
@@ -604,6 +627,7 @@ const CreateResource = () => {
             <SectionHeading
               icon={FileText}
               title="فایل اصلی منبع"
+              hint="فقط PDF و EPUB — حداکثر ۵۰ مگابایت (SR-RES-03 و SR-RES-04)."
             />
 
             <input
@@ -690,7 +714,7 @@ const CreateResource = () => {
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     {uploadProgress >= 99 ? 'در حال اعتبارسنجی و محاسبه اثرانگشت در سرور…' : 'در حال بارگذاری فایل…'}
                   </span>
-                  <span dir="ltr">{toPersianDigits(uploadProgress)}٪</span>
+                  <span dir="ltr">{uploadProgress}%</span>
                 </div>
                 <div className="h-2 mt-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
                   <div
@@ -773,10 +797,10 @@ const CreateResource = () => {
             <ul className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 font-medium">
               {[
                 'فقط پسوندهای PDF و EPUB پذیرفته می‌شوند.',
-                'نوع واقعی فایل در سرور بررسی می‌شود.',
+                'نوع واقعی فایل (MIME) در سرور بررسی می‌شود، نه فقط پسوند.',
                 `سقف حجم فایل ${formatFileSize(MAX_RESOURCE_FILE_BYTES)} است.`,
                 'فایل تکراری با اثرانگشت SHA-256 شناسایی و رد می‌شود.',
-                'نام فایل روی سرور با شناسهٔ تصادفی ذخیره می‌شود.',
+                'نام فایل روی سرور با شناسه تصادفی (UUID) ذخیره می‌شود.',
               ].map((rule) => (
                 <li key={rule} className="flex items-start gap-2">
                   <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />

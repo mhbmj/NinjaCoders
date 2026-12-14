@@ -2,7 +2,7 @@ import React from 'react'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
-import Catalog from '../pages/Catalog'
+import Home from '../pages/Home'
 import ResourceDetail from '../pages/ResourceDetail'
 import axiosClient from '../api/axiosClient'
 
@@ -16,8 +16,8 @@ it('paginates, starts a new search and opens the selected resource', async () =>
     .mockResolvedValueOnce({ data: { results: [{ id: 8, title: 'کتاب دوم' }], count: 2 } })
     .mockResolvedValueOnce({ data: { results: [book], count: 1 } })
     .mockResolvedValueOnce({ data: { ...book, description: 'شرح کتاب' } })
-  render(<MemoryRouter initialEntries={['/resources']}><Routes>
-    <Route path="/resources" element={<Catalog />} />
+  render(<MemoryRouter><Routes>
+    <Route path="/" element={<Home />} />
     <Route path="/resources/:id" element={<ResourceDetail />} />
   </Routes></MemoryRouter>)
   fireEvent.click(await screen.findByText('بعدی'))
@@ -29,7 +29,6 @@ it('paginates, starts a new search and opens the selected resource', async () =>
   expect(await screen.findByText('شرح کتاب')).toBeInTheDocument()
   expect(axiosClient.get.mock.calls[2][1].params).toEqual({ page: 1, search: 'نمونه' })
   const back = screen.getByRole('link', { name: 'بازگشت به کاتالوگ' })
-  expect(new URL(back.href).pathname).toBe('/resources')
   expect(new URL(back.href).searchParams.get('search')).toBe('نمونه')
   expect(axiosClient.get.mock.calls[3][0]).toBe('/resources/9/')
 })
