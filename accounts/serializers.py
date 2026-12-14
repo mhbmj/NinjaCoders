@@ -3,6 +3,7 @@ from django.contrib.auth.password_validation import (
     validate_password as django_validate_password,
 )
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Q
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
@@ -52,6 +53,19 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         return token
 
     def validate(self, attrs):
+        field = self.username_field
+        identifier = attrs[field].strip()
+        attrs[field] = identifier
+
+        if not User.objects.filter(username=identifier).exists():
+            matches = list(
+                User.objects.filter(
+                    Q(username__iexact=identifier) | Q(email__iexact=identifier)
+                ).values_list("username", flat=True)[:2]
+            )
+            if len(matches) == 1:
+                attrs[field] = matches[0]
+
         data = super().validate(attrs)
         if self.user.account_status != "active":
             raise PermissionDenied("حساب کاربری فعال نیست.")
