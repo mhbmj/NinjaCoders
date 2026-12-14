@@ -12,6 +12,8 @@ import Register from './pages/Register'
 import ForgotPassword from './pages/ForgotPassword'
 import CreateResource from './pages/CreateResource'
 import Dashboard from './pages/Dashboard'
+import DashboardLayout from './components/DashboardLayout'
+import ManageUsers from './pages/ManageUsers'
 import ManageResources from './pages/ManageResources'
 import EditResource from './pages/EditResource'
 import Subscriptions from './pages/Subscriptions'
@@ -32,19 +34,18 @@ function App() {
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/dashboard" element={
                 <ProtectedRoute allowedRoles={['LIBRARIAN', 'ADMIN']}>
-                  <Dashboard />
+                  <DashboardLayout />
                 </ProtectedRoute>
-              } />
-              <Route path="/dashboard/resources" element={
-                <ProtectedRoute allowedRoles={['LIBRARIAN', 'ADMIN']}>
-                  <ManageResources />
-                </ProtectedRoute>
-              } />
-              <Route path="/dashboard/resources/:id/edit" element={
-                <ProtectedRoute allowedRoles={['LIBRARIAN', 'ADMIN']}>
-                  <EditResource />
-                </ProtectedRoute>
-              } />
+              }>
+                <Route index element={<Dashboard />} />
+                <Route path="users" element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <ManageUsers />
+                  </ProtectedRoute>
+                } />
+                <Route path="resources" element={<ManageResources />} />
+                <Route path="resources/:id/edit" element={<EditResource />} />
+              </Route>
               {/* TASK-FE-05: ثبت منبع فقط برای کتابدار و مدیر کل */}
               <Route
                 path="/create-resource"
