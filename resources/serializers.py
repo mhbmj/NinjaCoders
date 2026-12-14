@@ -1,6 +1,5 @@
 
-from pathlib import Path
-
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
@@ -61,15 +60,32 @@ class ResourceSerializer(serializers.ModelSerializer):
 
     language = serializers.CharField(
         max_length=10,
-        required=True,
+        required=False,
+        allow_blank=True,
     )
 
-    file_path = serializers.FileField(write_only=True)
+    title = serializers.CharField(
+        max_length=255,
+        required=False,
+        allow_blank=True,
+    )
+
+    file_path = serializers.FileField(
+        write_only=True,
+        required=False,
+        allow_null=True,
+    )
+
+    cover_image = serializers.ImageField(
+        required=False,
+        allow_null=True,
+    )
 
     file_type = serializers.CharField(read_only=True)
     file_hash = serializers.CharField(read_only=True)
     file_size = serializers.IntegerField(read_only=True)
     created_by = serializers.PrimaryKeyRelatedField(read_only=True)
+    status = serializers.CharField(read_only=True)
 
     class Meta:
         model = DigitalResource
@@ -93,17 +109,39 @@ class ResourceSerializer(serializers.ModelSerializer):
             "created_by",
             "created_at",
         ]
+
         read_only_fields = [
             "id",
             "file_type",
             "file_size",
             "file_hash",
+            "status",
             "created_by",
             "created_at",
         ]
 
+    @staticmethod
+    def delete_storage_file(storage, name):
+        if name:
+            storage.delete(name)
+
+    @staticmethod
+    def get_committed_cover_name(resource):
+        cover = resource.cover_image
+
+        if (
+            cover
+            and cover.name
+            and getattr(cover, "_committed", False)
+        ):
+            return cover.name
+
+        return None
+
     def validate_file_path(self, uploaded_file):
-        validate_resource_file(uploaded_file)
+        if uploaded_file is not None:
+            validate_resource_file(uploaded_file)
+
         return uploaded_file
 
     def validate_cover_image(self, uploaded_image):
@@ -111,46 +149,79 @@ class ResourceSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         authors = validated_data.pop("authors", [])
-        uploaded_file = validated_data.pop("file_path")
-
-        file_type = Path(uploaded_file.name).suffix.lower().lstrip(".")
+        uploaded_file = validated_data.pop("file_path", None)
 
         resource = DigitalResource(
             **validated_data,
-            file_type=file_type,
             created_by=self.context["request"].user,
+            status=DigitalResource.Status.DRAFT,
         )
 
         saved_file_name = None
-
-        def cleanup_uploaded_files():
-            if saved_file_name:
-                resource.file_path.storage.delete(saved_file_name)
-
-            cover_image = resource.cover_image
-
-            if (
-                cover_image
-                and cover_image.name
-                and cover_image._committed
-            ):
-                cover_image.storage.delete(cover_image.name)
+        saved_cover_name = None
 
         try:
             with transaction.atomic():
-                save_resource_file(resource, uploaded_file)
-
-                saved_file_name = resource.file_path.name
+                if uploaded_file is not None:
+                    saved_file_name = save_resource_file(
+                        resource,
+                        uploaded_file,
+                    )
 
                 resource.save()
+
+                saved_cover_name = self.get_committed_cover_name(
+                    resource
+                )
+
                 resource.authors.set(authors)
 
-        except IntegrityError:
-            cleanup_uploaded_files()
+        except DjangoValidationError as exc:
+            if saved_file_name:
+                self.delete_storage_file(
+                    resource.file_path.storage,
+                    saved_file_name,
+                )
 
-            if DigitalResource.objects.filter(
-                file_hash=resource.file_hash
-            ).exists():
+            cover_name = (
+                saved_cover_name
+                or self.get_committed_cover_name(resource)
+            )
+
+            if cover_name:
+                self.delete_storage_file(
+                    resource.cover_image.storage,
+                    cover_name,
+                )
+
+            raise serializers.ValidationError({
+                "file_path": exc.messages,
+            })
+
+        except IntegrityError:
+            if saved_file_name:
+                self.delete_storage_file(
+                    resource.file_path.storage,
+                    saved_file_name,
+                )
+
+            cover_name = (
+                saved_cover_name
+                or self.get_committed_cover_name(resource)
+            )
+
+            if cover_name:
+                self.delete_storage_file(
+                    resource.cover_image.storage,
+                    cover_name,
+                )
+
+            if (
+                resource.file_hash
+                and DigitalResource.objects.filter(
+                    file_hash=resource.file_hash
+                ).exists()
+            ):
                 raise serializers.ValidationError({
                     "file_path": "This file has already been uploaded."
                 })
@@ -158,7 +229,189 @@ class ResourceSerializer(serializers.ModelSerializer):
             raise
 
         except Exception:
-            cleanup_uploaded_files()
+            if saved_file_name:
+                self.delete_storage_file(
+                    resource.file_path.storage,
+                    saved_file_name,
+                )
+
+            cover_name = (
+                saved_cover_name
+                or self.get_committed_cover_name(resource)
+            )
+
+            if cover_name:
+                self.delete_storage_file(
+                    resource.cover_image.storage,
+                    cover_name,
+                )
+
             raise
 
         return resource
+
+    def update(self, instance, validated_data):
+        authors = validated_data.pop(
+            "authors",
+            serializers.empty,
+        )
+
+        uploaded_file = validated_data.pop(
+            "file_path",
+            None,
+        )
+
+        uploaded_cover = validated_data.pop(
+            "cover_image",
+            serializers.empty,
+        )
+
+        old_file_name = (
+            instance.file_path.name
+            if instance.file_path
+            else None
+        )
+
+        old_cover_name = (
+            instance.cover_image.name
+            if instance.cover_image
+            else None
+        )
+
+        old_file_storage = instance.file_path.storage
+        old_cover_storage = instance.cover_image.storage
+
+        saved_file_name = None
+        saved_cover_name = None
+
+        try:
+            with transaction.atomic():
+                for attribute, value in validated_data.items():
+                    setattr(instance, attribute, value)
+
+                if uploaded_cover is not serializers.empty:
+                    instance.cover_image = uploaded_cover
+
+                if uploaded_file is not None:
+                    saved_file_name = save_resource_file(
+                        instance,
+                        uploaded_file,
+                        exclude_resource_id=instance.pk,
+                    )
+
+                instance.save()
+
+                saved_cover_name = self.get_committed_cover_name(
+                    instance
+                )
+
+                if authors is not serializers.empty:
+                    instance.authors.set(authors)
+
+                if (
+                    saved_file_name
+                    and old_file_name
+                    and old_file_name != saved_file_name
+                ):
+                    transaction.on_commit(
+                        lambda: self.delete_storage_file(
+                            old_file_storage,
+                            old_file_name,
+                        )
+                    )
+
+                if (
+                    uploaded_cover is not serializers.empty
+                    and saved_cover_name
+                    and old_cover_name
+                    and old_cover_name != saved_cover_name
+                ):
+                    transaction.on_commit(
+                        lambda: self.delete_storage_file(
+                            old_cover_storage,
+                            old_cover_name,
+                        )
+                    )
+
+        except DjangoValidationError as exc:
+            if saved_file_name:
+                self.delete_storage_file(
+                    instance.file_path.storage,
+                    saved_file_name,
+                )
+
+            cover_name = (
+                saved_cover_name
+                or self.get_committed_cover_name(instance)
+            )
+
+            if (
+                cover_name
+                and cover_name != old_cover_name
+            ):
+                self.delete_storage_file(
+                    instance.cover_image.storage,
+                    cover_name,
+                )
+
+            raise serializers.ValidationError({
+                "file_path": exc.messages,
+            })
+
+        except IntegrityError:
+            if saved_file_name:
+                self.delete_storage_file(
+                    instance.file_path.storage,
+                    saved_file_name,
+                )
+
+            cover_name = (
+                saved_cover_name
+                or self.get_committed_cover_name(instance)
+            )
+
+            if (
+                cover_name
+                and cover_name != old_cover_name
+            ):
+                self.delete_storage_file(
+                    instance.cover_image.storage,
+                    cover_name,
+                )
+
+            if (
+                instance.file_hash
+                and DigitalResource.objects.filter(
+                    file_hash=instance.file_hash
+                ).exclude(pk=instance.pk).exists()
+            ):
+                raise serializers.ValidationError({
+                    "file_path": "This file has already been uploaded."
+                })
+
+            raise
+
+        except Exception:
+            if saved_file_name:
+                self.delete_storage_file(
+                    instance.file_path.storage,
+                    saved_file_name,
+                )
+
+            cover_name = (
+                saved_cover_name
+                or self.get_committed_cover_name(instance)
+            )
+
+            if (
+                cover_name
+                and cover_name != old_cover_name
+            ):
+                self.delete_storage_file(
+                    instance.cover_image.storage,
+                    cover_name,
+                )
+
+            raise
+
+        return instance

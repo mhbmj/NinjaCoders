@@ -3,10 +3,11 @@ from pathlib import Path
 import mimetypes
 
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404
 
-from rest_framework import generics
+from rest_framework import generics, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission
@@ -109,7 +110,9 @@ class ResourceListCreateView(generics.ListCreateAPIView):
                     access_policy=DigitalResource.AccessPolicy.PUBLIC
                 )
 
-        search_term = self.request.query_params.get("search", "").strip()
+        search_term = self.request.query_params.get(
+            "search", ""
+        ).strip()
 
         if search_term:
             queryset = queryset.filter(
@@ -127,13 +130,23 @@ class ResourceListCreateView(generics.ListCreateAPIView):
         serializer.save()
 
 
-class ResourceDetailView(generics.RetrieveDestroyAPIView):
+class DraftCreateView(generics.CreateAPIView):
+    """
+    Create an incomplete resource in draft status.
+    """
+
+    serializer_class = ResourceSerializer
+    permission_classes = [CanManageResources]
+
+
+class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ResourceSerializer
     lookup_field = "pk"
 
     def get_permissions(self):
-        if self.request.method == "DELETE":
+        if self.request.method in ["PUT", "PATCH", "DELETE"]:
             return [CanManageResources()]
+
         return [AllowAny()]
 
     def get_queryset(self):
@@ -162,13 +175,40 @@ class ResourceDetailView(generics.RetrieveDestroyAPIView):
 
         return queryset
 
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+
+        if instance.status == DigitalResource.Status.ARCHIVED:
+            return Response(
+                {
+                    "detail": "Archived resources cannot be edited.",
+                    "code": "resource_archived",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        partial = kwargs.pop("partial", False)
+
+        serializer = self.get_serializer(
+            instance,
+            data=request.data,
+            partial=partial,
+        )
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+
+        return Response(serializer.data)
+
     def delete(self, request, *args, **kwargs):
         instance = self.get_object()
 
         if instance.status == DigitalResource.Status.ARCHIVED:
             return Response(
-                {"message": "Resource is already archived."},
-                status=400,
+                {
+                    "detail": "Resource is already archived.",
+                    "code": "resource_already_archived",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         instance.status = DigitalResource.Status.ARCHIVED
@@ -176,8 +216,105 @@ class ResourceDetailView(generics.RetrieveDestroyAPIView):
 
         return Response(
             {"message": "Resource archived successfully."},
-            status=200,
+            status=status.HTTP_200_OK,
         )
+
+
+@api_view(["POST"])
+@permission_classes([CanManageResources])
+def publish_resource(request, pk):
+    """
+    Publish a draft after validating all required fields.
+    """
+
+    with transaction.atomic():
+        try:
+            resource = (
+                DigitalResource.objects
+                .select_for_update()
+                .get(pk=pk)
+            )
+        except DigitalResource.DoesNotExist:
+            raise Http404("Resource not found.")
+
+        if resource.status == DigitalResource.Status.ARCHIVED:
+            return Response(
+                {
+                    "detail": "Archived resources cannot be published.",
+                    "code": "resource_archived",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if resource.status == DigitalResource.Status.PUBLISHED:
+            return Response(
+                {
+                    "detail": "Resource is already published.",
+                    "code": "resource_already_published",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        errors = {}
+
+        if not resource.title or not resource.title.strip():
+            errors["title"] = ["Title is required."]
+
+        if resource.category_id is None:
+            errors["category"] = ["Category is required."]
+
+        if not resource.language or not resource.language.strip():
+            errors["language"] = ["Language is required."]
+
+        if not resource.access_policy:
+            errors["access_policy"] = [
+                "Access policy is required."
+            ]
+
+        if not resource.file_path or not resource.file_path.name:
+            errors["file_path"] = ["A resource file is required."]
+        else:
+            try:
+                if not resource.file_path.storage.exists(
+                    resource.file_path.name
+                ):
+                    errors["file_path"] = [
+                        "The resource file does not exist in storage."
+                    ]
+            except (OSError, ValueError):
+                errors["file_path"] = [
+                    "The resource file could not be accessed."
+                ]
+
+        if not resource.file_type:
+            errors["file_type"] = ["File type is required."]
+
+        if resource.file_size is None:
+            errors["file_size"] = ["File size is required."]
+
+        if not resource.file_hash:
+            errors["file_hash"] = ["File hash is required."]
+
+        if errors:
+            return Response(
+                {
+                    "detail": "Resource cannot be published.",
+                    "code": "resource_validation_failed",
+                    "errors": errors,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        resource.status = DigitalResource.Status.PUBLISHED
+        resource.save(update_fields=["status"])
+
+    return Response(
+        ResourceSerializer(
+            resource,
+            context={"request": request},
+        ).data,
+        status=status.HTTP_200_OK,
+    )
 
 
 class CategoryListView(generics.ListAPIView):
