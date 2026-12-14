@@ -44,7 +44,7 @@ export default function ResourceDetail() {
       <Link
         to={fromManagement
           ? { pathname: '/dashboard/resources', search: managementQuery }
-          : { pathname: '/', search: catalogQuery || '' }}
+          : { pathname: '/resources', search: catalogQuery || '' }}
         className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-bold text-blue-700 hover:bg-blue-500/10 dark:text-cyan-300"
       >
         <ArrowRight size={18} aria-hidden="true" />

@@ -245,7 +245,7 @@ const CreateResource = () => {
 
       setUploadProgress(100)
       toast.success('منبع جدید با موفقیت ثبت شد و در کاتالوگ نمایش داده می‌شود.')
-      navigate('/', { replace: true })
+      navigate('/resources', { replace: true })
     } catch (error) {
       const status = error?.response?.status
       const payload = error?.response?.data

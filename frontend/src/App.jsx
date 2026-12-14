@@ -6,6 +6,7 @@ import MainLayout from './components/MainLayout'
 import ResourceDetail from './pages/ResourceDetail'
 import ProtectedRoute from './components/ProtectedRoute'
 import Home from './pages/Home'
+import Catalog from './pages/Catalog'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import ForgotPassword from './pages/ForgotPassword'
@@ -13,6 +14,7 @@ import CreateResource from './pages/CreateResource'
 import Dashboard from './pages/Dashboard'
 import ManageResources from './pages/ManageResources'
 import EditResource from './pages/EditResource'
+import Subscriptions from './pages/Subscriptions'
 
 function App() {
   return (
@@ -21,8 +23,10 @@ function App() {
         <AuthProvider>
           <MainLayout>
             <Routes>
+              <Route path="/resources" element={<Catalog />} />
               <Route path="/resources/:id" element={<ResourceDetail />} />
               <Route path="/" element={<Home />} />
+              <Route path="/subscriptions" element={<Subscriptions />} />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
