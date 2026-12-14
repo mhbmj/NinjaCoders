@@ -55,7 +55,7 @@ export default function Dashboard() {
               <li key={row.id}>
                 <Link to={'/resources/' + row.id} state={{ managementQuery: '' }}
                   className="flex items-center gap-3 rounded-xl px-1 py-3 hover:bg-indigo-50 dark:hover:bg-white/5 sm:px-3">
-                  <span className="grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-slate-100 dark:bg-slate-800">
+                  <span className="grid h-14 w-11 shrink-0 place-items-center rounded-lg bg-white text-slate-500">
                     {row.cover_image ? <img src={row.cover_image} alt="" className="h-14 w-11 object-contain p-1" /> : <BookOpen size={20} />}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">{toPersianDigits(row.title || 'بدون عنوان')}</span>

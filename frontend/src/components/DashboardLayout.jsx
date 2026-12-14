@@ -69,9 +69,12 @@ export default function DashboardLayout() {
       {overview && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-black sm:text-3xl">{isAdmin ? 'پنل مدیر' : 'پنل کتابدار'}</h1>
-          <Link to="/create-resource" className="glass-btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm">
-            <Plus size={18} />افزودن منبع
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link to="/dashboard/resources/new" className="inline-flex min-h-11 items-center rounded-xl border border-indigo-300 px-4 text-sm font-bold text-indigo-800 dark:text-cyan-200">پیش‌نویس جدید</Link>
+            <Link to="/create-resource" className="glass-btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm">
+              <Plus size={18} />افزودن منبع
+            </Link>
+          </div>
         </div>
       )}
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">

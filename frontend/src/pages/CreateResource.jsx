@@ -726,7 +726,7 @@ const CreateResource = () => {
                   <img
                     src={coverPreview}
                     alt="پیش‌نمایش جلد"
-                    className="w-full h-56 object-cover"
+                    className="w-full h-56 bg-white object-contain"
                   />
                   <button
                     type="button"
