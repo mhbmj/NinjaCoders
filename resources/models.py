@@ -81,7 +81,12 @@ class DigitalResource(models.Model):
         CONFIDENTIAL = "confidential", "Confidential"
 
     id = models.AutoField(primary_key=True)
-    title = models.CharField(max_length=255)
+
+    # Draft resources may be created without a title.
+    title = models.CharField(
+        max_length=255,
+        blank=True,
+    )
 
     publisher = models.ForeignKey(
         Publisher,
@@ -91,10 +96,13 @@ class DigitalResource(models.Model):
         blank=True,
     )
 
+    # Category can be added later while editing a draft.
     category = models.ForeignKey(
         Category,
         on_delete=models.PROTECT,
         related_name="resources",
+        null=True,
+        blank=True,
     )
 
     authors = models.ManyToManyField(
@@ -109,13 +117,29 @@ class DigitalResource(models.Model):
         blank=True,
     )
 
-    language = models.CharField(max_length=10, default="fa")
-    isbn = models.CharField(max_length=20, null=True, blank=True)
-    description = models.TextField(null=True, blank=True)
+    language = models.CharField(
+        max_length=10,
+        default="fa",
+        blank=True,
+    )
 
+    isbn = models.CharField(
+        max_length=20,
+        null=True,
+        blank=True,
+    )
+
+    description = models.TextField(
+        null=True,
+        blank=True,
+    )
+
+    # A draft can exist before its main file is uploaded.
     file_path = models.FileField(
         upload_to=resource_upload_to,
         max_length=500,
+        null=True,
+        blank=True,
     )
 
     cover_image = models.ImageField(
@@ -125,13 +149,25 @@ class DigitalResource(models.Model):
         blank=True,
     )
 
+    # These fields are populated when a valid file is uploaded.
     file_type = models.CharField(
         max_length=10,
         choices=FileType.choices,
+        null=True,
+        blank=True,
     )
 
-    file_size = models.PositiveBigIntegerField()
-    file_hash = models.CharField(max_length=64, unique=True)
+    file_size = models.PositiveBigIntegerField(
+        null=True,
+        blank=True,
+    )
+
+    file_hash = models.CharField(
+        max_length=64,
+        unique=True,
+        null=True,
+        blank=True,
+    )
 
     status = models.CharField(
         max_length=20,
@@ -139,9 +175,12 @@ class DigitalResource(models.Model):
         default=Status.DRAFT,
     )
 
+    # Drafts may receive their access policy later.
     access_policy = models.CharField(
         max_length=20,
         choices=AccessPolicy.choices,
+        null=True,
+        blank=True,
     )
 
     created_by = models.ForeignKey(
@@ -156,7 +195,7 @@ class DigitalResource(models.Model):
         db_table = "digital_resources"
 
     def __str__(self):
-        return self.title
+        return self.title or f"Draft Resource #{self.pk}"
 
 
 class ResourceAuthor(models.Model):
