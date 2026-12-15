@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import {
@@ -227,6 +227,14 @@ describe('توابع کمکی', () => {
 })
 
 describe('ساخت FormData برای ارسال multipart', () => {
+  it('sends translators separately from authors and includes optional metadata', () => {
+    const data = buildResourceFormData({ authors: ['1'], translators: ['2', '3'], page_count: '250', original_language: 'en' })
+    expect(data.getAll('translators')).toEqual(['2', '3'])
+    expect(data.getAll('authors')).toEqual(['1'])
+    expect(data.get('page_count')).toBe('250')
+    expect(data.get('original_language')).toBe('en')
+  })
+
   it('فیلدها را با کلیدهای API و نویسندگان تکراری می‌سازد', () => {
     const formData = buildResourceFormData(
       {
@@ -327,7 +335,10 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'تاریخ مشروطه ایران' },
     })
-    const author = await screen.findByRole('option', { name: 'احمد کسروی' })
+    const author = await within(screen.getByLabelText(/نویسنده/)).findByRole('option', { name: 'احمد کسروی' })
+    fireEvent.change(screen.getByLabelText('تعداد صفحات'), { target: { value: '۳۰۰' } })
+    fireEvent.change(screen.getByLabelText('زبان اصلی اثر'), { target: { value: 'en' } })
+    fireEvent.change(screen.getByLabelText('مترجمان'), { target: { value: '5' } })
     author.selected = true
     fireEvent.change(screen.getByLabelText(/نویسنده/))
     fireEvent.change(screen.getByLabelText('ناشر'), { target: { value: '4' } })
@@ -348,6 +359,9 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     expect(body).toBeInstanceOf(FormData)
     expect(body.get('title')).toBe('تاریخ مشروطه ایران')
     expect(body.getAll('authors')).toEqual(['5'])
+    expect(body.getAll('translators')).toEqual(['5'])
+    expect(body.get('page_count')).toBe('300')
+    expect(body.get('original_language')).toBe('en')
     expect(body.get('publisher')).toBe('4')
     expect(body.get('category')).toBe('1')
     expect(body.get('file_path')).toBeInstanceOf(File)

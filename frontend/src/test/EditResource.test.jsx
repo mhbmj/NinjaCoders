@@ -39,6 +39,48 @@ const draft = { ...resource, version: 3, status: 'draft', file_type: 'pdf', cale
 const click = name => fireEvent.click(screen.getByRole('button', { name }))
 const change = (name, value) => fireEvent.change(screen.getByLabelText(name), { target: { value } })
 
+const translated = { ...draft, page_count: 350, original_language: 'fr', translators: [{ id: 9, name: 'سارا' }] }
+
+it('shows translated book details with Persian labels and digits', async () => {
+  openPage({ path: '/resources/8', response: translated })
+  expect(await screen.findByText('سارا')).toBeVisible()
+  expect(screen.getByText('فرانسوی')).toBeVisible()
+  expect(screen.getByText('۳۵۰')).toBeVisible()
+})
+
+it('clears optional metadata without modifying authors', async () => {
+  const patch = vi.spyOn(axiosClient, 'patch').mockResolvedValue({ data: { version: 4 } })
+  openPage({ role: 'ADMIN', response: translated })
+  expect(await screen.findByLabelText('تعداد صفحات')).toHaveValue('۳۵۰')
+  change('تعداد صفحات', '')
+  change('زبان اصلی اثر', '')
+  click('حذف مترجم سارا')
+  click('ذخیره پیش‌نویس')
+  await screen.findByText('تغییرات ذخیره شد.')
+  expect(patch).toHaveBeenCalledWith('/resources/8/', { version: 3, translators: [], original_language: null, page_count: null })
+})
+
+it('adds another translator and normalizes mixed digits on save', async () => {
+  const patch = vi.spyOn(axiosClient, 'patch').mockResolvedValue({ data: { version: 4 } })
+  openPage({ role: 'LIBRARIAN', response: translated })
+  await screen.findByLabelText('تعداد صفحات')
+  change('تعداد صفحات', '۴٢0')
+  change('مترجمان', '1')
+  click('ذخیره پیش‌نویس')
+  await screen.findByText('تغییرات ذخیره شد.')
+  expect(patch).toHaveBeenCalledWith('/resources/8/', { version: 3, translators: [9, 1], page_count: 420 })
+})
+
+it.each(['۰', '-1', '۱.۵', 'abc', '2147483648'])('blocks invalid page counts %s', async value => {
+  const post = vi.spyOn(axiosClient, 'post')
+  openPage({ role: 'ADMIN', path: '/dashboard/resources/new' })
+  await screen.findByLabelText('تعداد صفحات')
+  change('تعداد صفحات', value)
+  click('ذخیره پیش‌نویس')
+  expect(screen.getByLabelText('تعداد صفحات')).toHaveAttribute('aria-invalid', 'true')
+  expect(post).not.toHaveBeenCalled()
+})
+
 it('creates an incomplete draft from the panel without publishing', async () => {
   const post = vi.spyOn(axiosClient, 'post').mockResolvedValue({ data: { id: 8, status: 'draft' } })
   openPage({ role: 'ADMIN', path: '/dashboard/resources/new', response: draft })

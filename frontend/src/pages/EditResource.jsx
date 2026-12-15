@@ -2,10 +2,11 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
 import useLookupOptions from '../hooks/useLookupOptions'
+import BookMetadataFields from '../components/BookMetadataFields'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import {
   ACCESS_POLICY_OPTIONS, LANGUAGE_OPTIONS, mapServerErrors,
-  validateCoverImage, validateDocumentFile,
+  validateCoverImage, validateDocumentFile, validatePageCount,
 } from '../utils/resourceValidation'
 
 const secondary = 'inline-flex min-h-11 items-center rounded-xl px-3 font-semibold text-blue-700 hover:bg-blue-50 dark:text-cyan-300 dark:hover:bg-slate-800'
@@ -22,6 +23,9 @@ function initialValues(resource) {
     access_policy: resource.access_policy ?? '',
     isbn: toPersianDigits(resource.isbn ?? ''),
     language: resource.language ?? '',
+    original_language: resource.original_language ?? '',
+    page_count: String(resource.page_count ?? ''),
+    translators: (resource.translators ?? []).map(person => String(person.id ?? person)),
     category: String(resource.category?.id ?? resource.category ?? ''),
     publisher: String(resource.publisher?.id ?? resource.publisher ?? ''),
     authors: (resource.authors ?? []).map(author => String(author.id ?? author)),
@@ -32,8 +36,8 @@ function changesSince(original, values) {
   const changes = {}
   for (const [key, value] of Object.entries(values)) {
     if (JSON.stringify(value) === JSON.stringify(original[key])) continue
-    if (key === 'authors') changes[key] = value.map(Number)
-    else if (['publication_year', 'category', 'publisher'].includes(key)) changes[key] = value ? Number(toAsciiDigits(value)) : null
+    if (key === 'authors' || key === 'translators') changes[key] = value.map(Number)
+    else if (['page_count', 'publication_year', 'category', 'publisher'].includes(key)) changes[key] = value ? Number(toAsciiDigits(value)) : null
     else if (key === 'isbn') changes[key] = toAsciiDigits(value) || null
     else changes[key] = value.trim() || null
   }
@@ -78,12 +82,18 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   const unsupported = !creating && !Number.isInteger(meta.version)
   const locked = unsupported || meta.status === 'archived' || feedback.conflict
 
+  function setField(name, value) {
+    setValues(current => ({ ...current, [name]: value }))
+    setErrors(current => ({ ...current, [name]: '' }))
+    if (!feedback.conflict) setFeedback({})
+  }
+
   function update(event) {
     const { name, value, multiple, selectedOptions, type, files: selected } = event.target
     if (type === 'file') setFiles(current => ({ ...current, [name]: selected[0] }))
     else {
       const next = multiple ? Array.from(selectedOptions, option => option.value) : value
-      setValues(current => ({ ...current, [name]: next }))
+      return setField(name, next)
     }
     setErrors(current => ({ ...current, [name]: '' }))
     if (!feedback.conflict) setFeedback({})
@@ -92,6 +102,8 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   async function submit(publish) {
     if (lock.current || locked || (publish && (dirty || !draft || creating))) return
     const invalid = {}
+    const pageError = validatePageCount(values.page_count)
+    if (pageError) invalid.page_count = pageError
     if (values.publication_year) {
       if (!/^[1-9]\d{3}$/.test(toAsciiDigits(values.publication_year))) invalid.publication_year = 'سال را چهاررقمی وارد کنید.'
       if (!values.calendar_type) invalid.calendar_type = 'نوع تقویم را انتخاب کنید.'
@@ -200,6 +212,8 @@ function EditForm({ resource, detailPath, detailState, reload }) {
           {field('authors', 'نویسندگان', { choices: Array.from(authorOptions, ([id, name]) => ({ id, name })), multiple: true, status: authorStatus })}
           {field('isbn', 'شابک', { numeric: true })}
         </div>
+        <BookMetadataFields values={values} errors={errors} setField={setField}
+          authors={authors} authorStatus={authorStatus} existing={resource.translators ?? []} />
         {field('description', 'توضیحات', { multiline: true })}
         <div className="grid gap-4 rounded-2xl border border-slate-200 p-4 dark:border-white/10 sm:grid-cols-2">
           {field('file', 'فایل اصلی', { accept: '.pdf,.epub' })}

@@ -15,6 +15,7 @@ export default function Catalog() {
   const search = params.get('search') || ''
   const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1)
   const searchInput = useRef(null)
+  const searchTimer = useRef(null)
   const [attempt, setAttempt] = useState(0)
   const [open, setOpen] = useState(false)
   const isLoading = response?.params !== params || response?.attempt !== attempt
@@ -30,7 +31,22 @@ export default function Catalog() {
     trigger.current?.focus({ preventScroll: true })
   }
 
+  function liveSearch(term) {
+    clearTimeout(searchTimer.current)
+    if (term === search) return
+    searchTimer.current = setTimeout(() => {
+      setParams(term ? { search: term, ...filters } : filters, { replace: true })
+    }, 200)
+  }
+
+  useEffect(() => {
+    const input = searchInput.current
+    if (input.value.trim() !== search) input.value = search
+    return () => clearTimeout(searchTimer.current)
+  }, [params, search])
+
   function applyFilters(selected, preserveSearch = false) {
+    clearTimeout(searchTimer.current)
     const term = preserveSearch ? search : searchInput.current.value.trim()
     setParams(term ? { search: term, ...selected } : selected)
     setOpen(false)
@@ -63,7 +79,7 @@ export default function Catalog() {
       </div>
 
       <div className="mb-6 flex items-center gap-3">
-        <CatalogSearch search={search} inputRef={searchInput} onSearch={() => applyFilters(filters)} />
+        <CatalogSearch search={search} inputRef={searchInput} onLiveSearch={liveSearch} onSearch={() => applyFilters(filters)} />
         <button type="button" ref={trigger} aria-label="جست‌وجوی پیشرفته" aria-expanded={open}
           aria-controls={open ? 'catalog-filters' : undefined}
           onClick={() => setOpen(current => !current)}

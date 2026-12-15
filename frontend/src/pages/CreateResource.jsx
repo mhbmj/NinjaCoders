@@ -25,6 +25,7 @@ import {
 import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
 import useLookupOptions from '../hooks/useLookupOptions'
+import BookMetadataFields from '../components/BookMetadataFields'
 import {
   ACCESS_POLICY_OPTIONS,
   CALENDAR_OPTIONS,
@@ -42,6 +43,9 @@ const INITIAL_VALUES = {
   title: '',
   description: '',
   authors: [],
+  translators: [],
+  page_count: '',
+  original_language: '',
   publisher: '',
   publication_year: '',
   calendar_type: 'shamsi',
@@ -249,7 +253,7 @@ const CreateResource = () => {
     } catch (error) {
       const status = error?.response?.status
       const payload = error?.response?.data
-      const { fieldErrors: serverFieldErrors, formError } = mapServerErrors(payload)
+      const { fieldErrors: serverFieldErrors, formError } = mapServerErrors(payload?.errors ?? payload)
       setFieldErrors(serverFieldErrors)
 
       if (!error?.response && error?.request) {
@@ -421,6 +425,9 @@ const CreateResource = () => {
                   <FieldError message={fieldErrors.publisher} />
                 </div>
               </div>
+
+              <BookMetadataFields values={values} errors={fieldErrors} setField={setField}
+                authors={authors} authorStatus={authorStatus} />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div>
