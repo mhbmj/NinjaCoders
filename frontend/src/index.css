@@ -2,6 +2,28 @@
 @tailwind components;
 @tailwind utilities;
 
+@media (width < 1024px) {
+  .home-header {
+    height: 4rem;
+    flex-wrap: nowrap;
+    margin-bottom: 3.5rem;
+  }
+  .home-header > form {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(100% + .75rem);
+    width: auto;
+  }
+  .home-header > form > .search-bar {
+    border: 0;
+    background: rgb(255 255 255 / .8);
+    backdrop-filter: blur(16px);
+  }
+  .dark .home-header > form > .search-bar {
+    background: rgb(30 41 59 / .9);
+  }
+}
+
 @keyframes page-enter {
   from { opacity: .35; translate: 0 7px; }
   to { opacity: 1; translate: 0 0; }

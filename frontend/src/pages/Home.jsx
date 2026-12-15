@@ -1,10 +1,9 @@
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import { readFilters } from '../api/catalog'
-import CatalogSearch from '../components/CatalogSearch'
 import ResourceGrid from '../components/ResourceGrid'
 import featuredFront from '../assets/featured-front.png'
 import featuredBack from '../assets/featured-back.png'
@@ -38,15 +37,10 @@ function CatalogPreview() {
 }
 
 export default function Home() {
-  const navigate = useNavigate()
   const [params] = useSearchParams()
   // Keep old catalog bookmarks working.
   if (params.has('search') || params.has('page') || Object.keys(readFilters(params)).length) {
     return <Navigate to={{ pathname: '/resources', search: params.toString() }} replace />
-  }
-
-  function searchCatalog(term) {
-    navigate({ pathname: '/resources', search: term ? new URLSearchParams({ search: term }).toString() : '' })
   }
 
   return (
@@ -67,7 +61,9 @@ export default function Home() {
               سامانه یکپارچه جست‌وجو، نگهداری و مطالعه امن اسناد و کتب الکترونیکی با پشتیبانی از فرمت‌های استاندارد PDF و EPUB
             </p>
 
-            <CatalogSearch onSearch={searchCatalog} />
+            <Link to="/resources" className="glass-btn-primary inline-flex min-h-12 items-center gap-4 px-6 text-sm">
+              کاوش در منابع <ArrowLeft size={18} aria-hidden="true" />
+            </Link>
           </div>
 
           <div aria-hidden="true" className="relative order-1 mx-auto aspect-[10/9] w-full max-w-[34rem] md:order-2 [perspective:900px]">
