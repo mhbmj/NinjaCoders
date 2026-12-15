@@ -7,9 +7,10 @@ const links = [
   ['/dashboard', 'پیشخوان', LayoutDashboard],
   ['/dashboard/resources', 'مدیریت منابع', Library],
 ]
-const adminTools = [
-  ['مدیریت اشتراک‌ها', CreditCard],
-  ['مجوزهای دسترسی', KeyRound],
+const adminLinks = [
+  ['/dashboard/users', 'مدیریت کاربران', Users],
+  ['/dashboard/subscriptions', 'مدیریت اشتراک‌ها', CreditCard],
+  ['/dashboard/permissions', 'مجوزهای دسترسی', KeyRound],
 ]
 const item = 'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium'
 
@@ -39,19 +40,14 @@ function PanelMenu() {
         ))}
         {isAdmin && (
           <div className="!mt-4 border-t border-slate-200 pt-4 dark:border-white/10">
-            <NavLink to="/dashboard/users" aria-label="مدیریت کاربران" title="مدیریت کاربران"
-              className={({ isActive }) => item + (isActive
-                ? ' bg-indigo-600 text-white dark:bg-cyan-300 dark:text-slate-950'
-                : ' hover:bg-indigo-50 dark:hover:bg-slate-800')}>
-              <Users size={20} aria-hidden="true" />
-              {expanded && 'مدیریت کاربران'}
-            </NavLink>
-            {adminTools.map(([label, Icon]) => (
-              <button key={label} type="button" disabled title={label + ' (به‌زودی)'} aria-label={label + ' (به‌زودی)'}
-                className={item + ' text-slate-600 dark:text-slate-300'}>
+            {adminLinks.map(([to, label, Icon]) => (
+              <NavLink key={to} to={to} aria-label={label} title={label}
+                className={({ isActive }) => item + (isActive
+                  ? ' bg-indigo-600 text-white dark:bg-cyan-300 dark:text-slate-950'
+                  : ' hover:bg-indigo-50 dark:hover:bg-slate-800')}>
                 <Icon size={20} aria-hidden="true" />
-                {expanded && <><span>{label}</span><span className="ms-auto rounded-lg bg-slate-100 px-2 py-1 text-xs dark:bg-slate-800">به‌زودی</span></>}
-              </button>
+                {expanded && label}
+              </NavLink>
             ))}
           </div>
         )}

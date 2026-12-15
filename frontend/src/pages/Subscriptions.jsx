@@ -18,7 +18,7 @@ function formatDate(value) {
   return value && Number.isFinite(date.getTime()) ? dates.format(date) : 'نامشخص'
 }
 
-function SubscriptionStatus({ data }) {
+export function SubscriptionStatus({ data }) {
   if (data.has_subscription === false) return <p>اشتراکی برای حساب شما ثبت نشده است.</p>
   const subscription = data.subscription
   const status = statuses[subscription?.status]
