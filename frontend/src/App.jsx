@@ -14,6 +14,8 @@ import CreateResource from './pages/CreateResource'
 import Dashboard from './pages/Dashboard'
 import DashboardLayout from './components/DashboardLayout'
 import ManageUsers from './pages/ManageUsers'
+import ManageSubscriptions from './pages/ManageSubscriptions'
+import ManagePermissions from './pages/ManagePermissions'
 import ManageResources from './pages/ManageResources'
 import EditResource from './pages/EditResource'
 import Subscriptions from './pages/Subscriptions'
@@ -38,6 +40,16 @@ function App() {
                 </ProtectedRoute>
               }>
                 <Route index element={<Dashboard />} />
+                <Route path="permissions" element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <ManagePermissions />
+                  </ProtectedRoute>
+                } />
+                <Route path="subscriptions" element={
+                  <ProtectedRoute allowedRoles={['ADMIN']}>
+                    <ManageSubscriptions />
+                  </ProtectedRoute>
+                } />
                 <Route path="users" element={
                   <ProtectedRoute allowedRoles={['ADMIN']}>
                     <ManageUsers />

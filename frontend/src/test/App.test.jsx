@@ -17,7 +17,7 @@ it('keeps filters off the homepage and sends a simple search to the catalog', as
   expect(await screen.findByText('اثر 3')).toBeVisible()
   expect(screen.queryByText('اثر 4')).toBeNull()
   expect(screen.queryByRole('button', { name: 'جست‌وجوی پیشرفته' })).toBeNull()
-  expect(screen.getByRole('link', { name: 'کاتالوگ منابع' })).toHaveAttribute('href', '/resources')
+  expect(screen.queryByRole('link', { name: 'کاتالوگ منابع', hidden: true })).toBeNull()
   expect(screen.getByRole('link', { name: 'مشاهدهٔ همهٔ منابع' })).toHaveAttribute('href', '/resources')
   const term = 'هنر & علم'
   fireEvent.change(screen.getByLabelText('جست‌وجو در منابع'), { target: { value: '  ' + term + '  ' } })
@@ -71,15 +71,28 @@ it.each([
     const users = menu.queryByRole('link', { name: 'مدیریت کاربران' })
     if (role === 'ADMIN') expect(users).toHaveAttribute('href', '/dashboard/users')
     else expect(users).toBeNull()
-    for (const name of ['مدیریت اشتراک‌ها', 'مجوزهای دسترسی']) {
-      if (role === 'ADMIN') expect(menu.getByText(name).closest('button')).toBeDisabled()
-      else expect(menu.queryByText(name)).toBeNull()
+    const subscriptions = menu.queryByRole('link', { name: 'مدیریت اشتراک‌ها' })
+    if (role === 'ADMIN') {
+      expect(subscriptions).toHaveAttribute('href', '/dashboard/subscriptions')
+      expect(menu.getByRole('link', { name: 'مجوزهای دسترسی' })).toHaveAttribute('href', '/dashboard/permissions')
+    } else {
+      expect(subscriptions).toBeNull()
+      expect(menu.queryByText('مجوزهای دسترسی')).toBeNull()
     }
     expect(panelLink).toHaveAttribute('href', '/dashboard')
     expect(main.getByRole('link', { name: 'افزودن منبع' })).toHaveAttribute('href', '/create-resource')
   } else {
     expect(panelLink).toBeNull()
   }
+})
+
+it.each(['LIBRARIAN', 'MEMBER'])('blocks direct permission management for %s', async role => {
+  localStorage.setItem('access_token', 'test-token')
+  const get = vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { role } })
+  window.history.replaceState({}, '', '/dashboard/permissions')
+  render(<App />)
+  expect(await screen.findByText('دسترسی به این بخش مجاز نیست')).toBeVisible()
+  expect(get.mock.calls.some(([url]) => url.includes('/admin/'))).toBe(false)
 })
 
 it('opens the login page from the application entry route with the shared header', () => {
