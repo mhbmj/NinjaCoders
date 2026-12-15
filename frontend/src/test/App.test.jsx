@@ -10,6 +10,30 @@ afterEach(() => {
   window.history.replaceState({}, '', '/')
 })
 
+it.each(['keyboard', 'click'])('opens a header suggestion by %s with a return path to search results', async method => {
+  const book = { id: 8, title: 'سفرنامه', cover_image: '/cover.jpg', authors: [{ name: 'سارا' }] }
+  vi.spyOn(axiosClient, 'get').mockImplementation(async (path, config) => ({
+    data: path === '/resources/8/' ? book : { results: config.params.search === 'س' ? [book] : [] },
+  }))
+  render(<App />)
+  expect(screen.getAllByRole('search')).toHaveLength(1)
+  const field = within(screen.getByRole('banner')).getByRole('combobox')
+  expect(screen.getByRole('link', { name: 'کاوش در منابع' })).toHaveAttribute('href', '/resources')
+  field.focus()
+  fireEvent.change(field, { target: { value: 'س' } })
+  const suggestion = await screen.findByRole('option', { name: /سفرنامه.*سارا/ })
+  expect(suggestion.querySelector('img')).toHaveAttribute('src', '/cover.jpg')
+  if (method === 'click') fireEvent.click(suggestion)
+  else {
+    fireEvent.keyDown(field, { key: 'ArrowDown' })
+    expect(suggestion).toHaveAttribute('aria-selected', 'true')
+    fireEvent.submit(screen.getByRole('search'))
+  }
+  expect(window.location.pathname).toBe('/resources/8')
+  const link = await screen.findByRole('link', { name: 'بازگشت به کاتالوگ' })
+  expect(new URL(link.href).searchParams.get('search')).toBe('س')
+})
+
 it('keeps filters off the homepage and sends a simple search to the catalog', async () => {
   const books = Array.from({ length: 5 }, (_, id) => ({ id, title: 'اثر ' + id }))
   const get = vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { results: books, count: 5 } })
