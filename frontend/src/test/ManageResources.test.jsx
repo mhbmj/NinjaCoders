@@ -131,16 +131,17 @@ it('shows an empty state when the API returns no resources', async () => {
 
 it('archives from the table after confirmation and keeps the archived row', async () => {
   openPage({ role: 'LIBRARIAN', loadResources: () => firstPage })
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
   let finish
   const archive = vi.spyOn(axiosClient, 'delete').mockReturnValue(new Promise(resolve => { finish = resolve }))
   const user = userEvent.setup()
   const row = within(await screen.findByRole('row', { name: /کتاب ناتمام/ }))
   const action = row.getByRole('button', { name: 'بایگانی کتاب ناتمام' })
   await user.click(action)
+  expect(screen.getByRole('dialog')).toHaveTextContent('کتاب ناتمام')
+  await user.click(screen.getByText('انصراف'))
   expect(archive).not.toHaveBeenCalled()
   await user.click(action)
-  expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining('کتاب ناتمام'))
+  await user.click(screen.getByText('تأیید بایگانی'))
   expect(archive).toHaveBeenCalledExactlyOnceWith('/resources/1/')
   expect(action).toBeDisabled()
   await user.click(action)
@@ -152,11 +153,11 @@ it('archives from the table after confirmation and keeps the archived row', asyn
 
 it('shows an archive error and keeps the resource available for retry', async () => {
   openPage({ role: 'ADMIN', loadResources: () => firstPage })
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   vi.spyOn(axiosClient, 'delete').mockRejectedValue(new Error('Network failed'))
   const row = within(await screen.findByRole('row', { name: /کتاب در دسترس/ }))
   const action = row.getByRole('button', { name: 'بایگانی کتاب در دسترس' })
   await userEvent.setup().click(action)
+  await userEvent.setup().click(screen.getByText('تأیید بایگانی'))
   expect(await row.findByRole('alert')).toHaveTextContent('بایگانی منبع انجام نشد')
   expect(row.getByText('منتشرشده')).toBeVisible()
   expect(action).toBeEnabled()
@@ -164,10 +165,10 @@ it('shows an archive error and keeps the resource available for retry', async ()
 
 it('archives from the detail page and displays the archived status', async () => {
   openPage({ role: 'ADMIN', path: '/resources/1' })
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   vi.spyOn(axiosClient, 'delete').mockResolvedValue({})
   const main = within(screen.getByRole('main'))
   await userEvent.setup().click(await main.findByRole('button', { name: 'بایگانی کتاب ناتمام' }))
+  await userEvent.setup().click(screen.getByText('تأیید بایگانی'))
   expect(await main.findByText('بایگانی‌شده')).toBeVisible()
   expect(main.queryByRole('button', { name: 'بایگانی کتاب ناتمام' })).toBeNull()
 })

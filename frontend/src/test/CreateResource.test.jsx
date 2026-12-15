@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest'
 import {
@@ -226,6 +226,14 @@ describe('توابع کمکی', () => {
   })
 })
 
+async function choose(label, name) {
+  const field = screen.getByLabelText(label)
+  await waitFor(() => expect(field).toBeEnabled())
+  fireEvent.click(field)
+  fireEvent.click(screen.getByRole('option', { name }))
+  fireEvent.blur(field)
+}
+
 describe('ساخت FormData برای ارسال multipart', () => {
   it('sends translators separately from authors and includes optional metadata', () => {
     const data = buildResourceFormData({ authors: ['1'], translators: ['2', '3'], page_count: '250', original_language: 'en' })
@@ -335,17 +343,12 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'تاریخ مشروطه ایران' },
     })
-    const author = await within(screen.getByLabelText(/نویسنده/)).findByRole('option', { name: 'احمد کسروی' })
+    await choose(/نویسنده/, 'احمد کسروی')
     fireEvent.change(screen.getByLabelText('تعداد صفحات'), { target: { value: '۳۰۰' } })
-    fireEvent.change(screen.getByLabelText('زبان اصلی اثر'), { target: { value: 'en' } })
-    fireEvent.change(screen.getByLabelText('مترجمان'), { target: { value: '5' } })
-    author.selected = true
-    fireEvent.change(screen.getByLabelText(/نویسنده/))
-    fireEvent.change(screen.getByLabelText('ناشر'), { target: { value: '4' } })
-    await screen.findByRole('option', { name: 'کتاب' })
-    fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
-      target: { name: 'category', value: '1' },
-    })
+    await choose('زبان اصلی اثر', 'انگلیسی')
+    await choose('مترجمان', 'احمد کسروی')
+    await choose('ناشر', 'ناشر نمونه')
+    await choose(/دسته‌بندی/, 'کتاب')
     fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
       target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4 test')] },
     })
@@ -379,10 +382,7 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'تکرار' },
     })
-    await screen.findByRole('option', { name: 'کتاب' })
-    fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
-      target: { name: 'category', value: '1' },
-    })
+    await choose(/دسته‌بندی/, 'کتاب')
     fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
       target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4')] },
     })
@@ -408,10 +408,7 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'منبع تکراری' },
     })
-    await screen.findByRole('option', { name: 'کتاب' })
-    fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
-      target: { name: 'category', value: '1' },
-    })
+    await choose(/دسته‌بندی/, 'کتاب')
     fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
       target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4')] },
     })

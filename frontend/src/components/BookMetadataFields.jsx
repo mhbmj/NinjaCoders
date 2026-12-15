@@ -1,3 +1,4 @@
+import GlassSelect from './GlassSelect'
 import React from 'react'
 import { LANGUAGE_OPTIONS } from '../utils/resourceValidation'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
@@ -30,29 +31,16 @@ export default function BookMetadataFields({ values, errors, setField, authors, 
       </div>
       <div>
         <label htmlFor="original_language">زبان اصلی اثر</label>
-        <select {...props('original_language')} value={values.original_language}
-          onChange={event => setField('original_language', event.target.value)}>
-          <option value="">ترجمه‌نشده یا نامشخص</option>
-          {values.original_language && !LANGUAGE_OPTIONS.some(item => item.value === values.original_language) &&
-            <option value={values.original_language}>{values.original_language}</option>}
-          {LANGUAGE_OPTIONS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-        </select>
+        <GlassSelect {...props('original_language')} options={LANGUAGE_OPTIONS} value={values.original_language}
+          placeholder="انتخاب زبان اصلی" clearLabel="ترجمه‌نشده یا نامشخص" onSelect={value => setField('original_language', value)} />
         {error('original_language')}
       </div>
       <div className="sm:col-span-2">
         <label htmlFor="translators">مترجمان</label>
-        <select {...props('translators')} disabled={authorStatus !== 'ready'} value=""
-          onChange={event => setField('translators', [...selected, event.target.value])}>
-          <option value="" disabled>{authorStatus === 'error' ? 'دریافت فهرست ممکن نشد' : 'افزودن مترجم'}</option>
-          {Array.from(people, ([id, name]) => !selected.includes(id) && <option key={id} value={id}>{name}</option>)}
-        </select>
-        {selected.length > 0 && <div className="mt-2 flex flex-wrap gap-2">
-          {selected.map(id => <button key={id} type="button" aria-label={'حذف مترجم ' + people.get(id)}
-            className="min-h-10 rounded-xl bg-indigo-50 px-3 text-indigo-800 dark:bg-indigo-950 dark:text-cyan-200"
-            onClick={() => setField('translators', selected.filter(item => item !== id))}>
-            {people.get(id)} ×
-          </button>)}
-        </div>}
+          <GlassSelect {...props('translators')} multiple disabled={authorStatus !== 'ready'} value={selected}
+          options={Array.from(people, ([id, name]) => ({ id, name }))} removeLabel="حذف مترجم"
+          placeholder={authorStatus === 'error' ? 'دریافت فهرست ممکن نشد' : 'افزودن مترجم'}
+          onSelect={value => setField('translators', value)} />
         {error('translators')}
       </div>
     </div>

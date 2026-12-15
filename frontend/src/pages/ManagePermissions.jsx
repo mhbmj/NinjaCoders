@@ -1,4 +1,5 @@
 import LoadingDots from '../components/LoadingDots'
+import ConfirmDialog from '../components/ConfirmDialog'
 import React, { useEffect, useRef, useState } from 'react'
 import client from '../api/axiosClient'
 
@@ -170,7 +171,7 @@ export default function ManagePermissions() {
         </fieldset>
       </form>
     </section>
-    {feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? warning : 'text-emerald-800 dark:text-emerald-300'}>{feedback.text}</p>}
+    {confirm === null && feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? warning : 'text-emerald-800 dark:text-emerald-300'}>{feedback.text}</p>}
     <section className="glass-card space-y-4 p-5 sm:p-7">
       <h2 className="text-lg font-bold">مجوزهای ثبت‌شده</h2>
       {rows?.length === 0 && <p>هنوز مجوزی ثبت نشده است.</p>}
@@ -181,11 +182,13 @@ export default function ManagePermissions() {
             <strong>{describe(row, 'user') || describe(row, 'group')} · {operations[row.permission_type]} · {describe(row, 'resource') || describe(row, 'collection')}</strong>
             <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">{status} · از {format(row.start_date)} {row.end_date ? 'تا ' + format(row.end_date) : 'بدون انقضا'}</p>
           </div>
-          {confirm === row.id ? <div className="flex flex-wrap items-center gap-2">
-            لغو این مجوز؟
-            <button disabled={busy} className={button} onClick={() => setConfirm(null)}>انصراف</button>
-            <button disabled={busy} className={button + ' ' + warning} onClick={() => save(row.id)}>{busy && <LoadingDots inline />} تأیید لغو</button>
-          </div> : row.is_active && !row.revoked_at && status !== 'منقضی' &&
+          {confirm === row.id && (
+            <ConfirmDialog title="لغو مجوز" action="تأیید لغو" kind="revoke" busy={busy} error={feedback?.text}
+              onCancel={() => { setConfirm(null); setFeedback(null) }} onConfirm={() => save(row.id)}>
+              مجوز «{operations[row.permission_type]}» برای {describe(row, 'user') || describe(row, 'group')} روی {describe(row, 'resource') || describe(row, 'collection')} لغو شود؟
+            </ConfirmDialog>
+          )}
+          {row.is_active && !row.revoked_at && status !== 'منقضی' &&
             <button disabled={busy} className={button + ' ' + warning} onClick={() => { setConfirm(row.id); setFeedback(null) }}>لغو مجوز</button>}
         </article>
       })}

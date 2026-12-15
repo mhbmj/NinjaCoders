@@ -16,12 +16,12 @@ import Dashboard from './pages/Dashboard'
 import DashboardLayout from './components/DashboardLayout'
 import ManageUsers from './pages/ManageUsers'
 import ManageSubscriptions from './pages/ManageSubscriptions'
-import ManagePermissions from './pages/ManagePermissions'
 import ManageResources from './pages/ManageResources'
 import EditResource from './pages/EditResource'
 import Subscriptions from './pages/Subscriptions'
 
 const ManageCollections = React.lazy(() => import('./pages/ManageCollections'))
+const ManagePermissions = React.lazy(() => import('./pages/ManagePermissions'))
 
 function App() {
   return (
@@ -50,7 +50,9 @@ function App() {
                 } />
                 <Route path="permissions" element={
                   <ProtectedRoute allowedRoles={['ADMIN']}>
-                    <ManagePermissions />
+                    <React.Suspense fallback={<LoadingDots />}>
+                      <ManagePermissions />
+                    </React.Suspense>
                   </ProtectedRoute>
                 } />
                 <Route path="subscriptions" element={

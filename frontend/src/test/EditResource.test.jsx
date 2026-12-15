@@ -1,9 +1,17 @@
 import React from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from '../App'
 import axiosClient from '../api/axiosClient'
+
+async function choose(label, name) {
+  const field = screen.getByLabelText(label)
+  await waitFor(() => expect(field).toBeEnabled())
+  fireEvent.click(field)
+  fireEvent.click(screen.getByRole('option', { name }))
+  fireEvent.blur(field)
+}
 
 const resource = {
   id: 8, title: 'منبع آزمایشی', description: 'خلاصه فعلی',
@@ -53,7 +61,7 @@ it('clears optional metadata without modifying authors', async () => {
   openPage({ role: 'ADMIN', response: translated })
   expect(await screen.findByLabelText('تعداد صفحات')).toHaveValue('۳۵۰')
   change('تعداد صفحات', '')
-  change('زبان اصلی اثر', '')
+  await choose('زبان اصلی اثر', 'ترجمه‌نشده یا نامشخص')
   click('حذف مترجم سارا')
   click('ذخیره پیش‌نویس')
   await screen.findByText('تغییرات ذخیره شد.')
@@ -65,7 +73,7 @@ it('adds another translator and normalizes mixed digits on save', async () => {
   openPage({ role: 'LIBRARIAN', response: translated })
   await screen.findByLabelText('تعداد صفحات')
   change('تعداد صفحات', '۴٢0')
-  change('مترجمان', '1')
+  await choose('مترجمان', 'نویسنده اول')
   click('ذخیره پیش‌نویس')
   await screen.findByText('تغییرات ذخیره شد.')
   expect(patch).toHaveBeenCalledWith('/resources/8/', { version: 3, translators: [9, 1], page_count: 420 })
@@ -97,8 +105,8 @@ it('patches only changes and publishes using the returned version', async () => 
   openPage({ role: 'LIBRARIAN', response: draft })
   await screen.findByLabelText('عنوان')
   change('سال انتشار', '۲۰۲۵')
-  change('نوع تقویم', 'gregorian')
-  change('سیاست دسترسی', 'members')
+  await choose('نوع تقویم', 'میلادی')
+  await choose('سیاست دسترسی', 'فقط اعضای کتابخانه')
   click('ذخیره پیش‌نویس')
   await screen.findByText('تغییرات ذخیره شد.')
   expect(patch).toHaveBeenCalledWith('/resources/8/', { publication_year: 2025, calendar_type: 'gregorian', access_policy: 'members', version: 3 })
@@ -178,10 +186,12 @@ it.each(['ADMIN', 'LIBRARIAN'])('prefills the resource form and keeps save disab
   expect(screen.getByLabelText('توضیحات')).toHaveValue('خلاصه فعلی')
   expect(screen.getByLabelText('سال انتشار')).toHaveValue('۱۴۰۴')
   expect(screen.getByLabelText('شابک')).toHaveValue('۹۷۸۱۲۳۴۵۶۷۸۹۰')
-  expect(screen.getByLabelText('زبان')).toHaveValue('fa')
-  expect(screen.getByLabelText('دسته‌بندی')).toHaveValue('3')
-  expect(screen.getByLabelText('ناشر')).toHaveValue('2')
-  expect(screen.getByRole('option', { name: 'نویسنده اول', selected: true })).toBeVisible()
+  expect(screen.getByLabelText('زبان')).toHaveValue('فارسی')
+  await waitFor(() => {
+    expect(screen.getByLabelText('دسته‌بندی')).toHaveValue('تاریخ')
+    expect(screen.getByLabelText('ناشر')).toHaveValue('ناشر فعلی')
+  })
+  expect(screen.getByRole('button', { name: 'حذف نویسنده نویسنده اول' })).toBeVisible()
   const user = userEvent.setup()
   await user.clear(title)
   await user.type(title, 'عنوان جدید')
