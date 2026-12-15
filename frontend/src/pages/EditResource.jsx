@@ -1,3 +1,4 @@
+import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -90,11 +91,10 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   }
 
   function update(event) {
-    const { name, value, multiple, selectedOptions, type, files: selected } = event.target
+    const { name, value, type, files: selected } = event.target
     if (type === 'file') setFiles(current => ({ ...current, [name]: selected[0] }))
     else {
-      const next = multiple ? Array.from(selectedOptions, option => option.value) : value
-      return setField(name, next)
+      return setField(name, value)
     }
     setErrors(current => ({ ...current, [name]: '' }))
     if (!feedback.conflict) setFeedback({})
@@ -176,16 +176,9 @@ function EditForm({ resource, detailPath, detailState, reload }) {
       <div>
         <label htmlFor={props.id} className="text-sm font-semibold">{label}</label>
         {choices ? (
-          <select {...props} value={value} multiple={multiple} disabled={Boolean(status && status !== 'ready')}>
-            {!multiple && <option value="">انتخاب {label}</option>}
-            {!multiple && value && !choices.some(option => String(option.id ?? option.value) === value) &&
-              <option value={value}>{toPersianDigits(value)}</option>}
-            {choices.map(option => (
-              <option key={option.id ?? option.value} value={option.id ?? option.value}>
-                {option.label || option.name || option.title}
-              </option>
-            ))}
-          </select>
+          <GlassSelect {...props} options={choices} value={value} multiple={multiple} removeLabel="حذف نویسنده"
+            placeholder={'انتخاب ' + label} clearLabel={multiple ? undefined : 'انتخاب ' + label}
+            onSelect={next => setField(name, next)} disabled={Boolean(status && status !== 'ready')} />
         ) : accept ? (
           <input {...props} key={meta.version} type="file" accept={accept} />
         ) : multiline ? (

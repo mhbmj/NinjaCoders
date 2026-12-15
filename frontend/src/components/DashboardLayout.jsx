@@ -13,7 +13,7 @@ const adminLinks = [
   ['/dashboard/subscriptions', 'مدیریت اشتراک‌ها', CreditCard],
   ['/dashboard/permissions', 'مجوزهای دسترسی', KeyRound],
 ]
-const item = 'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium'
+const item = 'panel-link flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium'
 
 function PanelMenu() {
   const { isAdmin } = useAuth()
@@ -75,8 +75,8 @@ export default function DashboardLayout() {
         </div>
       )}
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <PanelMenu key={pathname} />
-        <div className="min-w-0 flex-1"><Outlet /></div>
+        <PanelMenu key={'menu:' + pathname} />
+        <div key={'content:' + pathname} className="page-enter min-w-0 flex-1"><Outlet /></div>
       </div>
     </div>
   )

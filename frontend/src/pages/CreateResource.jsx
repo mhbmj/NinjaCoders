@@ -1,3 +1,4 @@
+import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -377,7 +378,7 @@ const CreateResource = () => {
                     className={fieldClass('title', 'pr-11')}
                     aria-invalid={Boolean(fieldErrors.title)}
                   />
-                  <BookOpen className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+                  <BookOpen className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                 </div>
                 <FieldError message={fieldErrors.title} />
               </div>
@@ -386,19 +387,10 @@ const CreateResource = () => {
                 <div>
                   <Label htmlFor="authors">نویسنده / پدیدآورنده</Label>
                   <div className="relative">
-                    <select
-                      id="authors"
-                      name="authors"
-                      multiple
-                      value={values.authors}
-                      onChange={event => setField('authors', Array.from(event.target.selectedOptions, option => option.value))}
-                      disabled={authorStatus !== 'ready'}
-                      className={fieldClass('authors', 'pr-11')}
-                    >
-
-                      {authors.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-                    </select>
-                    <User className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+                    <GlassSelect id="authors" options={authors} value={values.authors}
+                      onSelect={value => setField('authors', value)} className={fieldClass('authors', 'pr-11')}
+                      aria-invalid={Boolean(fieldErrors.authors)} placeholder="افزودن نویسنده" multiple removeLabel="حذف نویسنده" disabled={authorStatus !== 'ready'} />
+                    <User className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   </div>
                   {authorStatus === 'error' && <p role="status">دریافت فهرست ممکن نشد؛ این فیلد اختیاری است.</p>}
                   <FieldError message={fieldErrors.authors} />
@@ -407,19 +399,10 @@ const CreateResource = () => {
                 <div>
                   <Label htmlFor="publisher">ناشر</Label>
                   <div className="relative">
-                    <select
-                      id="publisher"
-                      name="publisher"
-
-                      value={values.publisher}
-                      onChange={handleChange}
-                      disabled={publisherStatus !== 'ready'}
-                      className={fieldClass('publisher', 'pr-11')}
-                    >
-                      <option value="">بدون ناشر</option>
-                      {publishers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-                    </select>
-                    <Building2 className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+                    <GlassSelect id="publisher" options={publishers} value={values.publisher}
+                      onSelect={value => setField('publisher', value)} className={fieldClass('publisher', 'pr-11')}
+                      aria-invalid={Boolean(fieldErrors.publisher)} placeholder="انتخاب ناشر" clearLabel="بدون ناشر" disabled={publisherStatus !== 'ready'} />
+                    <Building2 className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   </div>
                   {publisherStatus === 'error' && <p role="status">دریافت فهرست ممکن نشد؛ این فیلد اختیاری است.</p>}
                   <FieldError message={fieldErrors.publisher} />
@@ -435,25 +418,10 @@ const CreateResource = () => {
                     دسته‌بندی موضوعی
                   </Label>
                   <div className="relative">
-                    <select
-                      id="category"
-                      name="category"
-                      value={values.category}
-                      onChange={handleChange}
-                      className={fieldClass('category', 'pr-11 appearance-none')}
-                      disabled={categoriesState === 'loading'}
-                      aria-invalid={Boolean(fieldErrors.category)}
-                    >
-                      <option value="">
-                        {categoriesState === 'loading' ? 'در حال دریافت دسته‌بندی‌ها…' : 'انتخاب دسته‌بندی…'}
-                      </option>
-                      {categories.map((category) => (
-                        <option key={category.id} value={category.id}>
-                          {category.label}
-                        </option>
-                      ))}
-                    </select>
-                    <Layers className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+                    <GlassSelect id="category" options={categories} value={values.category}
+                      onSelect={value => setField('category', value)} className={fieldClass('category', 'pr-11')}
+                      aria-invalid={Boolean(fieldErrors.category)} placeholder="انتخاب دسته‌بندی" disabled={categoriesState !== 'ready'} />
+                    <Layers className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   </div>
                   <FieldError message={fieldErrors.category} />
                   {categoriesState === 'error' && (
@@ -475,21 +443,10 @@ const CreateResource = () => {
                     زبان منبع
                   </Label>
                   <div className="relative">
-                    <select
-                      id="language"
-                      name="language"
-                      value={values.language}
-                      onChange={handleChange}
-                      className={fieldClass('language', 'pr-11 appearance-none')}
-                      aria-invalid={Boolean(fieldErrors.language)}
-                    >
-                      {LANGUAGE_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                    <Globe className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+                    <GlassSelect id="language" options={LANGUAGE_OPTIONS} value={values.language}
+                      onSelect={value => setField('language', value)} className={fieldClass('language', 'pr-11')}
+                      aria-invalid={Boolean(fieldErrors.language)} placeholder="انتخاب زبان" />
+                    <Globe className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   </div>
                   <FieldError message={fieldErrors.language} />
                 </div>
@@ -510,26 +467,16 @@ const CreateResource = () => {
                       className={fieldClass('publication_year', 'pr-11')}
                       aria-invalid={Boolean(fieldErrors.publication_year)}
                     />
-                    <Calendar className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+                    <Calendar className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   </div>
                   <FieldError message={fieldErrors.publication_year} />
                 </div>
 
                 <div>
                   <Label htmlFor="calendar_type">نوع تقویم</Label>
-                  <select
-                    id="calendar_type"
-                    name="calendar_type"
-                    value={values.calendar_type}
-                    onChange={handleChange}
-                    className={fieldClass('calendar_type', 'appearance-none')}
-                  >
-                    {CALENDAR_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                  <GlassSelect id="calendar_type" options={CALENDAR_OPTIONS} value={values.calendar_type}
+                    onSelect={value => setField('calendar_type', value)} className={fieldClass('calendar_type')}
+                    aria-invalid={Boolean(fieldErrors.calendar_type)} placeholder="انتخاب تقویم" />
                   <FieldError message={fieldErrors.calendar_type} />
                 </div>
 
@@ -554,38 +501,17 @@ const CreateResource = () => {
                   <Label htmlFor="access_policy" required>
                     سیاست دسترسی
                   </Label>
-                  <select
-                    id="access_policy"
-                    name="access_policy"
-                    value={values.access_policy}
-                    onChange={handleChange}
-                    className={fieldClass('access_policy', 'appearance-none')}
-                    aria-invalid={Boolean(fieldErrors.access_policy)}
-                  >
-                    {ACCESS_POLICY_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                  <GlassSelect id="access_policy" options={ACCESS_POLICY_OPTIONS} value={values.access_policy}
+                    onSelect={value => setField('access_policy', value)} className={fieldClass('access_policy')}
+                    aria-invalid={Boolean(fieldErrors.access_policy)} placeholder="انتخاب سیاست دسترسی" />
                   <FieldError message={fieldErrors.access_policy} />
                 </div>
 
                 <div>
                   <Label htmlFor="status">وضعیت انتشار</Label>
-                  <select
-                    id="status"
-                    name="status"
-                    value={values.status}
-                    onChange={handleChange}
-                    className={fieldClass('status', 'appearance-none')}
-                  >
-                    {STATUS_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                  <GlassSelect id="status" options={STATUS_OPTIONS} value={values.status}
+                    onSelect={value => setField('status', value)} className={fieldClass('status')}
+                    aria-invalid={Boolean(fieldErrors.status)} placeholder="انتخاب وضعیت" />
                   <FieldError message={fieldErrors.status} />
                 </div>
               </div>

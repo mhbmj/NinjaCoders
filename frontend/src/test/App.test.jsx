@@ -29,6 +29,41 @@ it('keeps filters off the homepage and sends a simple search to the catalog', as
   expect(await screen.findByText('اثر 4')).toBeVisible()
 })
 
+it('transitions on navigation but preserves the search field during live updates', async () => {
+  vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { results: [], count: 0 } })
+  render(<App />)
+  const home = screen.getByRole('main').firstElementChild
+  const header = screen.getByRole('banner')
+  fireEvent.click(screen.getByRole('link', { name: 'مشاهدهٔ همهٔ منابع' }))
+  const catalog = screen.getByRole('main').firstElementChild
+  expect(catalog).not.toBe(home)
+  expect(catalog).toHaveClass('page-enter')
+  expect(screen.getByRole('banner')).toBe(header)
+  const input = screen.getByLabelText('جست‌وجو در منابع')
+  input.focus()
+  fireEvent.change(input, { target: { value: 'س' } })
+  await screen.findByText('نتایج جست‌وجو')
+  expect(screen.getByRole('main').firstElementChild).toBe(catalog)
+  expect(input).toHaveFocus()
+})
+
+it('keeps a single dashboard menu across repeated navigation', async () => {
+  localStorage.setItem('access_token', 'test-token')
+  vi.spyOn(axiosClient, 'get').mockImplementation(async path => ({
+    data: path === '/auth/me/' ? { role: 'ADMIN' } : [],
+  }))
+  window.history.replaceState({}, '', '/dashboard')
+  render(<App />)
+  const menu = { name: 'منوی پنل' }
+  await screen.findByRole('navigation', menu)
+  for (const name of ['مدیریت منابع', 'مجموعه‌ها و برچسب‌ها', 'مدیریت کاربران', 'مدیریت اشتراک‌ها', 'پیشخوان', 'مدیریت منابع']) {
+    fireEvent.click(within(screen.getByRole('navigation', menu)).getByRole('link', { name }))
+    expect(screen.getAllByRole('navigation', menu)).toHaveLength(1)
+    expect(screen.getByRole('navigation', menu).querySelectorAll('[aria-current="page"]')).toHaveLength(1)
+  }
+  await screen.findByRole('heading', { name: 'مدیریت منابع' })
+})
+
 it('opens the full catalog for an empty search', async () => {
   vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { results: [], count: 0 } })
   render(<App />)

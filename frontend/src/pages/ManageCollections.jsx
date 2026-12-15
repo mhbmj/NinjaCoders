@@ -1,4 +1,5 @@
 import LoadingDots from '../components/LoadingDots'
+import ConfirmDialog from '../components/ConfirmDialog'
 import React, { useEffect, useRef, useState } from 'react'
 import { FolderOpen, Tags, LockKeyhole, Plus, Pencil, Trash2 } from 'lucide-react'
 import client from '../api/axiosClient'
@@ -203,7 +204,7 @@ function Manager({ type, busy, setBusy }) {
           onClick={() => { close(); setEditor({}) }}><Plus size={18} />{type.label} جدید</button>
       </div>
       {success && <p role="status" className="text-emerald-800 dark:text-emerald-300">{success}</p>}
-      {error && <p role="alert" className={danger}>{error}</p>}
+      {!remove && error && <p role="alert" className={danger}>{error}</p>}
       {busy && !remove && <LoadingDots label="در حال دریافت مشخصات…" className="absolute inset-0 z-10 !mt-0 rounded-[inherit] bg-white/70 backdrop-blur-sm dark:bg-slate-950/70" />}
       {!list ? <LoadingDots label="در حال دریافت…" /> : list.error ? (
         <div className="flex flex-wrap items-center gap-3">
@@ -220,16 +221,15 @@ function Manager({ type, busy, setBusy }) {
                 {row.slug && <span className="text-sm" dir="auto">{row.slug}</span>}
                 {row.is_confidential && <span className="mt-1 flex items-center gap-1 text-xs text-amber-800 dark:text-amber-300"><LockKeyhole size={13} />محرمانه</span>}
               </div>
-              {remove === row.id ? (
-                <div className="flex w-full flex-wrap items-center gap-2 text-sm">
-                  «{row.title}» حذف شود؟
-                  <button disabled={busy} className={outline} onClick={close}>انصراف</button>
-                  <button disabled={busy} className={outline + ' ' + danger} onClick={() => run(async () => {
+              {remove === row.id && (
+                <ConfirmDialog title={'حذف ' + type.label} action="تأیید حذف" busy={busy} error={error}
+                  onCancel={close} onConfirm={() => run(async () => {
                     await client.delete(type.path + row.id + '/')
                     saved(type.label + ' حذف شد.')
-                  })}>{busy && <LoadingDots inline />} تأیید حذف</button>
-                </div>
-              ) : (
+                  })}>
+                  {type.label} «{row.title}» حذف شود؟ این کار قابل بازگشت نیست.
+                </ConfirmDialog>
+              )}
                 <div className="flex gap-2">
                   <button className={outline} aria-label={'ویرایش ' + row.title} disabled={busy || !!remove}
                     onClick={() => run(async () => {
@@ -237,10 +237,9 @@ function Manager({ type, busy, setBusy }) {
                       if (data?.id !== row.id) throw new Error('Invalid detail')
                       setEditor(data)
                     })}><Pencil size={16} />ویرایش</button>
-                  <button className={outline + ' ' + danger} aria-label={'حذف ' + row.title} disabled={busy || !!remove}
+                  <button className={outline + ' ' + danger} aria-label={'حذف ' + row.title} disabled={busy}
                     onClick={() => { close(); setRemove(row.id) }}><Trash2 size={16} /></button>
                 </div>
-              )}
             </li>
           ))}
         </ul>}

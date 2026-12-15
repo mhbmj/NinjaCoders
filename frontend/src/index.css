@@ -2,6 +2,68 @@
 @tailwind components;
 @tailwind utilities;
 
+@keyframes page-enter {
+  from { opacity: .35; translate: 0 7px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter { animation: page-enter 220ms cubic-bezier(.2,.7,.25,1); }
+  .resource-card.glass-card {
+    transition: translate 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+  }
+  .resource-card img { transition: transform 320ms cubic-bezier(.2,.7,.25,1); }
+  .resource-arrow, .panel-link svg, .glass-panel :is(button,a) svg {
+    transition: transform 180ms ease;
+  }
+  .panel-link, .glass-panel :is(button,a) {
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+  .glass-btn-primary {
+    transition: translate 170ms ease, scale 130ms ease, box-shadow 200ms ease;
+  }
+  .glass-btn-primary:not(:disabled):active {
+    translate: 0 0;
+    scale: .975;
+  }
+  .resource-card:focus-visible .resource-arrow { transform: translateX(-4px); }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .resource-card:hover {
+    translate: 0 -4px;
+    border-color: rgb(129 140 248 / .55);
+    box-shadow: 0 18px 34px -15px rgb(49 46 129 / .32);
+  }
+  .dark .resource-card:hover {
+    border-color: rgb(103 232 249 / .38);
+    box-shadow: 0 18px 36px -16px rgb(8 145 178 / .32);
+  }
+  .resource-card:hover img { transform: scale(1.035); }
+  .resource-card:hover .resource-arrow { transform: translateX(-4px); }
+  .glass-btn-primary:not(:disabled):not(:active):hover {
+    translate: 0 -2px;
+    box-shadow: 0 10px 24px -8px rgb(79 70 229 / .55);
+  }
+  .panel-link:hover svg, .glass-panel :is(button:enabled,a):hover svg {
+    transform: scale(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-orb-1, .animate-orb-2, .animate-orb-3 { animation: none !important; }
+}
+
+.glass-notice[data-visible="false"] { opacity: 0; pointer-events: none; }
+@keyframes notice-time { to { transform: scaleX(0); } }
+@keyframes glass-appear { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+@media (prefers-reduced-motion: no-preference) {
+  .confirm-dialog[open], .glass-notice { animation: glass-appear 180ms ease-out; }
+  .glass-notice { transition: opacity 150ms ease; }
+  .notice-time { animation: notice-time linear forwards; }
+  .glass-notice:hover .notice-time { animation-play-state: paused; }
+}
+
 .loading-dots > span {
   width: 1em;
   height: 1em;
@@ -71,7 +133,7 @@
            bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700
            text-white font-semibold
            border border-white/30 dark:border-white/20
-           rounded-2xl shadow-lg shadow-blue-500/25 active:scale-95 transition-all;
+           rounded-2xl shadow-lg shadow-blue-500/25;
   }
 
   /* Form controls — frosted glass surface (TASK-FE-05) */
