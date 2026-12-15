@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, BookOpen, Library } from 'lucide-react'
@@ -43,7 +44,7 @@ export default function Dashboard() {
             مشاهدهٔ همه <ArrowLeft size={17} />
           </Link>
         </div>
-        {!summary ? <p role="status" className="py-6">در حال دریافت منابع…</p> : summary.error ? (
+        {!summary ? <LoadingDots label="در حال دریافت منابع…" /> : summary.error ? (
           <div role="alert" className="py-4">
             دریافت منابع ممکن نشد.
             <button type="button" className="min-h-11 px-3 font-semibold text-indigo-700 dark:text-cyan-300"

@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
 import client from '../api/axiosClient'
 
@@ -45,7 +46,7 @@ function useList(url) {
     return () => controller.abort()
   }, [url, query])
   const { page } = query
-  const controls = !result ? <p role="status">در حال دریافت…</p> : result.error ? (
+  const controls = !result ? <LoadingDots label="در حال دریافت…" /> : result.error ? (
     <div role="alert" className={warning}>{result.error} <button type="button" className={button} onClick={() => load(page)}>تلاش مجدد</button></div>
   ) : (page > 1 || result.next) && (
     <div className="flex items-center gap-2">
@@ -164,7 +165,7 @@ export default function ManagePermissions() {
           <label className="min-w-0">پایان اعتبار<input className={field} type="datetime-local" name="end_date" /></label>
           <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
             <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">با خالی گذاشتن تاریخ‌ها، مجوز از همین لحظه و بدون انقضا فعال می‌شود.</p>
-            <button className="glass-btn-primary min-h-11 px-6 disabled:opacity-50">اعطای مجوز</button>
+            <button className="glass-btn-primary min-h-11 px-6 disabled:opacity-50">{busy && confirm === null && <LoadingDots inline />} اعطای مجوز</button>
           </div>
         </fieldset>
       </form>
@@ -183,7 +184,7 @@ export default function ManagePermissions() {
           {confirm === row.id ? <div className="flex flex-wrap items-center gap-2">
             لغو این مجوز؟
             <button disabled={busy} className={button} onClick={() => setConfirm(null)}>انصراف</button>
-            <button disabled={busy} className={button + ' ' + warning} onClick={() => save(row.id)}>تأیید لغو</button>
+            <button disabled={busy} className={button + ' ' + warning} onClick={() => save(row.id)}>{busy && <LoadingDots inline />} تأیید لغو</button>
           </div> : row.is_active && !row.revoked_at && status !== 'منقضی' &&
             <button disabled={busy} className={button + ' ' + warning} onClick={() => { setConfirm(row.id); setFeedback(null) }}>لغو مجوز</button>}
         </article>

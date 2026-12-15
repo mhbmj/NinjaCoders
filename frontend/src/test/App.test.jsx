@@ -69,6 +69,7 @@ it.each([
   if (role === 'ADMIN' || role === 'LIBRARIAN') {
     const menu = within(main.getByRole('navigation', { name: 'منوی پنل' }))
     const users = menu.queryByRole('link', { name: 'مدیریت کاربران' })
+    expect(menu.getByRole('link', { name: 'مجموعه‌ها و برچسب‌ها' })).toHaveAttribute('href', '/dashboard/collections')
     if (role === 'ADMIN') expect(users).toHaveAttribute('href', '/dashboard/users')
     else expect(users).toBeNull()
     const subscriptions = menu.queryByRole('link', { name: 'مدیریت اشتراک‌ها' })
@@ -83,6 +84,21 @@ it.each([
     expect(main.getByRole('link', { name: 'افزودن منبع' })).toHaveAttribute('href', '/create-resource')
   } else {
     expect(panelLink).toBeNull()
+  }
+})
+
+it.each(['LIBRARIAN', 'ADMIN', 'MEMBER'])('checks collection management access for %s', async role => {
+  localStorage.setItem('access_token', 'test-token')
+  const get = vi.spyOn(axiosClient, 'get').mockImplementation(async path => ({
+    data: path === '/auth/me/' ? { role } : [],
+  }))
+  window.history.replaceState({}, '', '/dashboard/collections')
+  render(<App />)
+  if (role === 'MEMBER') {
+    expect(await screen.findByText('دسترسی به این بخش مجاز نیست')).toBeVisible()
+    expect(get.mock.calls.some(([path]) => path === '/collections/')).toBe(false)
+  } else {
+    expect(await screen.findByText('هنوز مجموعه‌ای ثبت نشده است.')).toBeVisible()
   }
 })
 

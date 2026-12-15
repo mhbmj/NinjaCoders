@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
@@ -66,7 +67,7 @@ export default function ManageResources() {
       <section className="glass-card p-4 text-slate-900 dark:text-slate-100 sm:p-8" aria-labelledby="manage-resources-title">
         <h1 id="manage-resources-title" className="mb-6 mt-2 text-xl font-bold sm:text-2xl">مدیریت منابع</h1>
 
-        {result.state === 'loading' && <p role="status" className="py-6">در حال دریافت منابع…</p>}
+        {result.state === 'loading' && <LoadingDots label="در حال دریافت منابع…" />}
         {result.state === 'error' && (
           <div className="rounded-xl border border-rose-200 p-4 dark:border-rose-900">
             <p role="alert" className="text-rose-800 dark:text-rose-200">دریافت منابع ناموفق بود. دوباره تلاش کنید.</p>

@@ -1,3 +1,4 @@
+import LoadingDots from './LoadingDots'
 import React from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Link } from 'react-router-dom'
@@ -17,8 +18,7 @@ const ProtectedRoute = ({ allowedRoles = [], children }) => {
   if (loading) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-24 flex flex-col items-center gap-4">
-        <div className="w-11 h-11 rounded-full border-[3px] border-blue-600/25 border-t-blue-600 dark:border-cyan-400/25 dark:border-t-cyan-400 animate-spin" />
-        <p className="text-sm text-slate-500 dark:text-slate-400">در حال بررسی سطح دسترسی...</p>
+        <LoadingDots label="در حال بررسی سطح دسترسی…" />
       </div>
     )
   }

@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -14,7 +15,6 @@ import {
   Image as ImageIcon,
   Info,
   Layers,
-  Loader2,
   RotateCcw,
   Send,
   ShieldCheck,
@@ -694,7 +694,7 @@ const CreateResource = () => {
               <div className="mt-4">
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
                   <span className="flex items-center gap-1.5">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <LoadingDots inline />
                     {uploadProgress >= 99 ? 'در حال اعتبارسنجی و محاسبه اثرانگشت در سرور…' : 'در حال بارگذاری فایل…'}
                   </span>
                   <span dir="ltr">{toPersianDigits(uploadProgress)}٪</span>
@@ -800,7 +800,7 @@ const CreateResource = () => {
               className="w-full py-3.5 rounded-xl glass-btn-primary flex items-center justify-center gap-2 text-sm font-bold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {isLoading ? (
-                <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                <><LoadingDots inline /><span className="sr-only">در حال پردازش…</span></>
               ) : (
                 <>
                   <Send className="w-4 h-4" />

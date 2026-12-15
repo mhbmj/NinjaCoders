@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import { toPersianDigits } from '../utils/digits'
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -95,25 +96,14 @@ export default function Catalog() {
       )}
       <h2 ref={results} tabIndex={-1} className="mb-5 flex scroll-mt-28 items-center gap-2.5 text-lg font-bold text-slate-900 outline-none dark:text-white">
         <span>{search || hasFilters ? 'نتایج جست‌وجو' : 'همهٔ منابع'}</span>
-        {!unavailable && <span aria-live="polite" className="text-xs px-2.5 py-1 rounded-full bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-white/10 font-medium">
-          {error ? 'خطا' : isLoading ? 'در حال بارگذاری...' : `${toPersianDigits(total)} عنوان`}
+        {!unavailable && !isLoading && <span aria-live="polite" className="text-xs px-2.5 py-1 rounded-full bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-white/10 font-medium">
+          {error ? 'خطا' : `${toPersianDigits(total)} عنوان`}
         </span>}
       </h2>
 
       {/* Resource Grid / Loading / Empty State */}
       {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="glass-card p-4 rounded-2xl animate-pulse"
-            >
-              <div className="w-full h-52 bg-slate-200/70 dark:bg-white/10 rounded-xl mb-4" />
-              <div className="h-4 bg-slate-200/80 dark:bg-white/15 rounded w-3/4 mb-2" />
-              <div className="h-3 bg-slate-200/60 dark:bg-white/10 rounded w-1/2" />
-            </div>
-          ))}
-        </div>
+        <LoadingDots label="در حال دریافت منابع…" className="min-h-72" />
       ) : error ? (
         <div role="alert">دریافت منابع ممکن نشد. <button onClick={() => setAttempt(attempt + 1)}>تلاش دوباره</button></div>
       ) : unavailable ? (

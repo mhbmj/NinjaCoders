@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CalendarDays, Download } from 'lucide-react'
@@ -78,7 +79,7 @@ function SubscriptionSection({ path, children }) {
     return () => controller.abort()
   }, [path, attempt])
 
-  if (!result) return <p role="status">در حال دریافت اطلاعات…</p>
+  if (!result) return <LoadingDots label="در حال دریافت اطلاعات…" />
   if (result.data) return children(result.data)
   if (result.error === 403) return <p role="alert">دسترسی به این بخش برای حساب شما مجاز نیست.</p>
   return (
@@ -117,7 +118,7 @@ export default function Subscriptions() {
       <section className="glass-card p-6 sm:p-8">
         <h2 className="mb-4 text-lg font-bold">اشتراک من</h2>
         {sample ? <SubscriptionStatus data={sample} /> : loading ? (
-          <p role="status">در حال بررسی حساب…</p>
+          <LoadingDots label="در حال بررسی حساب…" />
         ) : isAuthenticated ? (
           <SubscriptionSection key={user?.id} path="/subscriptions/me/">
             {data => <SubscriptionStatus data={data} />}

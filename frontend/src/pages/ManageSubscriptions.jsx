@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
 import { Search, UserRound } from 'lucide-react'
 import client from '../api/axiosClient'
@@ -70,7 +71,7 @@ function UserPicker({ select }) {
         <input name="search" aria-label="جست‌وجوی کاربران" placeholder="نام کاربری یا ایمیل" className="glass-field min-w-0 flex-1" />
         <button aria-label="جست‌وجو" className={primary}><Search size={19} /></button>
       </form>
-      {!result ? <p role="status">در حال دریافت کاربران…</p> : result.error ? (
+      {!result ? <LoadingDots label="در حال دریافت کاربران…" /> : result.error ? (
         <div className="flex flex-wrap items-center gap-3">
           <p role="alert" className={warning}>{result.error}</p>
           <button className={secondary} onClick={() => load(query.page)}>تلاش دوباره</button>
@@ -193,7 +194,7 @@ function Account({ user, back }) {
         <button className={secondary} onClick={back} disabled={busy}>تغییر کاربر</button>
       </div>
       {success && <p role="status" className="font-bold text-emerald-700 dark:text-emerald-300">{success}</p>}
-      {!result ? <p role="status">در حال دریافت اشتراک…</p> : result.error ? (
+      {!result ? <LoadingDots label="در حال دریافت اشتراک…" /> : result.error ? (
         <div className="flex flex-wrap items-center gap-3">
           <p role="alert" className={warning}>{result.error}</p>
           <button className={secondary} onClick={refresh}>تلاش دوباره</button>
@@ -228,7 +229,7 @@ function Account({ user, back }) {
               {operation.type === 'renew' && <p className="text-sm">{active ? 'مدت طرح به پایان اعتبار فعلی اضافه می‌شود.' : 'اعتبار جدید از زمان تمدید محاسبه می‌شود.'}</p>}
               <div className="flex flex-wrap gap-3">
                 <button className={primary} disabled={busy} onClick={submit}>
-                  {busy ? 'در حال ثبت…' : error ? 'تلاش دوباره' : 'تأیید ' + actions[operation.type]}
+                  {busy ? <><LoadingDots inline /> در حال ثبت…</> : error ? 'تلاش دوباره' : 'تأیید ' + actions[operation.type]}
                 </button>
                 <button className={secondary} disabled={busy} onClick={() => { setOperation(null); setError('') }}>انصراف</button>
               </div>

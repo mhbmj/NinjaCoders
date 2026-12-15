@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import { toPersianDigits } from '../utils/digits'
 import React, { useState, useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -111,7 +112,7 @@ export default function ResourceDetail() {
               </section>
             )}
           </div>
-        ) : <p role="status">در حال دریافت مشخصات…</p>}
+        ) : <LoadingDots label="در حال دریافت مشخصات…" />}
       </article>
     </div>
   )

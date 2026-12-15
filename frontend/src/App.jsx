@@ -1,3 +1,4 @@
+import LoadingDots from './components/LoadingDots'
 import React from 'react'
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
@@ -20,6 +21,8 @@ import ManageResources from './pages/ManageResources'
 import EditResource from './pages/EditResource'
 import Subscriptions from './pages/Subscriptions'
 
+const ManageCollections = React.lazy(() => import('./pages/ManageCollections'))
+
 function App() {
   return (
     <Router>
@@ -40,6 +43,11 @@ function App() {
                 </ProtectedRoute>
               }>
                 <Route index element={<Dashboard />} />
+                <Route path="collections" element={
+                  <React.Suspense fallback={<LoadingDots label="در حال بارگذاری…" />}>
+                    <ManageCollections />
+                  </React.Suspense>
+                } />
                 <Route path="permissions" element={
                   <ProtectedRoute allowedRoles={['ADMIN']}>
                     <ManagePermissions />

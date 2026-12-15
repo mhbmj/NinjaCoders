@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Pencil, Search } from 'lucide-react'
@@ -79,7 +80,7 @@ function Editor({ account, cancel, saved }) {
         {step === 'edit' ? (
           <button className={primary} disabled={!changes.length} onClick={() => setStep('confirm')}>ذخیره تغییرات</button>
         ) : (
-          <button className={primary} disabled={pending} onClick={save}>{pending ? 'در حال ذخیره…' : 'تأیید تغییرات'}</button>
+          <button className={primary} disabled={pending} onClick={save}>{pending ? <><LoadingDots inline /> در حال ذخیره…</> : 'تأیید تغییرات'}</button>
         )}
         <button className={secondary} disabled={pending} onClick={cancel}>انصراف</button>
       </div>
@@ -112,7 +113,7 @@ function UserList({ page, search, navigate }) {
     return () => controller.abort()
   }, [page, search, attempt])
 
-  if (!result) return <p role="status">در حال دریافت کاربران…</p>
+  if (!result) return <LoadingDots label="در حال دریافت کاربران…" />
   if (result.error) return (
     <div className="flex flex-wrap items-center gap-3">
       <p role="alert" className={alert}>{result.error}</p>
