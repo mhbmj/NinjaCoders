@@ -1,3 +1,4 @@
+import LoadingDots from './LoadingDots'
 import React, { useRef, useState } from 'react'
 import axiosClient from '../api/axiosClient'
 import { toPersianDigits } from '../utils/digits'
@@ -34,7 +35,7 @@ export default function ArchiveResourceButton({ resource, onArchived }) {
         onClick={archive}
         className="min-h-11 rounded-lg border border-amber-300 px-2 text-sm font-bold text-amber-900 hover:bg-amber-50 focus-visible:outline-blue-600 disabled:opacity-60 dark:border-amber-800 dark:text-amber-200 dark:hover:bg-amber-950 sm:px-3"
       >
-        {pending ? 'در حال بایگانی…' : 'بایگانی'}
+        {pending ? <><LoadingDots inline /> در حال بایگانی…</> : 'بایگانی'}
       </button>
       {error && <p role="alert" className="mt-1 text-xs text-rose-700 dark:text-rose-300">بایگانی منبع انجام نشد. دوباره تلاش کنید.</p>}
     </div>

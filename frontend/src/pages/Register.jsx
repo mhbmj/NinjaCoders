@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -515,7 +516,7 @@ const Register = () => {
                 className="w-full py-3.5 mt-4 glass-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed text-sm font-bold"
               >
                 {isLoading ? (
-                  <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <><LoadingDots inline /><span className="sr-only">در حال پردازش…</span></>
                 ) : (
                   <>
                     <UserPlus className="w-4 h-4" />

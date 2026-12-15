@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
@@ -229,9 +230,9 @@ function EditForm({ resource, detailPath, detailState, reload }) {
         <div className="flex flex-wrap gap-3">
           {feedback.conflict && <button type="button" className={secondary} onClick={reload}>دریافت نسخهٔ جدید</button>}
           <button type="submit" disabled={locked || !dirty} className={primary}>
-            {draft ? 'ذخیره پیش‌نویس' : 'ذخیره تغییرات'}
+            {busy && dirty && <LoadingDots inline />} {draft ? 'ذخیره پیش‌نویس' : 'ذخیره تغییرات'}
           </button>
-          {draft && !creating && <button type="button" className={secondary + ' border border-current disabled:opacity-50'} disabled={locked || dirty} onClick={() => submit(true)}>انتشار منبع</button>}
+          {draft && !creating && <button type="button" className={secondary + ' border border-current disabled:opacity-50'} disabled={locked || dirty} onClick={() => submit(true)}>{busy && !dirty && <LoadingDots inline />} انتشار منبع</button>}
           {!busy && <Link to={detailPath} state={detailState} className={secondary}>انصراف</Link>}
         </div>
       </fieldset>
@@ -277,7 +278,7 @@ function ResourceEditor({ id, detailState }) {
         ) : resource ? (
           <EditForm reload={reload} resource={resource} detailPath={detailPath} detailState={detailState} />
         ) : (
-          <p role="status">در حال دریافت اطلاعات منبع…</p>
+          <LoadingDots label="در حال دریافت اطلاعات منبع…" />
         )}
       </section>
     </div>

@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
@@ -9,7 +10,7 @@ import featuredFront from '../assets/featured-front.png'
 import featuredBack from '../assets/featured-back.png'
 
 function CatalogPreview() {
-  const [resources, setResources] = useState([])
+  const [resources, setResources] = useState(null)
   useEffect(() => {
     const controller = new AbortController()
     axiosClient.get('/resources/', { params: { page_size: 4 }, signal: controller.signal })
@@ -31,7 +32,7 @@ function CatalogPreview() {
           مشاهدهٔ همهٔ منابع <ArrowLeft size={17} aria-hidden="true" />
         </Link>
       </div>
-      <ResourceGrid resources={resources} />
+      {resources === null ? <LoadingDots label="در حال دریافت منابع…" className="min-h-64" /> : <ResourceGrid resources={resources} />}
     </section>
   )
 }
