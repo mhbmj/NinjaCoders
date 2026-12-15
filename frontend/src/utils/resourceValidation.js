@@ -21,6 +21,14 @@ export const ALLOWED_IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'
 
 // ---------------------------------------------------------------- گزینه‌های دراپ‌داون
 
+export function validatePageCount(value) {
+  if (value == null || value === '') return ''
+  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 2147483647) {
+    return 'تعداد صفحات باید عدد صحیح مثبت و در محدودهٔ مجاز باشد.'
+  }
+  return ''
+}
+
 export const LANGUAGE_OPTIONS = [
   { value: 'fa', label: 'فارسی' },
   { value: 'en', label: 'انگلیسی' },
@@ -191,6 +199,8 @@ export const validateResourceForm = (values = {}, files = {}) => {
 
 
   if (!values.language) errors.language = 'انتخاب زبان منبع الزامی است.'
+  const pageError = validatePageCount(values.page_count)
+  if (pageError) errors.page_count = pageError
   if (!values.category) errors.category = 'انتخاب دسته‌بندی الزامی است.'
   if (!values.access_policy) errors.access_policy = 'انتخاب سیاست دسترسی الزامی است.'
 
@@ -248,6 +258,9 @@ export const buildResourceFormData = (values = {}, files = {}) => {
   appendIfPresent('publication_year', values.publication_year)
   appendIfPresent('calendar_type', values.calendar_type)
   appendIfPresent('language', values.language)
+  appendIfPresent('original_language', values.original_language)
+  appendIfPresent('page_count', values.page_count)
+  values.translators?.forEach(id => formData.append('translators', id))
   appendIfPresent('category', values.category)
   appendIfPresent('access_policy', values.access_policy)
   appendIfPresent('isbn', values.isbn)
@@ -267,6 +280,9 @@ export const buildResourceFormData = (values = {}, files = {}) => {
 
 /** فیلدهایی که خطای سرورشان را مستقیم زیر همان ورودی نشان می‌دهیم. */
 const SERVER_FIELD_KEYS = [
+  'page_count',
+  'original_language',
+  'translators',
   'title',
   'authors',
   'publisher',
