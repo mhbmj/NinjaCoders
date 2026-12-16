@@ -6,8 +6,8 @@ import { toPersianDigits } from '../utils/digits'
 import { SubscriptionStatus } from './Subscriptions'
 
 const endpoint = '/admin/subscriptions/'
-const primary = 'glass-btn-primary min-h-11 px-4 text-sm disabled:opacity-50'
-const secondary = 'min-h-11 rounded-xl border border-slate-300 px-4 text-sm font-bold disabled:opacity-50 dark:border-slate-600'
+const primary = 'glass-btn-primary'
+const secondary = 'glass-btn-secondary'
 const warning = 'text-sm font-medium text-rose-700 dark:text-rose-300'
 const actions = { activate: 'فعال‌سازی', renew: 'تمدید', cancel: 'لغو' }
 const failures = {

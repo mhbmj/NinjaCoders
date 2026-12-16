@@ -11,8 +11,8 @@ import {
   validateCoverImage, validateDocumentFile, validatePageCount,
 } from '../utils/resourceValidation'
 
-const secondary = 'inline-flex min-h-11 items-center rounded-xl px-3 font-semibold text-blue-700 hover:bg-blue-50 dark:text-cyan-300 dark:hover:bg-slate-800'
-const primary = 'glass-btn-primary min-h-11 px-5 disabled:opacity-50'
+const secondary = 'glass-btn-secondary'
+const primary = 'glass-btn-primary'
 const policies = [...ACCESS_POLICY_OPTIONS, { value: 'inherit', label: 'ارث‌بری از مجموعه‌ها' }]
 const calendars = [{ value: 'jalali', label: 'شمسی' }, { value: 'gregorian', label: 'میلادی' }]
 

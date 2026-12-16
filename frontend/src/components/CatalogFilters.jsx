@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { ChevronLeft, SlidersHorizontal, X } from 'lucide-react'
 import { readFilters } from '../api/catalog'
 import useLookupOptions from '../hooks/useLookupOptions'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
@@ -26,7 +26,7 @@ function useChoices(path) {
   }
 }
 
-function Drawer({ children, close }) {
+function FilterSheet({ children, close }) {
   const dialog = useRef(null)
   useEffect(() => {
     const element = dialog.current
@@ -39,32 +39,35 @@ function Drawer({ children, close }) {
     }
   }, [])
   return (
-    <dialog ref={dialog} aria-label="فیلترهای کاتالوگ" dir="rtl" onCancel={close}
+    <dialog id="catalog-filters" ref={dialog} aria-label="فیلترهای کاتالوگ" dir="rtl" onCancel={close}
       onClick={event => { if (event.target === dialog.current) close() }}
-      className="catalog-drawer fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-none w-[min(92vw,26rem)] bg-white/95 p-0 text-slate-900 backdrop-blur-xl backdrop:bg-slate-950/50 dark:bg-slate-900/95 dark:text-white">
+      className="catalog-sheet fixed inset-x-0 bottom-0 top-auto mx-auto mb-0 h-[88dvh] max-h-[48rem] w-full max-w-2xl overflow-hidden rounded-t-3xl bg-white p-0 text-slate-900 backdrop:bg-slate-950/50 dark:bg-slate-900 dark:text-white">
       {children}
     </dialog>
   )
 }
 
-function FilterForm({ filters, lookups, close, apply }) {
+function FilterForm({ sidebar, filters, lookups, close, apply }) {
+  const [expanded, setExpanded] = useState(null)
   const [values, setValues] = useState({ calendar_type: 'jalali', ...filters })
   const [error, setError] = useState('')
 
   function change(event) {
     const { name, value } = event.target
     setValues(current => ({ ...current, [name]: toAsciiDigits(value) }))
-    setError('')
+    if (name.startsWith('year_')) setError('')
   }
 
   function submit(event) {
     event.preventDefault()
     const { year_from: from, year_to: to } = values
     if ([from, to].some(year => year && !/^[1-9][0-9]{3}$/.test(year))) {
+      setExpanded('calendar_type')
       setError('سال انتشار را با چهار رقم وارد کنید.')
       return
     }
     if (from && to && Number(from) > Number(to)) {
+      setExpanded('calendar_type')
       setError('سال شروع باید کوچک‌تر یا مساوی سال پایان باشد.')
       return
     }
@@ -75,92 +78,123 @@ function FilterForm({ filters, lookups, close, apply }) {
 
   return (
     <form onSubmit={submit} className="flex h-full flex-col text-sm text-slate-900 dark:text-slate-100">
-      <div className="flex items-center justify-between gap-3 px-5 pt-4 md:px-7">
-        <h2 className="text-lg font-bold">جست‌وجوی پیشرفته</h2>
-        <button type="button" onClick={close} aria-label="بستن فیلترها" className="grid size-11 place-items-center rounded-xl hover:bg-slate-200/60 dark:hover:bg-white/10">
-          <X size={20} />
-        </button>
+      {!sidebar && <span aria-hidden="true" className="mx-auto mt-3 h-1 w-10 shrink-0 rounded-full bg-slate-300 dark:bg-slate-600" />}
+      <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-5 py-2 dark:border-white/10 lg:py-5">
+        {sidebar ? <SlidersHorizontal size={19} aria-hidden="true" className="text-indigo-700 dark:text-cyan-300" /> :
+          <button type="button" onClick={close} aria-label="بستن فیلترها" className="grid size-11 place-items-center rounded-xl hover:bg-slate-100 dark:hover:bg-white/10">
+            <X size={21} />
+          </button>}
+        <h2 className="text-lg font-bold">فیلترها</h2>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 md:px-7">
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-5">
-          {Object.entries(labels).map(([name, label]) => {
-            const lookup = lookups[name]
-            const choices = lookup?.options ?? fixedOptions[name]
-            const unavailable = lookup && !Object.keys(choices).length
-            const year = name === 'year_from' || name === 'year_to'
-            return (
-              <div key={name} className={year ? 'min-w-0' : 'col-span-2 min-w-0 md:col-span-1'}>
-                <label htmlFor={name} className="mb-2 block font-semibold">{label}</label>
-                {year ? (
-                  <input id={name} name={name} inputMode="numeric" autoComplete="off"
-                    aria-invalid={Boolean(error)} aria-describedby={error ? 'year-error' : undefined}
-                    className={`glass-field h-12 ${error ? 'glass-field-invalid' : ''}`}
-                    value={toPersianDigits(values[name] || '')} onChange={change} />
-                ) : (
-                  <select id={name} name={name} className="glass-field h-12 truncate disabled:opacity-70"
-                    value={values[name] || ''} disabled={unavailable} onChange={change}>
-                    {name !== 'calendar_type' && (
-                      <option value="">{unavailable ? (lookup.status === 'loading' ? 'در حال دریافت…' : 'فعلاً در دسترس نیست') : name === 'sort' ? 'پیش‌فرض' : 'همه'}</option>
-                    )}
-                    {values[name] && !choices[values[name]] && <option value={values[name]}>{toPersianDigits(values[name])}</option>}
-                    {Object.entries(choices).map(([value, title]) => <option key={value} value={value}>{title}</option>)}
-                  </select>
-                )}
+      <div className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto overscroll-contain px-5 dark:divide-white/10">
+        {Object.keys(labels).filter(name => !name.startsWith('year_')).map(name => {
+          const lookup = lookups[name]
+          const choices = lookup?.options ?? fixedOptions[name]
+          const isDate = name === 'calendar_type'
+          const label = isDate ? 'سال انتشار' : labels[name]
+          const value = values[name] || ''
+          const summary = isDate
+            ? ['year_from', 'year_to'].filter(key => values[key]).map(key => labels[key] + ' ' + toPersianDigits(values[key])).join(' ')
+            : choices[value] || toPersianDigits(value)
+          const isOpen = expanded === name
+          const unavailable = lookup && !Object.keys(choices).length
+          const options = Object.entries(choices)
+          if (value && !choices[value]) options.unshift([value, toPersianDigits(value)])
+          if (!isDate && options.length) options.unshift(['', name === 'sort' ? 'پیش‌فرض' : 'همه'])
+          return (
+            <div key={name}>
+              <button type="button" aria-expanded={isOpen} aria-controls={'options-' + name}
+                onClick={() => setExpanded(isOpen ? null : name)}
+                className="flex min-h-14 w-full items-center gap-3 py-3 text-right font-semibold text-slate-700 hover:text-indigo-700 focus-visible:-outline-offset-2 dark:text-slate-200 dark:hover:text-cyan-300">
+                {label}
+                <span aria-hidden="true" className="mr-auto truncate text-xs text-indigo-700 dark:text-cyan-300">{summary}</span>
+                <ChevronLeft size={18} aria-hidden="true" className={`shrink-0 motion-safe:transition-transform ${isOpen ? '-rotate-90' : ''}`} />
+              </button>
+              <div id={'options-' + name} hidden={!isOpen} className="pb-3">
+                {unavailable && <p role="status" className="py-2 text-xs text-slate-600 dark:text-slate-300">
+                  {lookup.status === 'loading' ? 'در حال دریافت…' : 'فعلاً گزینه‌ای در دسترس نیست.'}
+                </p>}
+                <div role="radiogroup" aria-label={labels[name]} className={isDate ? 'flex gap-4' : 'lg:max-h-80 lg:overflow-y-auto'}>
+                  {options.map(([id, title]) => (
+                    <label key={id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-slate-100 has-[:checked]:font-bold has-[:checked]:text-indigo-700 dark:hover:bg-white/5 dark:has-[:checked]:text-cyan-300">
+                      <input type="radio" name={name} value={id} checked={value === id} onChange={change}
+                        className="size-4 shrink-0 accent-indigo-700 dark:accent-cyan-300" />
+                      <span className="break-words">{title}</span>
+                    </label>
+                  ))}
+                </div>
+                {isDate && <div className="mt-2 grid grid-cols-2 gap-3">
+                  {['year_from', 'year_to'].map(key => (
+                    <label key={key} className="text-xs font-semibold">{labels[key]}
+                      <input name={key} inputMode="numeric" autoComplete="off"
+                        aria-invalid={Boolean(error)} aria-describedby={error ? 'year-error' : undefined}
+                        className={`glass-field mt-2 h-11 ${error ? 'glass-field-invalid' : ''}`}
+                        value={toPersianDigits(values[key] || '')} onChange={change} />
+                    </label>
+                  ))}
+                </div>}
+                {isDate && error && <p id="year-error" role="alert" className="mt-3 text-rose-700 dark:text-rose-300">{error}</p>}
               </div>
-            )
-          })}
-        </div>
-        {error && <p id="year-error" role="alert" className="mt-4 font-medium text-rose-700 dark:text-rose-300">{error}</p>}
+            </div>
+          )
+        })}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 px-5 py-4 dark:border-white/10 md:px-7">
-        <button type="button" onClick={() => apply({})} className="min-h-11 font-semibold text-blue-700 dark:text-cyan-300">پاک کردن فیلترها</button>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-xs dark:border-white/10">
+        <button type="button" onClick={() => {
+          setValues({ calendar_type: 'jalali' })
+          setError('')
+          apply({})
+        }} className="min-h-11 font-semibold text-blue-700 dark:text-cyan-300">پاک کردن فیلترها</button>
         <button className="glass-btn-primary min-h-11 px-5">اعمال فیلترها</button>
       </div>
     </form>
   )
 }
 
-export default function CatalogFilters({ params, open, close, apply }) {
+function FilterLayout({ params, sidebar, open, close, apply, children }) {
   const filters = readFilters(params)
   const lookups = {
     category: useChoices('/categories/'),
     tag: useChoices('/tags/'),
     collection: useChoices('/collections/'),
   }
-  const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 767px)').matches ?? false)
-  useEffect(() => {
-    const media = window.matchMedia?.('(max-width: 767px)')
-    const resize = () => setMobile(media.matches)
-    media?.addEventListener('change', resize)
-    return () => media?.removeEventListener('change', resize)
-  }, [])
-  const form = <FilterForm key={JSON.stringify(filters)} filters={filters} lookups={lookups} close={close} apply={apply} />
+  const form = <FilterForm sidebar={sidebar} key={JSON.stringify(filters)} filters={filters} lookups={lookups} close={close} apply={apply} />
   const chips = Object.entries(filters).filter(([key]) => key !== 'calendar_type')
   return (
-    <div dir="rtl" id="catalog-filters">
-      {open && (mobile ? <Drawer close={close}>{form}</Drawer> : (
-        <section className="glass-card catalog-panel mb-6">{form}</section>
-      ))}
-      {chips.length > 0 && (
-        <div className="mb-5 flex flex-wrap items-center gap-2 text-sm text-blue-800 dark:text-cyan-200">
-          {chips.map(([key, value]) => {
-            const text = lookups[key]?.options[value] || fixedOptions[key]?.[value] || toPersianDigits(value)
-            const calendar = key.startsWith('year_') ? fixedOptions.calendar_type[filters.calendar_type] : ''
-            const label = [labels[key], text, calendar].filter(Boolean).join(' ')
-            return (
-              <button key={key} aria-label={`حذف ${label}`} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-blue-100 px-4 dark:bg-cyan-950" onClick={() => {
-                const next = { ...filters }
-                delete next[key]
-                if (!next.year_from && !next.year_to) delete next.calendar_type
-                apply(next, true)
-              }}>
-                {label}<X size={15} aria-hidden="true" />
-              </button>
-            )
-          })}
-          {!open && <button className="min-h-11 px-3 font-semibold" onClick={() => apply({}, true)}>پاک کردن فیلترها</button>}
-        </div>
-      )}
+    <div dir="rtl" className="lg:grid lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+      {sidebar ? (
+        <aside aria-label="جست‌وجوی پیشرفته" className="glass-card catalog-panel">
+          {form}
+        </aside>
+      ) : open && <FilterSheet close={close}>{form}</FilterSheet>}
+      <div className="min-w-0">
+        {chips.length > 0 && (
+          <div className="mb-5 flex flex-wrap items-center gap-2 text-sm text-blue-800 dark:text-cyan-200">
+            {chips.map(([key, value]) => {
+              const text = lookups[key]?.options[value] || fixedOptions[key]?.[value] || toPersianDigits(value)
+              const calendar = key.startsWith('year_') ? fixedOptions.calendar_type[filters.calendar_type] : ''
+              const label = [labels[key], text, calendar].filter(Boolean).join(' ')
+              return (
+                <button key={key} aria-label={`حذف ${label}`} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-blue-100 px-4 dark:bg-cyan-950" onClick={() => {
+                  const next = { ...filters }
+                  delete next[key]
+                  if (!next.year_from && !next.year_to) delete next.calendar_type
+                  apply(next, true)
+                }}>
+                  {label}<X size={15} aria-hidden="true" />
+                </button>
+              )
+            })}
+            {!open && !sidebar && <button className="min-h-11 px-3 font-semibold" onClick={() => apply({}, true)}>پاک کردن فیلترها</button>}
+          </div>
+        )}
+        {children}
+      </div>
     </div>
   )
+}
+
+export default function CatalogFilters(props) {
+  if (!props.sidebar && !props.open && !Object.keys(readFilters(props.params)).length) return props.children
+  return <FilterLayout {...props} />
 }

@@ -13,7 +13,7 @@ const choices = {
 const operations = {
   view_metadata: 'مشاهدهٔ مشخصات', preview: 'پیش‌نمایش', online_read: 'مطالعهٔ آنلاین', download: 'دانلود',
 }
-const button = 'rounded-xl border border-slate-300 dark:border-slate-600 px-4 min-h-11 text-sm font-bold disabled:opacity-50'
+const button = 'glass-btn-secondary'
 const warning = 'text-sm text-rose-700 dark:text-rose-300'
 const field = 'glass-field mt-2 w-full min-w-0 dark:[color-scheme:dark]'
 

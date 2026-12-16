@@ -12,8 +12,8 @@ const fields = [
   ['role', 'نقش', roles],
   ['account_status', 'وضعیت حساب', states],
 ]
-const secondary = 'min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-medium disabled:opacity-50 dark:border-slate-600'
-const primary = 'glass-btn-primary min-h-11 px-4 text-sm disabled:opacity-50'
+const secondary = 'glass-btn-secondary'
+const primary = 'glass-btn-primary'
 const alert = 'text-sm text-rose-700 dark:text-rose-300'
 
 function Editor({ account, cancel, saved }) {

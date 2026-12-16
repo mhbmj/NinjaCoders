@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, BookOpen, Calendar, User } from 'lucide-react'
 import { toPersianDigits } from '../utils/digits'
 
-export default function ResourceGrid({ resources, catalogQuery = '' }) {
+export default function ResourceGrid({ resources, catalogQuery = '', sidebar = false }) {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+    <div className={`grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 ${sidebar ? "" : "lg:grid-cols-4"}`}>
       {resources.map((item) => (
         <Link to={`/resources/${item.id}`} state={{ catalogQuery }}
           key={item.id}

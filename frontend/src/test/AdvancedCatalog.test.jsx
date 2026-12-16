@@ -34,7 +34,18 @@ afterEach(() => {
 
 const click = name => fireEvent.click(screen.getByRole('button', { name }))
 const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const choose = (label, option) => {
+  click(label)
+  fireEvent.click(screen.getByRole('radio', { name: option }))
+}
 const lastRequest = () => axiosClient.get.mock.calls.filter(([url]) => url === '/resources/').at(-1)[1].params
+
+function openDesktopCatalog(url) {
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  openCatalog(url)
+  expect(screen.getByRole('complementary', { name: 'جست‌وجوی پیشرفته' })).toBeVisible()
+  expect(screen.queryByRole('dialog')).toBeNull()
+}
 
 it('searches after one Persian character and restores the filtered list on clear', async () => {
   openCatalog('/resources?language=fa&page=2', ({ search }) => ({
@@ -53,32 +64,31 @@ it('searches after one Persian character and restores the filtered list on clear
 })
 
 it('combines rapid keystrokes without clearing pending filter choices', async () => {
-  openCatalog()
+  openDesktopCatalog()
   await screen.findByText('کیمیاگر')
-  click('جست‌وجوی پیشرفته')
-  change('زبان', 'fa')
+  choose('زبان', 'فارسی')
   change('جست‌وجو در منابع', 'س')
   change('جست‌وجو در منابع', 'سر')
   change('جست‌وجو در منابع', 'سرو')
   await waitFor(() => expect(lastRequest().search).toBe('سرو'))
   expect(axiosClient.get.mock.calls.filter(([url]) => url === '/resources/')).toHaveLength(2)
-  expect(screen.getByLabelText('زبان')).toHaveValue('fa')
+  expect(screen.getByRole('radio', { name: 'فارسی' })).toBeChecked()
 })
 
 it('combines filters with the query, paginates and restores them on return from details', async () => {
-  openCatalog('/resources?page=3')
-  click('جست‌وجوی پیشرفته')
-  await screen.findByRole('option', { name: 'ادبیات' })
+  openDesktopCatalog('/resources?page=3')
+  click('دسته‌بندی')
+  fireEvent.click(await screen.findByRole('radio', { name: 'ادبیات' }))
   change('جست‌وجو در منابع', '  کتاب  ')
-  change('دسته‌بندی', '3')
-  change('برچسب', '5')
-  change('مجموعه', '6')
-  change('زبان', 'fa')
-  change('قالب فایل', 'pdf')
-  change('نوع دسترسی', 'public')
+  choose('برچسب', 'سفر')
+  choose('مجموعه', 'رمان‌ها')
+  choose('زبان', 'فارسی')
+  choose('قالب فایل', 'PDF')
+  choose('نوع دسترسی', 'عمومی')
+  click('سال انتشار')
   change('از سال', '۱۴۰۰')
   change('تا سال', '١٤٠۵')
-  change('مرتب‌سازی', 'title')
+  choose('مرتب‌سازی', 'عنوان')
   click('اعمال فیلترها')
   await screen.findByText('کیمیاگر')
   const expected = { search: 'کتاب', page: 1, category: '3', tag: '5', collection: '6',
@@ -97,13 +107,14 @@ it('combines filters with the query, paginates and restores them on return from 
   expect(lastRequest()).not.toHaveProperty('language')
   click('پاک کردن فیلترها')
   await screen.findByText('کیمیاگر')
+  click('دسته‌بندی')
+  expect(screen.getByRole('radio', { name: 'همه' })).toBeChecked()
   expect(lastRequest()).toEqual({ page: 1, search: 'کتاب' })
 })
 
 it('rejects reversed dates and accepts a corrected Gregorian range', async () => {
-  openCatalog()
-  click('جست‌وجوی پیشرفته')
-  change('نوع تقویم', 'gregorian')
+  openDesktopCatalog()
+  choose('سال انتشار', 'میلادی')
   change('از سال', '2022')
   change('تا سال', '2020')
   click('اعمال فیلترها')
@@ -125,15 +136,20 @@ it('dismisses uncommitted changes in the mobile drawer and closes it on apply', 
     prototype.showModal = showModal
     prototype.close = close
   })
-  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   openCatalog()
   click('جست‌وجوی پیشرفته')
   expect(screen.getByRole('dialog')).toBeVisible()
-  change('زبان', 'en')
+  choose('زبان', 'انگلیسی')
+  click('قالب فایل')
+  expect(screen.queryByRole('radio', { name: 'انگلیسی' })).toBeNull()
+  click('زبان')
+  expect(screen.getByRole('radio', { name: 'انگلیسی' })).toBeChecked()
   click('بستن فیلترها')
   click('جست‌وجوی پیشرفته')
-  expect(screen.getByLabelText('زبان')).toHaveValue('')
-  change('زبان', 'fa')
+  click('زبان')
+  expect(screen.getByRole('radio', { name: 'همه' })).toBeChecked()
+  fireEvent.click(screen.getByRole('radio', { name: 'فارسی' }))
   click('اعمال فیلترها')
   expect(screen.queryByRole('dialog')).toBeNull()
   await waitFor(() => expect(lastRequest()).toMatchObject({ language: 'fa' }))
