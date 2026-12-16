@@ -10,6 +10,7 @@ import featuredBack from '../assets/featured-back.png'
 
 function CatalogPreview() {
   const [resources, setResources] = useState(null)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     axiosClient.get('/resources/', { params: { page_size: 4 }, signal: controller.signal })
@@ -17,21 +18,22 @@ function CatalogPreview() {
         if (!controller.signal.aborted) setResources((data.results ?? data).slice(0, 4))
       })
       .catch(() => {
-        // A failed preview should not block navigation to the full catalog.
-        if (!controller.signal.aborted) setResources([])
+        if (!controller.signal.aborted) setFailed(true)
       })
     return () => controller.abort()
   }, [])
 
   return (
-    <section>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-bold text-slate-900 dark:text-white">منابع کتابخانه</h2>
-        <Link to="/resources" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-blue-700 dark:text-cyan-300">
+    <section aria-labelledby="shelf-heading">
+      <div className="mb-5 flex items-center justify-between gap-3 border-t border-stone-300 pt-5 dark:border-slate-700">
+        <h2 id="shelf-heading" className="text-lg font-black text-slate-900 dark:text-white sm:text-2xl">منابع کتابخانه</h2>
+        <Link to="/resources" className="inline-flex min-h-11 items-center gap-2 text-xs font-bold text-indigo-800 hover:underline dark:text-cyan-300 sm:text-sm">
           مشاهدهٔ همهٔ منابع <ArrowLeft size={17} aria-hidden="true" />
         </Link>
       </div>
-      {resources === null ? <LoadingDots label="در حال دریافت منابع…" className="min-h-64" /> : <ResourceGrid resources={resources} />}
+      {failed ? <p role="alert">دریافت منابع ممکن نشد.</p> :
+        resources === null ? <LoadingDots label="در حال دریافت منابع…" className="min-h-64" /> :
+          resources.length ? <ResourceGrid resources={resources} /> : <p role="status">هنوز منبعی ثبت نشده است.</p>}
     </section>
   )
 }
@@ -44,41 +46,33 @@ export default function Home() {
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
-      {/* Hero Liquid Glass Card */}
-      <div className="glass-card p-8 sm:p-12 mb-10 overflow-hidden">
-        {/* Glow accents */}
-        <div className="absolute top-0 right-0 w-80 h-80 bg-blue-500/10 dark:bg-blue-500/20 rounded-full blur-[80px] pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-80 h-80 bg-indigo-500/10 dark:bg-indigo-500/15 rounded-full blur-[80px] pointer-events-none" />
-
-        <div dir="rtl" className="relative z-10 grid items-center gap-8 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-14">
-          <div className="order-2 min-w-0 md:order-1">
-            <h1 className="text-[2.5rem] font-black tracking-tight text-slate-900 dark:text-white mb-4 leading-tight">
-              بایگانی هوشمند و دسترسی به منابع دیجیتال
-            </h1>
-
-            <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base leading-relaxed mb-8 font-medium">
-              سامانه یکپارچه جست‌وجو، نگهداری و مطالعه امن اسناد و کتب الکترونیکی با پشتیبانی از فرمت‌های استاندارد PDF و EPUB
-            </p>
-
-            <Link to="/resources" className="glass-btn-primary inline-flex min-h-12 items-center gap-4 px-6 text-sm">
-              کاوش در منابع <ArrowLeft size={18} aria-hidden="true" />
-            </Link>
-          </div>
-
-          <div aria-hidden="true" className="relative order-1 mx-auto aspect-[10/9] w-full max-w-[34rem] md:order-2 [perspective:900px]">
-            <div className="absolute inset-x-[10%] bottom-[5%] h-[12%] rounded-[50%] bg-slate-950/25 blur-xl dark:bg-black/60" />
-            <img
-              src={featuredBack}
-              alt=""
-              className="absolute bottom-[-4%] right-[-17%] w-[97%] max-w-none drop-shadow-xl [transform:rotateY(-12deg)_rotateZ(7deg)]"
-            />
-            <div className="absolute bottom-[-4%] left-[-12%] w-[100%] drop-shadow-2xl [transform:rotateY(-15deg)_rotateZ(-5deg)]">
-              <img src={featuredFront} alt="" className="block w-full" />
-            </div>
-          </div>
+    <div className="mx-auto max-w-7xl px-4 text-slate-700 dark:text-slate-200 sm:px-6 lg:px-8">
+      <section className="grid items-center gap-4 pb-9 pt-3 md:grid-cols-2 md:gap-8 md:py-12 lg:px-8">
+        <div className="order-2 text-center md:order-1 md:text-right">
+          <h1 className="text-2xl font-black leading-[1.55] text-[#172a45] dark:text-slate-50 md:text-[2.5rem]">
+            سامانه مدیریت منابع دیجیتال
+          </h1>
+          <p className="mx-auto mt-3 max-w-md text-sm leading-7 text-slate-600 dark:text-slate-300 md:mx-0 md:text-base md:leading-8">
+            بایگانی، جست‌وجو و دسترسی یکپارچه به منابع الکترونیکی کتابخانه.
+          </p>
+          <Link to="/resources" className="glass-btn-primary mt-6 inline-flex min-h-12 items-center gap-6 px-6 text-sm">
+            کاوش در منابع <ArrowLeft size={18} aria-hidden="true" />
+          </Link>
         </div>
-      </div>
+        <div aria-hidden="true" className="relative order-1 mx-auto aspect-[6/5] w-[80%] max-w-[30rem] md:order-2 md:w-full">
+          <svg viewBox="0 0 480 400" fill="none" className="absolute inset-0 w-full text-[#b88044] dark:text-[#d4a774]">
+            <path d="M66 363V209a174 174 0 0 1 348 0v154" className="fill-[#f0e9da] dark:fill-[#1e2c40]" />
+            <g stroke="currentColor" opacity=".65">
+              <path d="M53 363V209a187 187 0 0 1 374 0v154M46 363V209a194 194 0 0 1 388 0v154M7 363h466m-444 6h422" />
+              <path d="m240 3 12 16-12 16-12-16Z" className="fill-[#faf9f5] dark:fill-[#101722]" />
+            </g>
+            <path d="m240 11 5 8-5 8-5-8Z" fill="currentColor" />
+          </svg>
+          <div className="absolute inset-x-[12%] bottom-[8%] h-[5%] rounded-[50%] bg-black/25 blur-md" />
+          <img src={featuredBack} alt="" fetchPriority="high" className="absolute bottom-[-1%] right-[-7%] w-[83%] drop-shadow-lg" />
+          <img src={featuredFront} alt="" fetchPriority="high" className="absolute bottom-[-5%] left-[-4%] w-[86%] drop-shadow-xl" />
+        </div>
+      </section>
 
       <CatalogPreview />
     </div>

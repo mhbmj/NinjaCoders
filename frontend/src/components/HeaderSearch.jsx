@@ -57,7 +57,7 @@ export default function HeaderSearch({ onActivate }) {
   return (
     <form role="search" dir="rtl" className="relative min-w-0 lg:mx-auto lg:max-w-2xl lg:flex-1"
       onSubmit={event => { event.preventDefault(); choose(open ? books[index] : null) }}>
-      <div className="search-bar flex items-center rounded-full border border-slate-200 bg-slate-100/80 px-1 transition-colors focus-within:border-indigo-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-indigo-500/10 dark:border-white/10 dark:bg-slate-800 dark:focus-within:border-cyan-400 dark:focus-within:bg-slate-950">
+      <div className="search-bar flex items-center rounded-full border border-slate-200 bg-slate-100/80 px-1 transition-colors focus-within:border-indigo-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-indigo-500/10 dark:border-slate-500 dark:bg-[#2b3952] dark:text-slate-50 dark:focus-within:border-cyan-300 dark:focus-within:bg-[#344661] dark:focus-within:ring-cyan-300/20">
         <button type="submit" className="grid size-11 shrink-0 place-items-center rounded-full text-indigo-700 dark:text-cyan-300" aria-label="جست‌وجو">
           <Search size={20} />
         </button>

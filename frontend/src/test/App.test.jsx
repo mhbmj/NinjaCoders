@@ -10,6 +10,20 @@ afterEach(() => {
   window.history.replaceState({}, '', '/')
 })
 
+it('keeps the catalog accessible when the home preview fails', async () => {
+  vi.spyOn(axiosClient, 'get').mockRejectedValue(new Error('offline'))
+  render(<App />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('دریافت منابع ممکن نشد.')
+  expect(screen.getByRole('link', { name: 'مشاهدهٔ همهٔ منابع' })).toHaveAttribute('href', '/resources')
+})
+
+it('distinguishes an empty catalog from a loading error', async () => {
+  vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { results: [] } })
+  render(<App />)
+  expect(await screen.findByText('هنوز منبعی ثبت نشده است.')).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
 it.each(['keyboard', 'click'])('opens a header suggestion by %s with a return path to search results', async method => {
   const book = { id: 8, title: 'سفرنامه', cover_image: '/cover.jpg', authors: [{ name: 'سارا' }] }
   vi.spyOn(axiosClient, 'get').mockImplementation(async (path, config) => ({
