@@ -94,9 +94,11 @@ it('keeps a single dashboard menu across repeated navigation', async () => {
   render(<App />)
   const menu = { name: 'منوی پنل' }
   await screen.findByRole('navigation', menu)
+  fireEvent.click(screen.getByRole('button', { name: 'جمع کردن منو' }))
   for (const name of ['مدیریت منابع', 'مجموعه‌ها و برچسب‌ها', 'مدیریت کاربران', 'مدیریت اشتراک‌ها', 'پیشخوان', 'مدیریت منابع']) {
     fireEvent.click(within(screen.getByRole('navigation', menu)).getByRole('link', { name }))
     expect(screen.getAllByRole('navigation', menu)).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'گسترش منوی پنل' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByRole('navigation', menu).querySelectorAll('[aria-current="page"]')).toHaveLength(1)
   }
   await screen.findByRole('heading', { name: 'مدیریت منابع' })
