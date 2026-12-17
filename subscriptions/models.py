@@ -3,7 +3,7 @@ import math
 from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 
@@ -17,12 +17,21 @@ class SubscriptionPlan(models.Model):
     class Meta:
         db_table = "subscription_plans"
         ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(duration_days__gt=0),
+                name="plan_duration_days_positive",
+            ),
+        ]
 
     def __str__(self):
         return self.title
 
 
 class UserSubscription(models.Model):
+    # فقط محاسبه می‌شود و در دیتابیس ذخیره نمی‌شود: اشتراکی که زمان شروعش نرسیده
+    SCHEDULED = "scheduled"
+
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"
         EXPIRED = "expired", "Expired"
@@ -60,6 +69,10 @@ class UserSubscription(models.Model):
                 condition=Q(status="active"),
                 name="one_active_subscription_per_user",
             ),
+            models.CheckConstraint(
+                condition=Q(end_date__gt=F("start_date")),
+                name="subscription_end_after_start",
+            ),
         ]
 
     def __str__(self):
@@ -67,9 +80,13 @@ class UserSubscription(models.Model):
 
     @property
     def effective_status(self):
-        """وضعیت واقعی بر اساس زمان سرور."""
-        if self.status == self.Status.ACTIVE and self.end_date <= timezone.now():
-            return self.Status.EXPIRED
+        """وضعیت واقعی بر اساس زمان سرور: start_date <= الان < end_date."""
+        if self.status == self.Status.ACTIVE:
+            now = timezone.now()
+            if self.end_date <= now:
+                return self.Status.EXPIRED
+            if self.start_date > now:
+                return self.SCHEDULED
         return self.status
 
     @property

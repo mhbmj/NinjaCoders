@@ -1,5 +1,9 @@
 from datetime import timedelta
 from decimal import Decimal
+from unittest import mock
+
+from django.core.exceptions import ValidationError
+from django.db.models import ProtectedError
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
@@ -149,3 +153,99 @@ class SubscriptionConstraintTests(APITestCase):
         make_subscription(user, plan, status="expired", days_left=-5)
         make_subscription(user, plan, status="active")
         self.assertEqual(UserSubscription.objects.filter(user=user).count(), 2)
+
+
+class PlanRuleTests(APITestCase):
+    def test_plan_with_zero_or_negative_duration_is_rejected_by_database(self):
+        for days in (0, -1):
+            with self.subTest(duration_days=days):
+                with self.assertRaises(IntegrityError):
+                    with transaction.atomic():
+                        make_plan(duration_days=days)
+
+    def test_plan_validation_rejects_zero_duration(self):
+        plan = SubscriptionPlan(
+            title="bad plan",
+            duration_days=0,
+            price=Decimal("1.00"),
+            download_limit=1,
+        )
+        with self.assertRaises(ValidationError):
+            plan.full_clean()
+
+    def test_plan_with_subscriptions_cannot_be_deleted(self):
+        user = make_user("ali")
+        plan = make_plan()
+        make_subscription(user, plan)
+        with self.assertRaises(ProtectedError):
+            plan.delete()
+        self.assertTrue(SubscriptionPlan.objects.filter(pk=plan.pk).exists())
+
+    def test_changing_plan_does_not_change_existing_subscription(self):
+        user = make_user("ali")
+        plan = make_plan()
+        subscription = make_subscription(user, plan, days_left=30)
+        end_before = subscription.end_date
+        plan.duration_days = 10
+        plan.save()
+        subscription.refresh_from_db()
+        self.assertEqual(subscription.end_date, end_before)
+
+
+def make_subscription_between(user, plan, start_days, end_days, status="active"):
+    now = timezone.now()
+    return UserSubscription.objects.create(
+        user=user,
+        plan=plan,
+        status=status,
+        start_date=now + timedelta(days=start_days),
+        end_date=now + timedelta(days=end_days),
+    )
+
+
+class SubscriptionTimeRuleTests(APITestCase):
+    def setUp(self):
+        self.url = reverse("subscription-me")
+        self.user = make_user("ali")
+        self.plan = make_plan()
+
+    def test_future_subscription_is_not_active(self):
+        make_subscription_between(self.user, self.plan, 5, 35)
+        login_as(self.client, self.user)
+        sub = self.client.get(self.url).data["subscription"]
+        self.assertEqual(sub["status"], "scheduled")
+        self.assertEqual(sub["days_remaining"], 0)
+
+    def test_future_subscription_is_shown_instead_of_old_expired_one(self):
+        make_subscription_between(
+            self.user, self.plan, -90, -10, status="expired"
+        )
+        upcoming = make_subscription_between(self.user, self.plan, 5, 35)
+        login_as(self.client, self.user)
+        sub = self.client.get(self.url).data["subscription"]
+        self.assertEqual(sub["id"], upcoming.id)
+        self.assertEqual(sub["status"], "scheduled")
+
+    def test_subscription_status_changes_exactly_at_start_and_end(self):
+        start = timezone.now() + timedelta(hours=1)
+        sub = UserSubscription.objects.create(
+            user=self.user,
+            plan=self.plan,
+            status="active",
+            start_date=start,
+            end_date=start + timedelta(days=30),
+        )
+        self.assertEqual(sub.effective_status, "scheduled")
+        with mock.patch("django.utils.timezone.now", return_value=start):
+            self.assertEqual(sub.effective_status, "active")
+        with mock.patch("django.utils.timezone.now", return_value=sub.end_date):
+            self.assertEqual(sub.effective_status, "expired")
+
+    def test_end_date_must_be_after_start_date(self):
+        for end_days in (0, -1):
+            with self.subTest(end_days=end_days):
+                with self.assertRaises(IntegrityError):
+                    with transaction.atomic():
+                        make_subscription_between(
+                            self.user, self.plan, 0, end_days
+                        )
