@@ -1,0 +1,83 @@
+import React from 'react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import App from '../App'
+import client from '../api/axiosClient'
+
+const account = { id: 8, username: 'sara', email: 's@example.com', role: 'MEMBER', account_status: 'active' }
+function open(role = 'ADMIN', list = () => ({ results: [account], count: 1 })) {
+  if (role) localStorage.setItem('access_token', 'test')
+  const get = vi.spyOn(client, 'get').mockImplementation(async (url, config) => {
+    if (url === '/auth/me/') return { data: { id: 1, role } }
+    if (url !== '/admin/users/') throw new Error(url)
+    return { data: list(config.params) }
+  })
+  window.history.replaceState({}, '', '/dashboard/users')
+  render(<App />)
+  return get
+}
+afterEach(() => {
+  vi.restoreAllMocks()
+  localStorage.clear()
+  window.history.replaceState({}, '', '/')
+})
+const button = name => screen.getByRole('button', { name })
+const change = (name, value) => fireEvent.change(screen.getByLabelText(name), { target: { value } })
+
+it.each(['LIBRARIAN', 'MEMBER', 'RESEARCHER', null])('denies access before fetching users for %s', async role => {
+  const get = open(role)
+  await screen.findByRole('heading', { name: role ? 'دسترسی به این بخش مجاز نیست' : 'ورود به حساب کاربری' })
+  expect(get.mock.calls.some(([url]) => url === '/admin/users/')).toBe(false)
+})
+
+it('confirms changes and reflects the saved role and status', async () => {
+  const patch = vi.spyOn(client, 'patch').mockResolvedValue({ data: { ...account, role: 'RESEARCHER', account_status: 'inactive' } })
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'ویرایش sara' }))
+  expect(button('ذخیره تغییرات')).toBeDisabled()
+  change('نقش', 'RESEARCHER')
+  change('وضعیت حساب', 'inactive')
+  fireEvent.click(button('ذخیره تغییرات'))
+  expect(patch).not.toHaveBeenCalled()
+  fireEvent.click(button('تأیید تغییرات'))
+  await screen.findByText('تغییرات ذخیره شد.')
+  expect(patch).toHaveBeenCalledWith('/admin/users/8/', { role: 'RESEARCHER', account_status: 'inactive' })
+  expect(screen.getByText('پژوهشگر')).toBeVisible()
+  expect(screen.getByText('غیرفعال')).toBeVisible()
+})
+
+it('keeps unsaved input and shows server field errors', async () => {
+  const patch = vi.spyOn(client, 'patch').mockRejectedValue({ response: { status: 400, data: { errors: { account_status: ['امکان مسدودسازی وجود ندارد.'] } } } })
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: 'ویرایش sara' }))
+  change('وضعیت حساب', 'blocked')
+  fireEvent.click(button('ذخیره تغییرات'))
+  fireEvent.click(button('تأیید تغییرات'))
+  await screen.findByText('امکان مسدودسازی وجود ندارد.')
+  expect(screen.getByLabelText('وضعیت حساب')).toHaveValue('blocked')
+  expect(patch).toHaveBeenCalledWith('/admin/users/8/', { account_status: 'blocked' })
+  fireEvent.click(button('انصراف'))
+  expect(screen.getByText('فعال')).toBeVisible()
+})
+
+it('paginates and resets the page when searching', async () => {
+  const get = open('ADMIN', ({ page, search }) => ({ results: search ? [] : [account], next: page === 1 && !search }))
+  fireEvent.click(await screen.findByRole('button', { name: 'بعدی' }))
+  await waitFor(() => expect(get.mock.calls.at(-1)[1].params.page).toBe(2))
+  change('جست‌وجوی کاربران', '  test  ')
+  fireEvent.click(button('جست‌وجو'))
+  await screen.findByText('کاربری پیدا نشد.')
+  expect(get.mock.calls.at(-1)[1].params).toEqual({ search: 'test', page: 1 })
+})
+
+it('retries an unavailable API without displaying fabricated accounts', async () => {
+  let failed = true
+  open('ADMIN', () => {
+    if (failed) throw { response: { status: 404 } }
+    return [account]
+  })
+  await screen.findByText('سرویس مدیریت کاربران هنوز در دسترس نیست.')
+  failed = false
+  fireEvent.click(button('تلاش دوباره'))
+  await screen.findByRole('button', { name: 'ویرایش sara' })
+})

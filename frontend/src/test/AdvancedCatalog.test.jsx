@@ -36,6 +36,35 @@ const click = name => fireEvent.click(screen.getByRole('button', { name }))
 const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const lastRequest = () => axiosClient.get.mock.calls.filter(([url]) => url === '/resources/').at(-1)[1].params
 
+it('searches after one Persian character and restores the filtered list on clear', async () => {
+  openCatalog('/resources?language=fa&page=2', ({ search }) => ({
+    results: [{ ...book, title: search === 'س' ? 'سمفونی' : 'کیمیاگر' }],
+  }))
+  await screen.findByText('کیمیاگر')
+  const input = screen.getByLabelText('جست‌وجو در منابع')
+  input.focus()
+  change('جست‌وجو در منابع', 'س')
+  expect(await screen.findByText('سمفونی')).toBeVisible()
+  expect(input).toHaveFocus()
+  expect(lastRequest()).toEqual({ search: 'س', page: 1, language: 'fa' })
+  change('جست‌وجو در منابع', '')
+  expect(await screen.findByText('کیمیاگر')).toBeVisible()
+  expect(lastRequest()).toEqual({ search: '', page: 1, language: 'fa' })
+})
+
+it('combines rapid keystrokes without clearing pending filter choices', async () => {
+  openCatalog()
+  await screen.findByText('کیمیاگر')
+  click('جست‌وجوی پیشرفته')
+  change('زبان', 'fa')
+  change('جست‌وجو در منابع', 'س')
+  change('جست‌وجو در منابع', 'سر')
+  change('جست‌وجو در منابع', 'سرو')
+  await waitFor(() => expect(lastRequest().search).toBe('سرو'))
+  expect(axiosClient.get.mock.calls.filter(([url]) => url === '/resources/')).toHaveLength(2)
+  expect(screen.getByLabelText('زبان')).toHaveValue('fa')
+})
+
 it('combines filters with the query, paginates and restores them on return from details', async () => {
   openCatalog('/resources?page=3')
   click('جست‌وجوی پیشرفته')

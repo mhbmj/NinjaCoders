@@ -1,7 +1,7 @@
 import React from 'react'
 import { Search } from 'lucide-react'
 
-export default function CatalogSearch({ search = '', inputRef, onSearch }) {
+export default function CatalogSearch({ search = '', inputRef, onSearch, onLiveSearch }) {
   return (
     <form role="search" className="relative min-w-0 flex-1" onSubmit={event => {
       event.preventDefault()
@@ -10,7 +10,7 @@ export default function CatalogSearch({ search = '', inputRef, onSearch }) {
       <label htmlFor="catalog-search" className="sr-only">جست‌وجو در منابع</label>
       <input id="catalog-search"
         name="search" type="text"
-        key={search}
+        onChange={event => onLiveSearch?.(event.target.value.trim())}
         ref={inputRef}
         defaultValue={search}
         placeholder="جست‌وجو در عنوان کتاب، پدیدآورنده یا موضوع..."

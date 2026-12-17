@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import { toPersianDigits } from '../utils/digits'
 import React, { useState, useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -5,6 +6,9 @@ import { ArrowRight, BookOpen } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
 import ArchiveResourceButton from '../components/ArchiveResourceButton'
+import { LANGUAGE_OPTIONS } from '../utils/resourceValidation'
+
+const languageName = code => LANGUAGE_OPTIONS.find(item => item.value === code)?.label || code
 
 export default function ResourceDetail() {
   const { state } = useLocation()
@@ -31,10 +35,14 @@ export default function ResourceDetail() {
     return () => controller.abort()
   }, [id])
 
+  const translators = resource?.translators?.map(person => person?.name).filter(Boolean).join('، ')
   const details = resource ? [
     ['نویسندگان', resource.authors?.map(author => author?.name).filter(Boolean).join('، ')],
     ['سال انتشار', resource.publication_year],
-    ['زبان', { fa: 'فارسی', en: 'انگلیسی', ar: 'عربی' }[resource.language] || resource.language],
+    ['زبان', languageName(resource.language)],
+    ...(resource.original_language ? [['زبان اصلی اثر', languageName(resource.original_language)]] : []),
+    ...(translators ? [['مترجمان', translators]] : []),
+    ...(resource.page_count ? [['تعداد صفحات', resource.page_count]] : []),
     ['قالب فایل', resource.file_type?.toUpperCase()],
     ...(resource.isbn ? [['شابک', resource.isbn]] : []),
   ] : []
@@ -77,12 +85,12 @@ export default function ResourceDetail() {
               )}
             </div>
 
-            <div className="grid min-h-56 place-items-center rounded-2xl bg-slate-100/80 p-4 dark:bg-slate-900/70 md:col-start-2 md:row-span-2 md:row-start-1">
+            <div className="grid min-h-56 place-items-center rounded-2xl bg-white p-4 md:col-start-2 md:row-span-2 md:row-start-1">
               {resource.cover_image ? (
                 <img
                   src={resource.cover_image}
                   alt={'جلد ' + resource.title}
-                  className="max-h-72 w-full object-contain drop-shadow-lg md:max-h-96"
+                  className="max-h-72 w-full object-contain md:max-h-96"
                 />
               ) : (
                 <BookOpen size={52} aria-hidden="true" className="text-slate-400" />
@@ -104,7 +112,7 @@ export default function ResourceDetail() {
               </section>
             )}
           </div>
-        ) : <p role="status">در حال دریافت مشخصات…</p>}
+        ) : <LoadingDots label="در حال دریافت مشخصات…" />}
       </article>
     </div>
   )

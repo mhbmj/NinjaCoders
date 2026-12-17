@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import React, { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { BookOpen, Eye, EyeOff, LogIn, Lock, User, AlertCircle } from 'lucide-react'
@@ -183,7 +184,7 @@ const Login = () => {
               className="w-full py-3.5 mt-2 rounded-xl glass-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed text-sm font-bold"
             >
               {isLoading ? (
-                <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                <><LoadingDots inline /><span className="sr-only">در حال پردازش…</span></>
               ) : (
                 <>
                   <LogIn className="w-4 h-4" />

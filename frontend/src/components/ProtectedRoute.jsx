@@ -1,3 +1,4 @@
+import LoadingDots from './LoadingDots'
 import React from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
 import { Link } from 'react-router-dom'
@@ -17,8 +18,7 @@ const ProtectedRoute = ({ allowedRoles = [], children }) => {
   if (loading) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-24 flex flex-col items-center gap-4">
-        <div className="w-11 h-11 rounded-full border-[3px] border-blue-600/25 border-t-blue-600 dark:border-cyan-400/25 dark:border-t-cyan-400 animate-spin" />
-        <p className="text-sm text-slate-500 dark:text-slate-400">در حال بررسی سطح دسترسی...</p>
+        <LoadingDots label="در حال بررسی سطح دسترسی…" />
       </div>
     )
   }
@@ -38,7 +38,7 @@ const ProtectedRoute = ({ allowedRoles = [], children }) => {
             دسترسی به این بخش مجاز نیست
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed mb-7">
-            دسترسی به این بخش فقط برای کاربران دارای نقش «کتابدار» یا «مدیر کل» فعال است.
+            {allowedRoles.includes('LIBRARIAN') ? 'این بخش مخصوص کتابدار و مدیر کل است.' : 'این بخش مخصوص مدیر کل است.'}{' '}
             برای دریافت این دسترسی با مدیر سامانه تماس بگیرید.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">

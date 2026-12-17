@@ -2,6 +2,105 @@
 @tailwind components;
 @tailwind utilities;
 
+@media (width < 1024px) {
+  .home-header {
+    height: 4rem;
+    flex-wrap: nowrap;
+    margin-bottom: 3.5rem;
+  }
+  .home-header > form {
+    position: absolute;
+    inset-inline: 0;
+    top: calc(100% + .75rem);
+    width: auto;
+  }
+  .home-header > form > .search-bar {
+    border: 0;
+    backdrop-filter: blur(16px);
+  }
+  html:not(.dark) .home-header > form > .search-bar {
+    background: rgb(255 255 255 / .8);
+  }
+}
+
+@keyframes page-enter {
+  from { opacity: .35; translate: 0 7px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter { animation: page-enter 220ms cubic-bezier(.2,.7,.25,1); }
+  .resource-card.glass-card {
+    transition: translate 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+  }
+  .resource-card img { transition: transform 320ms cubic-bezier(.2,.7,.25,1); }
+  .resource-arrow, .panel-link svg, .glass-panel :is(button,a) svg {
+    transition: transform 180ms ease;
+  }
+  .panel-link, .glass-panel :is(button,a) {
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+  .glass-btn-primary {
+    transition: translate 170ms ease, scale 130ms ease, box-shadow 200ms ease;
+  }
+  .glass-btn-primary:not(:disabled):active {
+    translate: 0 0;
+    scale: .975;
+  }
+  .resource-card:focus-visible .resource-arrow { transform: translateX(-4px); }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .resource-card:hover {
+    translate: 0 -4px;
+    border-color: rgb(129 140 248 / .55);
+    box-shadow: 0 18px 34px -15px rgb(49 46 129 / .32);
+  }
+  .dark .resource-card:hover {
+    border-color: rgb(103 232 249 / .38);
+    box-shadow: 0 18px 36px -16px rgb(8 145 178 / .32);
+  }
+  .resource-card:hover img { transform: scale(1.035); }
+  .resource-card:hover .resource-arrow { transform: translateX(-4px); }
+  .glass-btn-primary:not(:disabled):not(:active):hover {
+    translate: 0 -2px;
+    box-shadow: 0 5px 12px -5px rgb(30 41 59 / .28);
+  }
+  .panel-link:hover svg, .glass-panel :is(button:enabled,a):hover svg {
+    transform: scale(1.1);
+  }
+}
+
+
+
+.glass-notice[data-visible="false"] { opacity: 0; pointer-events: none; }
+@keyframes notice-time { to { transform: scaleX(0); } }
+@keyframes glass-appear { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+@media (prefers-reduced-motion: no-preference) {
+  .confirm-dialog[open], .glass-notice { animation: glass-appear 180ms ease-out; }
+  .glass-notice { transition: opacity 150ms ease; }
+  .notice-time { animation: notice-time linear forwards; }
+  .glass-notice:hover .notice-time { animation-play-state: paused; }
+}
+
+.loading-dots > span {
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@keyframes library-pulse {
+  0%, 70%, 100% { transform: scale(.65); opacity: .42; }
+  35% { transform: scale(1.12); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading-dots > span { animation: library-pulse 1.05s ease-in-out infinite; }
+  .loading-dots > span:nth-child(2) { animation-delay: .14s; }
+  .loading-dots > span:nth-child(3) { animation-delay: .28s; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .catalog-panel { animation: catalog-expand 180ms ease-out; }
   .catalog-drawer[open] { animation: catalog-slide 220ms ease-out; }
@@ -16,6 +115,11 @@
 }
 
 @layer base {
+  :where(a, button, input, select, textarea):focus-visible {
+    outline: 2px solid #4338ca;
+    outline-offset: 3px;
+  }
+  .dark :where(a, button, input, select, textarea):focus-visible { outline-color: #67e8f9; }
   body {
     font-family: 'Vazirmatn', sans-serif;
     margin: 0;
@@ -34,26 +138,33 @@
   .glass-panel {
     @apply bg-white/80 dark:bg-slate-900/60
            backdrop-blur-xl
-           border border-white/90 dark:border-white/10
+           border border-stone-200 dark:border-white/10
            shadow-lg shadow-slate-200/50 dark:shadow-[0_16px_36px_-10px_rgba(0,0,0,0.5)];
   }
 
   /* Liquid Glass Main Card Surface */
+  .resource-card {
+    @apply border-white/90 shadow-xl shadow-slate-200/60 dark:shadow-[0_24px_50px_-12px_rgba(0,0,0,0.55)];
+  }
+
+  .glass-card:not(.resource-card) {
+    @apply border-stone-200 shadow-sm dark:shadow-none;
+  }
+
   .glass-card {
     @apply bg-white/85 dark:bg-slate-900/65
            backdrop-blur-2xl
-           border border-white/90 dark:border-white/10
-           shadow-xl shadow-slate-200/60 dark:shadow-[0_24px_50px_-12px_rgba(0,0,0,0.55)]
-           rounded-3xl transition-all duration-300;
+           border dark:border-white/10
+           rounded-2xl transition-colors duration-200;
   }
 
   /* Liquid Glass Buttons */
   .glass-btn-primary {
     @apply relative overflow-hidden
-           bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700
+           bg-indigo-700 hover:bg-indigo-800 dark:bg-indigo-600 dark:hover:bg-indigo-700
            text-white font-semibold
            border border-white/30 dark:border-white/20
-           rounded-2xl shadow-lg shadow-blue-500/25 active:scale-95 transition-all;
+           rounded-xl shadow-sm;
   }
 
   /* Form controls — frosted glass surface (TASK-FE-05) */
@@ -62,7 +173,7 @@
            bg-white/90 dark:bg-slate-900/70 backdrop-blur-md
            border border-slate-300/90 dark:border-white/15
            text-slate-900 dark:text-white
-           placeholder:text-slate-400 dark:placeholder:text-slate-500
+           placeholder:text-slate-600 dark:placeholder:text-slate-400
            focus:outline-none focus:border-blue-600 dark:focus:border-cyan-400
            focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-cyan-400/40;
   }
@@ -128,53 +239,4 @@
     rgba(255, 255, 255, 0.04) 58%,
     rgba(255, 255, 255, 0.3)
   );
-}
-
-/* =========================================================
-   ANIMATED LIQUID ORBS
-   ========================================================= */
-
-@keyframes orb-float-1 {
-  0%, 100% {
-    transform: translate(0px, 0px) scale(1);
-  }
-  33% {
-    transform: translate(40px, -50px) scale(1.08);
-  }
-  66% {
-    transform: translate(-30px, 30px) scale(0.95);
-  }
-}
-
-@keyframes orb-float-2 {
-  0%, 100% {
-    transform: translate(0px, 0px) scale(1);
-  }
-  33% {
-    transform: translate(-45px, 45px) scale(1.1);
-  }
-  66% {
-    transform: translate(35px, -35px) scale(0.92);
-  }
-}
-
-@keyframes orb-float-3 {
-  0%, 100% {
-    transform: translate(0px, 0px) scale(1);
-  }
-  50% {
-    transform: translate(50px, 35px) scale(1.06);
-  }
-}
-
-.animate-orb-1 {
-  animation: orb-float-1 20s ease-in-out infinite;
-}
-
-.animate-orb-2 {
-  animation: orb-float-2 24s ease-in-out infinite;
-}
-
-.animate-orb-3 {
-  animation: orb-float-3 26s ease-in-out infinite;
 }

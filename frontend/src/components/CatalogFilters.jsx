@@ -134,7 +134,7 @@ export default function CatalogFilters({ params, open, close, apply }) {
     media?.addEventListener('change', resize)
     return () => media?.removeEventListener('change', resize)
   }, [])
-  const form = <FilterForm key={params.toString()} filters={filters} lookups={lookups} close={close} apply={apply} />
+  const form = <FilterForm key={JSON.stringify(filters)} filters={filters} lookups={lookups} close={close} apply={apply} />
   const chips = Object.entries(filters).filter(([key]) => key !== 'calendar_type')
   return (
     <div dir="rtl" id="catalog-filters">

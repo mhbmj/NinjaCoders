@@ -1,3 +1,4 @@
+import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
@@ -62,12 +63,11 @@ export default function ManageResources() {
   }
 
   return (
-    <div dir="rtl" className="mx-auto max-w-5xl px-3 sm:px-6">
+    <div dir="rtl">
       <section className="glass-card p-4 text-slate-900 dark:text-slate-100 sm:p-8" aria-labelledby="manage-resources-title">
-        <Link to="/dashboard" className={secondary}>بازگشت به پنل</Link>
         <h1 id="manage-resources-title" className="mb-6 mt-2 text-xl font-bold sm:text-2xl">مدیریت منابع</h1>
 
-        {result.state === 'loading' && <p role="status" className="py-6">در حال دریافت منابع…</p>}
+        {result.state === 'loading' && <LoadingDots label="در حال دریافت منابع…" />}
         {result.state === 'error' && (
           <div className="rounded-xl border border-rose-200 p-4 dark:border-rose-900">
             <p role="alert" className="text-rose-800 dark:text-rose-200">دریافت منابع ناموفق بود. دوباره تلاش کنید.</p>
@@ -83,8 +83,8 @@ export default function ManageResources() {
               <p className="rounded-xl border border-slate-200 p-5 dark:border-slate-700">هنوز منبعی ثبت نشده است.</p>
             ) : (
               <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
-                <table className="w-full table-fixed text-start text-sm">
-                  <thead className="bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                <table className="block w-full table-fixed text-start text-sm sm:table">
+                  <thead className="sr-only bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200 sm:not-sr-only">
                     <tr>
                       <th scope="col" className="w-[32%] px-2 py-3 text-start sm:px-4">عنوان</th>
                       <th scope="col" className="w-[23%] px-2 py-3 text-start sm:px-4">دسته‌بندی</th>
@@ -92,15 +92,15 @@ export default function ManageResources() {
                       <th scope="col" className="px-2 py-3 text-start sm:px-4">عملیات</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                  <tbody className="block divide-y divide-slate-200 dark:divide-slate-700 sm:table-row-group">
                     {result.rows.map(resource => {
                       const [label, color] = statuses[resource.status] || ['نامشخص', statuses.archived[1]]
                       const category = resource.category == null
                         ? 'بدون دسته‌بندی'
                         : categories.get(resource.category) || `دسته‌بندی ${toPersianDigits(resource.category)}`
                       return (
-                        <tr key={resource.id}>
-                          <th scope="row" className="break-words px-2 py-3 text-start font-semibold sm:px-4">
+                        <tr key={resource.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center p-2 sm:table-row sm:p-0">
+                          <th scope="row" className="col-span-2 break-words px-2 py-3 text-start font-semibold sm:px-4">
                             <Link
                               to={`/resources/${resource.id}`}
                               state={{ managementQuery: search }}
@@ -109,7 +109,7 @@ export default function ManageResources() {
                               {toPersianDigits(resource.title || 'بدون عنوان')}
                             </Link>
                           </th>
-                          <td className="break-words px-2 py-3 sm:px-4">{category}</td>
+                          <td className="col-span-2 break-words px-2 pb-2 text-slate-600 dark:text-slate-300 sm:px-4 sm:py-3">{category}</td>
                           <td className="px-2 py-3 sm:px-4">
                             <span className={`inline-block rounded-full px-2 py-1 text-xs font-medium ${color}`}>{label}</span>
                           </td>
