@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import client from '../api/axiosClient'
 import ManagePermissions from '../pages/ManagePermissions'
@@ -30,6 +30,16 @@ function setup(list = []) {
 
 const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const click = text => fireEvent.click(screen.getByText(text))
+function setDate(label, month, day, time = '12:00') {
+  fireEvent.click(screen.getByRole('button', { name: new RegExp('^' + label) }))
+  const calendar = within(screen.getByRole('dialog'))
+  change('سال شمسی', '1408')
+  change('ماه شمسی', month)
+  fireEvent.click(calendar.getByRole('button', { name: day }))
+  change('ساعت', time)
+  fireEvent.click(calendar.getByRole('button', { name: 'انتخاب تاریخ و ساعت' }))
+}
+
 async function fill() {
   await screen.findByText(/sara/)
   change('انتخاب کاربر', '1')
@@ -57,8 +67,8 @@ it('discards previous IDs when switching to a group and collection', async () =>
   change('انتخاب گروه', '3')
   change('انتخاب مجموعه', '4')
   change('نوع مجوز', 'online_read')
-  change('شروع اعتبار', '2030-01-01T12:00')
-  change('پایان اعتبار', '2030-02-01T12:00')
+  setDate('شروع اعتبار', '10', '۱۲ دی ۱۴۰۸')
+  setDate('پایان اعتبار', '11', '۱۳ بهمن ۱۴۰۸')
   click('اعطای مجوز')
   await screen.findByText('مجوز ثبت شد.')
   expect(post).toHaveBeenCalledWith(endpoint, {
@@ -70,8 +80,8 @@ it('discards previous IDs when switching to a group and collection', async () =>
 it('rejects equal start and end times', async () => {
   const post = setup()
   await fill()
-  change('شروع اعتبار', '2030-01-01T12:00')
-  change('پایان اعتبار', '2030-01-01T12:00')
+  setDate('شروع اعتبار', '10', '۱۲ دی ۱۴۰۸')
+  setDate('پایان اعتبار', '10', '۱۲ دی ۱۴۰۸')
   click('اعطای مجوز')
   expect(screen.getByRole('alert')).toHaveTextContent('بعد از شروع')
   expect(post).not.toHaveBeenCalled()
@@ -108,4 +118,96 @@ it('does not offer revocation on expired permissions', async () => {
 it('explains forbidden responses', async () => {
   setup(Object.assign(new Error(), { response: { status: 403 } }))
   expect(await screen.findByRole('alert')).toHaveTextContent('اجازهٔ مدیریت مجوزها را ندارید')
+})
+
+it('handles leap Esfand and rolls over to Farvardin without saving a dismissed selection', async () => {
+  setup()
+  await fill()
+  fireEvent.click(screen.getByRole('button', { name: 'شروع اعتبار' }))
+  change('سال شمسی', '1403')
+  change('ماه شمسی', '12')
+  fireEvent.click(screen.getByLabelText('۳۰ اسفند ۱۴۰۳'))
+  fireEvent.click(screen.getByLabelText('ماه بعد'))
+  expect(screen.getByLabelText('۱ فروردین ۱۴۰۴')).toBeVisible()
+  change('ماه شمسی', '12')
+  expect(screen.queryByLabelText('۳۰ اسفند ۱۴۰۴')).toBeNull()
+  fireEvent.click(screen.getByLabelText('بستن تقویم'))
+  expect(screen.queryByLabelText('پاک کردن شروع اعتبار')).toBeNull()
+})
+
+it('clears the selected expiration before submitting', async () => {
+  const post = setup()
+  await fill()
+  setDate('پایان اعتبار', '10', '۱۲ دی ۱۴۰۸')
+  fireEvent.click(screen.getByLabelText('پاک کردن پایان اعتبار'))
+  click('اعطای مجوز')
+  await screen.findByText('مجوز ثبت شد.')
+  expect(post).toHaveBeenCalledWith(endpoint, expect.objectContaining({ end_date: null }))
+})
+
+it('marks a reversed time on the end field and clears it after correction', async () => {
+  const post = setup()
+  await fill()
+  setDate('شروع اعتبار', '10', '۱۲ دی ۱۴۰۸')
+  setDate('پایان اعتبار', '10', '۱۲ دی ۱۴۰۸', '11:59')
+  const end = screen.getByRole('button', { name: /^پایان اعتبار/ })
+  expect(end).toHaveClass('glass-field-invalid')
+  expect(end).toHaveAccessibleDescription(/بعد از شروع/)
+  expect(screen.getByRole('button', { name: /^شروع اعتبار/ })).toHaveAttribute('aria-invalid', 'false')
+  click('اعطای مجوز')
+  expect(post).not.toHaveBeenCalled()
+  setDate('پایان اعتبار', '10', '۱۲ دی ۱۴۰۸', '12:01')
+  expect(end).not.toHaveClass('glass-field-invalid')
+  expect(screen.queryByRole('alert')).toBeNull()
+  click('اعطای مجوز')
+  await screen.findByText('مجوز ثبت شد.')
+  expect(post).toHaveBeenCalledTimes(1)
+})
+
+it('rejects a past expiry when start defaults to now', async () => {
+  const post = setup()
+  await fill()
+  fireEvent.click(screen.getByLabelText('پایان اعتبار'))
+  change('سال شمسی', '1400')
+  change('ماه شمسی', '1')
+  fireEvent.click(screen.getByLabelText('۱ فروردین ۱۴۰۰'))
+  fireEvent.click(within(screen.getByRole('dialog')).getByText('انتخاب تاریخ و ساعت'))
+  click('اعطای مجوز')
+  expect(screen.getByRole('alert')).toHaveTextContent('آینده')
+  expect(post).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByLabelText('پاک کردن پایان اعتبار'))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('requires a day after changing months and a complete time', async () => {
+  setup()
+  await fill()
+  fireEvent.click(screen.getByLabelText('شروع اعتبار'))
+  fireEvent.click(screen.getByLabelText('ماه بعد'))
+  const apply = within(screen.getByRole('dialog')).getByText('انتخاب تاریخ و ساعت')
+  fireEvent.click(apply)
+  expect(screen.getByLabelText('روز ماه')).toHaveAccessibleDescription(/یک روز/)
+  click('امروز')
+  change('ساعت', '')
+  fireEvent.click(apply)
+  expect(screen.getByLabelText('ساعت')).toHaveClass('glass-field-invalid')
+  expect(screen.getByLabelText('ساعت')).toHaveAccessibleDescription(/دقیقه/)
+  change('ساعت', '00:00')
+  expect(screen.queryByRole('alert')).toBeNull()
+  fireEvent.click(apply)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('maps server date errors to their own fields in Persian', async () => {
+  const post = setup().mockRejectedValueOnce({ response: { status: 400, data: { errors: {
+    start_date: ['Invalid date'], end_date: ['تاریخ پایان نامعتبر است.'],
+  } } } })
+  await fill()
+  click('اعطای مجوز')
+  await screen.findByText('تاریخ پایان نامعتبر است.')
+  expect(screen.getByLabelText('شروع اعتبار')).toHaveAccessibleDescription(/شروع اعتبار معتبر نیست/)
+  expect(screen.getByLabelText('پایان اعتبار')).toHaveAccessibleDescription('تاریخ پایان نامعتبر است.')
+  setDate('شروع اعتبار', '10', '۱۲ دی ۱۴۰۸')
+  expect(screen.getByRole('alert')).toHaveTextContent('تاریخ پایان نامعتبر است.')
+  expect(post).toHaveBeenCalledTimes(1)
 })

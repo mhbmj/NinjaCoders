@@ -40,7 +40,7 @@ it('shows only active plans to guests and keeps account data private', async () 
   expect(get.mock.calls.map(([path]) => path)).not.toContain('/subscriptions/me/')
 })
 
-it.each([['active', 'فعال'], ['expired', 'منقضی‌شده'], ['canceled', 'لغوشده']])('shows server status %s', async (status, label) => {
+it.each([['active', 'فعال'], ['scheduled', 'زمان‌بندی‌شده'], ['expired', 'منقضی‌شده'], ['canceled', 'لغوشده']])('shows server status %s', async (status, label) => {
   openPage({ account: () => ({
     has_subscription: true,
     subscription: { plan, status, start_date: '2026-12-01T09:00:00Z', end_date: '2027-03-01T09:00:00Z', days_remaining: 82 },
@@ -81,11 +81,13 @@ it('returns from login to the subscription page', async () => {
   expect(await screen.findByText('اشتراکی برای حساب شما ثبت نشده است.')).toBeVisible()
 })
 
-it('shows labeled sample data only on the explicit development preview', async () => {
+it('uses real plan requests even for a legacy preview URL', async () => {
+  const get = vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: plans })
   window.history.replaceState({}, '', '/subscriptions?preview=active')
   render(<App />)
-  expect(screen.getByText('پیش‌نمایش با دادهٔ آزمایشی')).toBeVisible()
-  expect(screen.getByText('فعال')).toBeVisible()
+  expect(await screen.findByText('سه ماهه')).toBeVisible()
+  expect(get.mock.calls.map(([url]) => url)).toEqual(['/subscription-plans/'])
+  expect(screen.queryByText('فعال')).toBeNull()
 })
 
 it('keeps plans visible when the account is forbidden', async () => {

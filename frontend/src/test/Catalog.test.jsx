@@ -9,6 +9,22 @@ import axiosClient from '../api/axiosClient'
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ isLibrarian: false }) }))
 vi.mock('../api/axiosClient', () => ({ default: { get: vi.fn() } }))
 
+it('shows translated book details and replaces a broken cover without losing metadata', async () => {
+  axiosClient.get.mockResolvedValueOnce({ data: {
+    id: 8, title: 'کتاب ترجمه', cover_image: '/missing.png', page_count: 320,
+    authors: [{ name: 'سارا' }], translators: [{ name: 'مینا' }, { name: 'علی' }],
+  } })
+  render(<MemoryRouter initialEntries={['/resources/8']}><Routes>
+    <Route path="/resources/:id" element={<ResourceDetail />} />
+  </Routes></MemoryRouter>)
+  fireEvent.error(await screen.findByRole('img', { name: 'جلد کتاب ترجمه' }))
+  expect(screen.getByText('بدون تصویر جلد')).toBeVisible()
+  expect(screen.getByText('سارا')).toBeVisible()
+  expect(screen.getByText('مینا، علی')).toBeVisible()
+  expect(screen.getByText('۳۲۰')).toBeVisible()
+  expect(screen.queryByRole('link', { name: 'ویرایش منبع' })).toBeNull()
+})
+
 it('paginates, starts a new search and opens the selected resource', async () => {
   const book = { id: 9, title: 'کتاب نمونه' }
   axiosClient.get

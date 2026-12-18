@@ -10,7 +10,7 @@ const statuses = {
   published: ['منتشرشده', 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'],
   archived: ['بایگانی‌شده', 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100'],
 }
-const secondary = 'inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-blue-600 disabled:opacity-50 dark:text-cyan-300 dark:hover:bg-slate-800'
+const secondary = 'glass-btn-secondary'
 
 export default function ManageResources() {
   const [params, setParams] = useSearchParams()

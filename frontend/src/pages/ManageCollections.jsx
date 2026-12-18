@@ -10,9 +10,8 @@ const types = {
   collections: { label: 'مجموعه', plural: 'مجموعه‌ها', icon: FolderOpen, path: '/collections/' },
   tags: { label: 'برچسب', plural: 'برچسب‌ها', icon: Tags, path: '/tags/' },
 }
-const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold disabled:opacity-50'
-const outline = button + ' border border-slate-300 dark:border-slate-600'
-const primary = button + ' glass-btn-primary'
+const outline = 'glass-btn-secondary'
+const primary = 'glass-btn-primary'
 const danger = 'text-rose-700 dark:text-rose-300'
 const matches = (text, query) => String(text ?? '').toLowerCase().includes(query.trim().toLowerCase())
 
