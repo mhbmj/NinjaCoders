@@ -122,7 +122,7 @@ it('preserves filters and pagination from a bookmarked home search', async () =>
   expect(window.location.pathname).toBe('/resources')
   expect(screen.getByRole('button', { name: 'حذف زبان فارسی' })).toBeVisible()
   expect(get.mock.calls.find(([path]) => path === '/resources/')[1].params)
-    .toEqual({ search: 'book', language: 'fa', page: 2 })
+    .toEqual({ search: 'book', language: ['fa'], page: 2 })
 })
 
 it.each([
