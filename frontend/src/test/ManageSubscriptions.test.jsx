@@ -44,6 +44,13 @@ it.each([null, 'LIBRARIAN', 'MEMBER', 'RESEARCHER'])('blocks %s before admin req
   expect(get.mock.calls.some(([url]) => url.startsWith('/admin/'))).toBe(false)
 })
 
+it('shows scheduled subscriptions without offering another activation or renewal', async () => {
+  open({ history: [{ ...active, status: 'scheduled' }] })
+  await click('انتخاب sara')
+  expect(await screen.findByText('زمان‌بندی‌شده')).toBeVisible()
+  expect(screen.queryByRole('button', { name: /فعال‌سازی اشتراک|تمدید اشتراک/ })).toBeNull()
+})
+
 it('searches users, activates a plan after confirmation and refreshes the account', async () => {
   const { get, post } = open()
   fireEvent.change(await screen.findByLabelText('جست‌وجوی کاربران'), { target: { value: 'sara' } })

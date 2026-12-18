@@ -38,7 +38,9 @@ function Editor({ account, cancel, saved }) {
         if (value) messages[key] = /[آ-ی]/.test(value) ? String(value) : 'مقدار انتخاب‌شده معتبر نیست.'
       }
       if (!Object.keys(messages).length) {
-        messages.general = status === 403 ? 'اجازهٔ تغییر این حساب را ندارید.'
+        messages.general = data?.code === 'cannot_modify_self' ? 'امکان تغییر نقش یا وضعیت حساب خودتان وجود ندارد.'
+          : status === 404 ? 'این حساب دیگر در دسترس نیست.'
+          : status === 403 ? 'اجازهٔ تغییر این حساب را ندارید.'
           : status === 409 ? 'اطلاعات حساب تغییر کرده است. صفحه را تازه کنید.'
           : 'تغییرات ذخیره نشد. دوباره تلاش کنید.'
       }
@@ -61,7 +63,9 @@ function Editor({ account, cancel, saved }) {
                   setErrors({ ...errors, [key]: '', general: '' })
                 }}>
                 {!options[values[key]] && <option value={values[key] ?? ''} disabled>نامشخص</option>}
-                {Object.entries(options).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                {Object.entries(options).map(([value, name]) => value === 'GUEST'
+                  ? account.role === 'GUEST' && <option key={value} value={value} disabled>{name}</option>
+                  : <option key={value} value={value}>{name}</option>)}
               </select>
               {errors[key] && <p role="alert" className={alert}>{errors[key]}</p>}
             </div>
@@ -88,7 +92,7 @@ function Editor({ account, cancel, saved }) {
   )
 }
 
-function UserList({ page, search, navigate }) {
+function UserList({ page, search, role, statusFilter, navigate }) {
   const { user } = useAuth()
   const [result, setResult] = useState(null)
   const [editing, setEditing] = useState(null)
@@ -97,7 +101,10 @@ function UserList({ page, search, navigate }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    client.get('/admin/users/', { params: { page, search }, signal: controller.signal })
+    const params = { page, search }
+    if (role) params.role = role
+    if (statusFilter) params.account_status = statusFilter
+    client.get('/admin/users/', { params, signal: controller.signal })
       .then(({ data }) => {
         if (controller.signal.aborted) return
         const rows = Array.isArray(data) ? data : data.results
@@ -111,7 +118,7 @@ function UserList({ page, search, navigate }) {
           : status === 403 ? 'اجازهٔ مشاهدهٔ کاربران را ندارید.' : 'دریافت کاربران ناموفق بود.' })
       })
     return () => controller.abort()
-  }, [page, search, attempt])
+  }, [page, search, role, statusFilter, attempt])
 
   if (!result) return <LoadingDots label="در حال دریافت کاربران…" />
   if (result.error) return (
@@ -142,6 +149,16 @@ function UserList({ page, search, navigate }) {
                 </button>}
             </div>
             {editing === account.id && <Editor account={account} cancel={() => setEditing(null)} saved={updated => {
+              if ((role && updated.role !== role) || (statusFilter && updated.account_status !== statusFilter)) {
+                setEditing(null)
+                setSuccess(true)
+                if (page > 1 && result.rows.length === 1) navigate(page - 1)
+                else {
+                  setResult(null)
+                  setAttempt(value => value + 1)
+                }
+                return
+              }
               setResult({ ...result, rows: result.rows.map(row => row.id === updated.id ? updated : row) })
               setEditing(null)
               setSuccess(true)
@@ -164,18 +181,29 @@ export default function ManageUsers() {
   const [params, setParams] = useSearchParams()
   const page = Math.max(1, parseInt(params.get('page'), 10) || 1)
   const search = params.get('search') || ''
+  const role = Object.hasOwn(roles, params.get('role')) ? params.get('role') : ''
+  const statusFilter = Object.hasOwn(states, params.get('account_status')) ? params.get('account_status') : ''
   return (
     <section className="glass-card space-y-5 p-4 sm:p-7">
       <h1 className="text-2xl font-black">مدیریت کاربران</h1>
-      <form className="flex gap-2" role="search" onSubmit={event => {
+      <form key={'filters-' + params.toString()} className="grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1fr)_9rem_9rem_auto]" role="search" onSubmit={event => {
         event.preventDefault()
-        const term = event.currentTarget.elements.search.value.trim()
-        setParams(term ? { search: term } : {})
+        const values = new FormData(event.currentTarget)
+        values.set('search', values.get('search').trim())
+        setParams(Object.fromEntries([...values].filter(([, value]) => value)))
       }}>
-        <input key={search} name="search" aria-label="جست‌وجوی کاربران" placeholder="نام کاربری یا ایمیل" defaultValue={search} className="glass-field min-w-0 flex-1" />
-        <button className={primary} aria-label="جست‌وجو"><Search size={19} /></button>
+        <input name="search" aria-label="جست‌وجوی کاربران" placeholder="نام کاربری یا ایمیل" defaultValue={search} className="glass-field col-span-2 min-w-0 md:col-span-1" />
+        {fields.map(([key, label, options]) => (
+          <select key={key} name={key} aria-label={'فیلتر ' + label} className="glass-field min-w-0 !px-2"
+            defaultValue={key === 'role' ? role : statusFilter}>
+            <option value="">{key === 'role' ? 'همهٔ نقش‌ها' : 'همهٔ وضعیت‌ها'}</option>
+            {Object.entries(options).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        ))}
+        <button className="glass-btn-primary col-span-2 md:col-span-1" aria-label="جست‌وجو"><Search size={19} /></button>
       </form>
-      <UserList key={params.toString()} page={page} search={search} navigate={next => setParams({ search, page: String(next) })} />
+      <UserList key={params.toString()} page={page} search={search} role={role} statusFilter={statusFilter}
+        navigate={next => setParams({ ...Object.fromEntries(params), page: String(next) })} />
     </section>
   )
 }

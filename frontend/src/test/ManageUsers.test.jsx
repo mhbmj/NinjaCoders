@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from '../App'
 import client from '../api/axiosClient'
@@ -35,6 +35,7 @@ it('confirms changes and reflects the saved role and status', async () => {
   open()
   fireEvent.click(await screen.findByRole('button', { name: 'ویرایش sara' }))
   expect(button('ذخیره تغییرات')).toBeDisabled()
+  expect(within(screen.getByLabelText('نقش')).queryByRole('option', { name: 'مهمان' })).toBeNull()
   change('نقش', 'RESEARCHER')
   change('وضعیت حساب', 'inactive')
   fireEvent.click(button('ذخیره تغییرات'))
@@ -42,8 +43,8 @@ it('confirms changes and reflects the saved role and status', async () => {
   fireEvent.click(button('تأیید تغییرات'))
   await screen.findByText('تغییرات ذخیره شد.')
   expect(patch).toHaveBeenCalledWith('/admin/users/8/', { role: 'RESEARCHER', account_status: 'inactive' })
-  expect(screen.getByText('پژوهشگر')).toBeVisible()
-  expect(screen.getByText('غیرفعال')).toBeVisible()
+  expect(within(screen.getByRole('listitem')).getByText('پژوهشگر')).toBeVisible()
+  expect(within(screen.getByRole('listitem')).getByText('غیرفعال')).toBeVisible()
 })
 
 it('keeps unsaved input and shows server field errors', async () => {
@@ -57,7 +58,29 @@ it('keeps unsaved input and shows server field errors', async () => {
   expect(screen.getByLabelText('وضعیت حساب')).toHaveValue('blocked')
   expect(patch).toHaveBeenCalledWith('/admin/users/8/', { account_status: 'blocked' })
   fireEvent.click(button('انصراف'))
-  expect(screen.getByText('فعال')).toBeVisible()
+  expect(within(screen.getByRole('listitem')).getByText('فعال')).toBeVisible()
+})
+
+it('combines server filters, preserves them across pages and refreshes after a role change', async () => {
+  let updated = false
+  const get = open('ADMIN', ({ page }) => ({ results: updated ? [] : [account], next: page === 1 }))
+  vi.spyOn(client, 'patch').mockImplementation(async () => {
+    updated = true
+    return { data: { ...account, role: 'LIBRARIAN' } }
+  })
+  await screen.findByText('sara')
+  change('فیلتر نقش', 'MEMBER')
+  change('فیلتر وضعیت حساب', 'active')
+  change('جست‌وجوی کاربران', 'sara')
+  fireEvent.click(button('جست‌وجو'))
+  fireEvent.click(await screen.findByRole('button', { name: 'بعدی' }))
+  expect(get.mock.calls.at(-1)[1].params).toEqual({ page: 2, search: 'sara', role: 'MEMBER', account_status: 'active' })
+  fireEvent.click(await screen.findByRole('button', { name: 'ویرایش sara' }))
+  change('نقش', 'LIBRARIAN')
+  fireEvent.click(button('ذخیره تغییرات'))
+  fireEvent.click(button('تأیید تغییرات'))
+  expect(await screen.findByText('کاربری پیدا نشد.')).toBeVisible()
+  expect(get.mock.calls.at(-1)[1].params.page).toBe(1)
 })
 
 it('paginates and resets the page when searching', async () => {

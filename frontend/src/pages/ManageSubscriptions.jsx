@@ -127,9 +127,10 @@ function Account({ user, back }) {
       if (history.some(row => {
         const owner = row.user?.id ?? row.user_id
         return (owner != null && String(owner) !== String(user.id)) ||
-          !row.id || !['active', 'expired', 'canceled'].includes(row.status)
+          !row.id || !['active', 'scheduled', 'expired', 'canceled'].includes(row.status)
       })) throw new Error('Invalid subscription history')
       const current = history.find(row => row.status === 'active') ??
+        history.find(row => row.status === 'scheduled') ??
         history.sort((a, b) => Date.parse(b.end_date) - Date.parse(a.end_date) || b.id - a.id)[0]
       const available = plans?.filter(plan => plan.is_active !== false)
       setResult({ current, plans: available })
@@ -204,7 +205,7 @@ function Account({ user, back }) {
           <div className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-5 dark:border-white/10 dark:bg-slate-800">
             {current ? <SubscriptionStatus data={{ subscription: current }} /> : <p>برای این کاربر اشتراکی ثبت نشده است.</p>}
           </div>
-          {result.plans?.length ? (
+          {current?.status !== 'scheduled' && (result.plans?.length ? (
             <div>
               <label htmlFor="plan" className="mb-2 block text-sm font-bold">طرح اشتراک</label>
               <select id="plan" className="glass-field" value={planId} disabled={Boolean(operation)}
@@ -220,7 +221,7 @@ function Account({ user, back }) {
               <p>{result.plans ? 'طرح فعالی موجود نیست.' : 'طرح‌ها دریافت نشدند.'}</p>
               <button className={secondary} onClick={refresh} disabled={busy}>دریافت مجدد طرح‌ها</button>
             </div>
-          )}
+          ))}
           {error && <p role="alert" className={warning}>{error}</p>}
           {operation ? (
             <div className="space-y-4 rounded-2xl border border-slate-200 p-4 dark:border-slate-600">
@@ -236,8 +237,8 @@ function Account({ user, back }) {
             </div>
           ) : (
             <div className="flex flex-wrap gap-3">
-              {!active && <button className={primary} disabled={!plan} onClick={() => confirm('activate')}>فعال‌سازی اشتراک</button>}
-              {current && <button className={active ? primary : secondary} disabled={!plan} onClick={() => confirm('renew')}>تمدید اشتراک</button>}
+              {!active && current?.status !== 'scheduled' && <button className={primary} disabled={!plan} onClick={() => confirm('activate')}>فعال‌سازی اشتراک</button>}
+              {current && current.status !== 'scheduled' && <button className={active ? primary : secondary} disabled={!plan} onClick={() => confirm('renew')}>تمدید اشتراک</button>}
               {active && <button className={secondary + ' ' + warning} onClick={() => confirm('cancel')}>لغو اشتراک</button>}
               {error && <button className={secondary} onClick={refresh}>به‌روزرسانی اطلاعات</button>}
             </div>

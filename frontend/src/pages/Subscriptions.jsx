@@ -1,6 +1,6 @@
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { CalendarDays, Download } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
@@ -9,6 +9,7 @@ import { toPersianDigits } from '../utils/digits'
 const dates = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'long', timeZone: 'Asia/Tehran' })
 const numbers = new Intl.NumberFormat('fa-IR')
 const statuses = {
+  scheduled: ['زمان‌بندی‌شده', 'bg-indigo-100 text-indigo-900 dark:bg-indigo-950 dark:text-indigo-200'],
   active: ['فعال', 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'],
   expired: ['منقضی‌شده', 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200'],
   canceled: ['لغوشده', 'bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200'],
@@ -93,31 +94,14 @@ function SubscriptionSection({ path, children }) {
   )
 }
 
-function previewData(status) {
-  const results = [
-    { id: 1, title: 'اشتراک یک‌ماهه', duration_days: 30, download_limit: 10, price: '150000.00' },
-    { id: 2, title: 'اشتراک سه‌ماهه', duration_days: 90, download_limit: 30, price: '400000.00' },
-  ]
-  const subscription = {
-    plan: results[1], status, start_date: '2026-12-01T09:00:00Z',
-    end_date: '2027-03-01T09:00:00Z', days_remaining: 82,
-  }
-  return { results, subscription, has_subscription: status !== 'none' }
-}
-
 export default function Subscriptions() {
   const { isAuthenticated, loading, user } = useAuth()
-  const [params] = useSearchParams()
-  const status = params.get('preview')
-  const sample = import.meta.env.DEV && ['active', 'expired', 'canceled', 'none'].includes(status)
-    ? previewData(status) : null
   return (
     <div dir="rtl" className="mx-auto max-w-6xl space-y-8 px-4 py-6 text-slate-900 dark:text-slate-100 sm:px-8">
       <h1 className="text-2xl font-black sm:text-3xl">طرح‌ها و وضعیت اشتراک</h1>
-      {sample && <p role="status" className="font-bold text-amber-900 dark:text-amber-200">پیش‌نمایش با دادهٔ آزمایشی</p>}
       <section className="glass-card p-6 sm:p-8">
         <h2 className="mb-4 text-lg font-bold">اشتراک من</h2>
-        {sample ? <SubscriptionStatus data={sample} /> : loading ? (
+        {loading ? (
           <LoadingDots label="در حال بررسی حساب…" />
         ) : isAuthenticated ? (
           <SubscriptionSection key={user?.id} path="/subscriptions/me/">
@@ -129,11 +113,9 @@ export default function Subscriptions() {
       </section>
       <section>
         <h2 className="mb-4 text-xl font-bold">طرح‌های اشتراک</h2>
-        {sample ? <Plans data={sample} /> : (
-          <SubscriptionSection path="/subscription-plans/">
-            {data => <Plans data={data} />}
-          </SubscriptionSection>
-        )}
+        <SubscriptionSection path="/subscription-plans/">
+          {data => <Plans data={data} />}
+        </SubscriptionSection>
       </section>
     </div>
   )
