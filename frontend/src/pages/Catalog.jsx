@@ -56,11 +56,14 @@ export default function Catalog() {
     return () => clearTimeout(searchTimer.current)
   }, [params, search])
 
-  function applyFilters(selected, preserveSearch = false) {
+  function applyFilters(selected) {
     clearTimeout(searchTimer.current)
-    const term = preserveSearch ? search : searchInput.current.value.trim()
+    const term = searchInput.current.value.trim()
     setParams(term ? { search: term, ...selected } : selected)
-    setOpen(false)
+  }
+
+  function submitSearch() {
+    applyFilters(filters)
     requestAnimationFrame(() => results.current?.focus())
   }
 
@@ -90,7 +93,7 @@ export default function Catalog() {
       </div>
 
       <div className="mb-6 flex items-center gap-3">
-        <CatalogSearch search={search} inputRef={searchInput} onLiveSearch={liveSearch} onSearch={() => applyFilters(filters)} />
+        <CatalogSearch search={search} inputRef={searchInput} onLiveSearch={liveSearch} onSearch={submitSearch} />
         {!sidebar && <button type="button" ref={trigger} aria-label="جست‌وجوی پیشرفته" aria-expanded={open}
           aria-controls={open ? 'catalog-filters' : undefined}
           onClick={() => setOpen(current => !current)}

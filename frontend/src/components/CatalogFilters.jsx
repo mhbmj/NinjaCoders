@@ -47,46 +47,61 @@ function FilterSheet({ children, close }) {
   )
 }
 
+function dateError(from, to) {
+  return [from, to].some(year => year && !/^[1-9][0-9]{3}$/.test(year))
+    ? 'سال انتشار را با چهار رقم وارد کنید.'
+    : from && to && Number(from) > Number(to) ? 'سال شروع باید کوچک‌تر یا مساوی سال پایان باشد.' : ''
+}
+
 function FilterForm({ sidebar, filters, lookups, close, apply }) {
   const [expanded, setExpanded] = useState(null)
-  const [values, setValues] = useState({ calendar_type: 'jalali', ...filters })
-  const [error, setError] = useState('')
+  const [draft, setDraft] = useState(null)
+  const values = { calendar_type: 'jalali', ...filters, ...draft }
+  const { year_from: from, year_to: to } = values
+  const error = dateError(from, to)
 
   function change(event) {
     const { name, value } = event.target
-    setValues(current => ({ ...current, [name]: toAsciiDigits(value) }))
-    if (name.startsWith('year_')) setError('')
+    const next = { ...filters }
+    if (value) next[name] = value
+    else delete next[name]
+    apply(next)
   }
 
-  function submit(event) {
-    event.preventDefault()
-    const { year_from: from, year_to: to } = values
-    if ([from, to].some(year => year && !/^[1-9][0-9]{3}$/.test(year))) {
-      setExpanded('calendar_type')
-      setError('سال انتشار را با چهار رقم وارد کنید.')
+  function changeDate(event) {
+    const { name, value } = event.target
+    const dates = { year_from: from, year_to: to, calendar_type: values.calendar_type, [name]: toAsciiDigits(value) }
+    const { year_from, year_to } = dates
+    if (dateError(year_from, year_to)) {
+      setDraft(dates)
       return
     }
-    if (from && to && Number(from) > Number(to)) {
-      setExpanded('calendar_type')
-      setError('سال شروع باید کوچک‌تر یا مساوی سال پایان باشد.')
-      return
-    }
-    const selected = Object.fromEntries(Object.entries(values).filter(([, value]) => value))
-    if (!from && !to) delete selected.calendar_type
-    apply(selected)
+    const hasYears = year_from || year_to
+    setDraft(hasYears ? null : { calendar_type: dates.calendar_type })
+    if (!hasYears && !filters.year_from && !filters.year_to) return
+
+    const next = { ...filters, ...dates }
+    if (!year_from) delete next.year_from
+    if (!year_to) delete next.year_to
+    if (!hasYears) delete next.calendar_type
+    apply(next)
   }
 
   return (
-    <form onSubmit={submit} className="flex h-full flex-col text-sm text-slate-900 dark:text-slate-100">
+    <div className="flex h-full flex-col text-sm text-slate-900 dark:text-slate-100">
       {!sidebar && <span aria-hidden="true" className="mx-auto mt-3 h-1 w-10 shrink-0 rounded-full bg-slate-300 dark:bg-slate-600" />}
-      <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-5 py-2 dark:border-white/10 lg:py-5">
+      <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-5 py-2 dark:border-white/10 lg:py-3">
         {sidebar ? <SlidersHorizontal size={19} aria-hidden="true" className="text-indigo-700 dark:text-cyan-300" /> :
           <button type="button" onClick={close} aria-label="بستن فیلترها" className="grid size-11 place-items-center rounded-xl hover:bg-slate-100 dark:hover:bg-white/10">
             <X size={21} />
           </button>}
         <h2 className="text-lg font-bold">فیلترها</h2>
+        <button type="button" onClick={() => {
+          setDraft(null)
+          apply({})
+        }} className="mr-auto min-h-11 text-xs font-semibold hover:underline text-blue-700 dark:text-cyan-300">پاک کردن فیلترها</button>
       </div>
-      <div className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto overscroll-contain px-5 dark:divide-white/10">
+      <div className="min-h-0 flex-1 divide-y divide-slate-200 overflow-y-auto overscroll-contain px-5 pb-[env(safe-area-inset-bottom)] lg:pb-0 dark:divide-white/10">
         {Object.keys(labels).filter(name => !name.startsWith('year_')).map(name => {
           const lookup = lookups[name]
           const choices = lookup?.options ?? fixedOptions[name]
@@ -117,7 +132,7 @@ function FilterForm({ sidebar, filters, lookups, close, apply }) {
                 <div role="radiogroup" aria-label={labels[name]} className={isDate ? 'flex gap-4' : 'lg:max-h-80 lg:overflow-y-auto'}>
                   {options.map(([id, title]) => (
                     <label key={id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-slate-100 has-[:checked]:font-bold has-[:checked]:text-indigo-700 dark:hover:bg-white/5 dark:has-[:checked]:text-cyan-300">
-                      <input type="radio" name={name} value={id} checked={value === id} onChange={change}
+                      <input type="radio" name={name} value={id} checked={value === id} onChange={isDate ? changeDate : change}
                         className="size-4 shrink-0 accent-indigo-700 dark:accent-cyan-300" />
                       <span className="break-words">{title}</span>
                     </label>
@@ -129,7 +144,7 @@ function FilterForm({ sidebar, filters, lookups, close, apply }) {
                       <input name={key} inputMode="numeric" autoComplete="off"
                         aria-invalid={Boolean(error)} aria-describedby={error ? 'year-error' : undefined}
                         className={`glass-field mt-2 h-11 ${error ? 'glass-field-invalid' : ''}`}
-                        value={toPersianDigits(values[key] || '')} onChange={change} />
+                        value={toPersianDigits(values[key] || '')} onChange={changeDate} />
                     </label>
                   ))}
                 </div>}
@@ -139,15 +154,7 @@ function FilterForm({ sidebar, filters, lookups, close, apply }) {
           )
         })}
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-xs dark:border-white/10">
-        <button type="button" onClick={() => {
-          setValues({ calendar_type: 'jalali' })
-          setError('')
-          apply({})
-        }} className="min-h-11 font-semibold text-blue-700 dark:text-cyan-300">پاک کردن فیلترها</button>
-        <button className="glass-btn-primary min-h-11 px-5">اعمال فیلترها</button>
-      </div>
-    </form>
+    </div>
   )
 }
 
@@ -158,7 +165,7 @@ function FilterLayout({ params, sidebar, open, close, apply, children }) {
     tag: useChoices('/tags/'),
     collection: useChoices('/collections/'),
   }
-  const form = <FilterForm sidebar={sidebar} key={JSON.stringify(filters)} filters={filters} lookups={lookups} close={close} apply={apply} />
+  const form = <FilterForm sidebar={sidebar} filters={filters} lookups={lookups} close={close} apply={apply} />
   const chips = Object.entries(filters).filter(([key]) => key !== 'calendar_type')
   return (
     <div dir="rtl" className="lg:grid lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start lg:gap-6">
@@ -169,23 +176,23 @@ function FilterLayout({ params, sidebar, open, close, apply, children }) {
       ) : open && <FilterSheet close={close}>{form}</FilterSheet>}
       <div className="min-w-0">
         {chips.length > 0 && (
-          <div className="mb-5 flex flex-wrap items-center gap-2 text-sm text-blue-800 dark:text-cyan-200">
+          <div className="mb-5 flex flex-wrap items-center gap-2 text-sm text-stone-700 dark:text-stone-100">
             {chips.map(([key, value]) => {
               const text = lookups[key]?.options[value] || fixedOptions[key]?.[value] || toPersianDigits(value)
               const calendar = key.startsWith('year_') ? fixedOptions.calendar_type[filters.calendar_type] : ''
               const label = [labels[key], text, calendar].filter(Boolean).join(' ')
               return (
-                <button key={key} aria-label={`حذف ${label}`} className="inline-flex min-h-10 items-center gap-2 rounded-full bg-blue-100 px-4 dark:bg-cyan-950" onClick={() => {
+                <button key={key} aria-label={`حذف ${label}`} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-blue-300 bg-blue-50 px-4 text-blue-800 shadow-sm transition-colors hover:border-blue-400 hover:bg-blue-100 dark:border-blue-400/50 dark:bg-blue-500/25 dark:text-blue-100 dark:hover:bg-blue-500/35" onClick={() => {
                   const next = { ...filters }
                   delete next[key]
                   if (!next.year_from && !next.year_to) delete next.calendar_type
-                  apply(next, true)
+                  apply(next)
                 }}>
                   {label}<X size={15} aria-hidden="true" />
                 </button>
               )
             })}
-            {!open && !sidebar && <button className="min-h-11 px-3 font-semibold" onClick={() => apply({}, true)}>پاک کردن فیلترها</button>}
+            {!open && !sidebar && <button className="min-h-11 px-3 font-semibold" onClick={() => apply({})}>پاک کردن فیلترها</button>}
           </div>
         )}
         {children}
