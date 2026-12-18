@@ -186,7 +186,7 @@ function FilterLayout({ params, sidebar, open, close, apply, children }) {
     .filter(([key]) => key !== 'calendar_type')
     .flatMap(([key, value]) => [value].flat().map(item => [key, item]))
   return (
-    <div dir="rtl" className="lg:grid lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start lg:gap-6">
+    <div dir="rtl" className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:items-start lg:gap-6">
       {sidebar ? (
         <aside aria-label="جست‌وجوی پیشرفته" className="glass-card catalog-panel">
           {form}
