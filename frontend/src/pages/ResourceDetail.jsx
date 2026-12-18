@@ -1,3 +1,4 @@
+import useLookupOptions from '../hooks/useLookupOptions'
 import LoadingDots from '../components/LoadingDots'
 import { toPersianDigits } from '../utils/digits'
 import React, { useState, useEffect } from 'react'
@@ -9,6 +10,22 @@ import ArchiveResourceButton from '../components/ArchiveResourceButton'
 import { LANGUAGE_OPTIONS } from '../utils/resourceValidation'
 
 const languageName = code => LANGUAGE_OPTIONS.find(item => item.value === code)?.label || code
+
+function LookupName({ path, id }) {
+  const [options, status] = useLookupOptions(path, id)
+  if (status === 'loading') return <LoadingDots inline />
+  if (status === 'error') return 'در دسترس نیست'
+  const item = options.find(option => String(option.id) === String(id))
+  return item?.name || item?.title || 'نامشخص'
+}
+
+function relatedName(value, path) {
+  if (value?.name || value?.title) return value.name || value.title
+  const id = typeof value === 'object' ? value?.id : value
+  if (!id) return 'نامشخص'
+  if (!/^\d+$/.test(id)) return String(id)
+  return <LookupName path={path} id={id} />
+}
 
 export default function ResourceDetail() {
   const { state } = useLocation()
@@ -39,6 +56,8 @@ export default function ResourceDetail() {
   const authors = resource?.authors?.map(person => person?.name).filter(Boolean).join('، ')
   const translators = resource?.translators?.map(person => person?.name).filter(Boolean).join('، ')
   const details = resource ? [
+    ['ناشر', relatedName(resource.publisher, '/publishers/')],
+    ['دسته‌بندی', relatedName(resource.category, '/categories/')],
     ['سال انتشار', resource.publication_year],
     ['زبان', languageName(resource.language)],
     ...(resource.original_language ? [['زبان اصلی اثر', languageName(resource.original_language)]] : []),
@@ -115,7 +134,7 @@ export default function ResourceDetail() {
                 {details.map(([label, value]) => (
                   <div key={label} className="min-w-0 border-b border-stone-200 py-3 dark:border-white/10">
                     <dt className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</dt>
-                    <dd className="mt-1 break-words text-sm font-bold"><bdi>{toPersianDigits(value || 'نامشخص')}</bdi></dd>
+                    <dd className="mt-1 break-words text-sm font-bold"><bdi>{React.isValidElement(value) ? value : toPersianDigits(value || 'نامشخص')}</bdi></dd>
                   </div>
                 ))}
               </dl>
