@@ -8,7 +8,7 @@ const account = { id: 8, username: 'sara', email: 's@example.com', role: 'MEMBER
 function open(role = 'ADMIN', list = () => ({ results: [account], count: 1 })) {
   if (role) localStorage.setItem('access_token', 'test')
   const get = vi.spyOn(client, 'get').mockImplementation(async (url, config) => {
-    if (url === '/auth/me/') return { data: { id: 1, role } }
+    if (url === '/auth/me/') return { data: { id: 1, role, username: 'admin', account_status: 'active' } }
     if (url !== '/admin/users/') throw new Error(url)
     return { data: list(config.params) }
   })
@@ -43,8 +43,8 @@ it('confirms changes and reflects the saved role and status', async () => {
   fireEvent.click(button('تأیید تغییرات'))
   await screen.findByText('تغییرات ذخیره شد.')
   expect(patch).toHaveBeenCalledWith('/admin/users/8/', { role: 'RESEARCHER', account_status: 'inactive' })
-  expect(within(screen.getByRole('listitem')).getByText('پژوهشگر')).toBeVisible()
-  expect(within(screen.getByRole('listitem')).getByText('غیرفعال')).toBeVisible()
+  expect(within(button('ویرایش sara').closest('li')).getByText('پژوهشگر')).toBeVisible()
+  expect(within(button('ویرایش sara').closest('li')).getByText('غیرفعال')).toBeVisible()
 })
 
 it('keeps unsaved input and shows server field errors', async () => {
@@ -58,7 +58,7 @@ it('keeps unsaved input and shows server field errors', async () => {
   expect(screen.getByLabelText('وضعیت حساب')).toHaveValue('blocked')
   expect(patch).toHaveBeenCalledWith('/admin/users/8/', { account_status: 'blocked' })
   fireEvent.click(button('انصراف'))
-  expect(within(screen.getByRole('listitem')).getByText('فعال')).toBeVisible()
+  expect(within(button('ویرایش sara').closest('li')).getByText('فعال')).toBeVisible()
 })
 
 it('combines server filters, preserves them across pages and refreshes after a role change', async () => {
@@ -103,4 +103,20 @@ it('retries an unavailable API without displaying fabricated accounts', async ()
   failed = false
   fireEvent.click(button('تلاش دوباره'))
   await screen.findByRole('button', { name: 'ویرایش sara' })
+})
+
+it('pins the signed-in account once across pages and prevents self edits', async () => {
+  open('ADMIN', ({ page }) => ({ results: page === 1 ? [account, { ...account, id: '1', username: 'admin', role: 'ADMIN' }] : [account], next: page === 1 }))
+  await screen.findByText('حساب شما')
+  expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('admin')
+  expect(screen.queryByRole('button', { name: 'ویرایش admin' })).toBeNull()
+  fireEvent.click(button('بعدی'))
+  await screen.findByText('حساب شما')
+  expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('admin')
+  change('فیلتر نقش', 'MEMBER')
+  await screen.findByText('حساب شما')
+  expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('admin')
+  fireEvent.click(button('پاک کردن فیلترها'))
+  expect(screen.getByLabelText('فیلتر نقش')).toHaveValue('')
 })

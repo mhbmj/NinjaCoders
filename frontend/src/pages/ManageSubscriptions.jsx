@@ -1,6 +1,7 @@
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
-import { Search, UserRound } from 'lucide-react'
+import { Search, X, CreditCard, UsersRound, SearchX, RefreshCw, ArrowRightLeft } from 'lucide-react'
+import UserDirectory, { DirectoryHeader, Identity } from '../components/UserDirectory'
 import client from '../api/axiosClient'
 import { toPersianDigits } from '../utils/digits'
 import { SubscriptionStatus } from './Subscriptions'
@@ -44,64 +45,78 @@ async function allPages(url, params, signal) {
   }
 }
 
-function UserPicker({ select }) {
-  const [query, setQuery] = useState({ search: '', page: 1 })
+function Retry({ error, retry }) {
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-3 py-8">
+      <p role="alert" className={warning}>{error}</p>
+      <button className={secondary} onClick={retry}><RefreshCw size={16} />تلاش دوباره</button>
+    </div>
+  )
+}
+
+function UserPicker({ select, query, setQuery }) {
   const [result, setResult] = useState(null)
+  const [input, setInput] = useState(query.search)
+  const term = input.trim()
+  const pending = term !== query.search
+  useEffect(() => {
+    if (!pending) return
+    const timer = setTimeout(() => setQuery({ page: 1, search: term }), 250)
+    return () => clearTimeout(timer)
+  }, [term, pending, setQuery])
+
   useEffect(() => {
     const controller = new AbortController()
     client.get('/admin/users/', { params: query, signal: controller.signal }).then(({ data }) => {
-      if (!controller.signal.aborted) setResult({ users: rows(data), next: Boolean(data.next) })
+      if (!controller.signal.aborted) setResult({ query, users: rows(data), count: data.count, next: Boolean(data.next) })
     }).catch(error => {
-      if (!controller.signal.aborted) setResult({ error: message(error) })
+      if (!controller.signal.aborted) setResult({ query, error: message(error) })
     })
     return () => controller.abort()
   }, [query])
 
-  function load(page, search = query.search) {
-    setResult(null)
-    setQuery({ page, search })
+  const loading = pending || result?.query !== query
+  const clear = () => {
+    setInput('')
+    if (query.search) setQuery({ page: 1, search: '' })
   }
-
   return (
-    <div className="space-y-4">
-      <form className="flex gap-2" role="search" onSubmit={event => {
-        event.preventDefault()
-        load(1, event.currentTarget.elements.search.value.trim())
-      }}>
-        <input name="search" aria-label="جست‌وجوی کاربران" placeholder="نام کاربری یا ایمیل" className="glass-field min-w-0 flex-1" />
-        <button aria-label="جست‌وجو" className={primary}><Search size={19} /></button>
-      </form>
-      {!result ? <LoadingDots label="در حال دریافت کاربران…" /> : result.error ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p role="alert" className={warning}>{result.error}</p>
-          <button className={secondary} onClick={() => load(query.page)}>تلاش دوباره</button>
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-5 sm:px-6">
+        <div className="flex items-center gap-2">
+          <UsersRound size={20} className="text-indigo-700 dark:text-cyan-300" />
+          <h2 className="font-bold">انتخاب کاربر</h2>
+          {!loading && Number.isInteger(result.count) && <span className="text-sm text-slate-500 dark:text-slate-300">({toPersianDigits(result.count)})</span>}
         </div>
+        <form className="relative w-full sm:max-w-sm" role="search" onSubmit={event => {
+          event.preventDefault()
+          setQuery({ page: 1, search: term })
+        }}>
+          <input name="search" aria-label="جست‌وجوی کاربران" placeholder="جست‌وجوی نام کاربری یا ایمیل" className="glass-field px-11"
+            value={input} onChange={event => setInput(event.target.value)} />
+          <button aria-label="جست‌وجو" className="absolute inset-y-0 right-0 grid w-11 place-items-center text-indigo-700 dark:text-cyan-300"><Search size={19} /></button>
+          {input && <button type="button" aria-label="پاک کردن جست‌وجو" className="absolute inset-y-0 left-0 grid w-11 place-items-center" onClick={clear}><X size={16} /></button>}
+        </form>
+      </div>
+      <DirectoryHeader action="اشتراک" />
+      {loading ? <div className="py-10"><LoadingDots label="در حال دریافت کاربران…" /></div> : result.error ? (
+        <Retry error={result.error} retry={() => setQuery({ ...query })} />
       ) : (
         <>
-          {!result.users.length && <p>کاربری پیدا نشد.</p>}
-          <ul className="divide-y divide-slate-200 dark:divide-white/10">
-            {result.users.map(user => (
-              <li key={user.id}>
-                <button className="flex w-full items-center gap-3 rounded-xl px-2 py-4 text-start hover:bg-indigo-50 dark:hover:bg-white/5"
-                  aria-label={'انتخاب ' + user.username} onClick={() => select(user)}>
-                  <UserRound size={20} className="shrink-0 text-indigo-600 dark:text-cyan-300" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-bold"><bdi>{user.username}</bdi> {user.first_name} {user.last_name}</span>
-                    <bdi className="block truncate text-start text-sm text-slate-600 dark:text-slate-300">{user.email}</bdi>
-                  </span>
-                  <span className="text-sm font-bold text-indigo-700 dark:text-cyan-300">انتخاب</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {(result.next || query.page > 1) && <nav aria-label="صفحه‌بندی کاربران" className="flex items-center justify-between">
-            <button className={secondary} disabled={query.page === 1} onClick={() => load(query.page - 1)}>قبلی</button>
+          <UserDirectory accounts={result.users} select={select} />
+          {!result.users.length && <div role="status" className="flex flex-col items-center gap-3 py-12">
+            <SearchX size={32} className="text-slate-400" />
+            <p>کاربری پیدا نشد.</p>
+            {query.search && <button className={secondary} onClick={clear}>نمایش همهٔ کاربران</button>}
+          </div>}
+          {(result.next || query.page > 1) && <nav aria-label="صفحه‌بندی کاربران" className="flex items-center justify-between border-t border-slate-200 p-4 text-sm dark:border-white/10">
+            <button className={secondary} disabled={query.page === 1} onClick={() => setQuery({ ...query, page: query.page - 1 })}>قبلی</button>
             صفحهٔ {toPersianDigits(query.page)}
-            <button className={secondary} disabled={!result.next} onClick={() => load(query.page + 1)}>بعدی</button>
+            <button className={secondary} disabled={!result.next} onClick={() => setQuery({ ...query, page: query.page + 1 })}>بعدی</button>
           </nav>}
         </>
       )}
-    </div>
+    </>
   )
 }
 
@@ -186,23 +201,18 @@ function Account({ user, back }) {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0">
-          <h2 className="truncate text-lg font-bold"><bdi>{user.username}</bdi> {user.first_name} {user.last_name}</h2>
-          <bdi className="text-sm text-slate-600 dark:text-slate-300">{user.email}</bdi>
-        </div>
-        <button className={secondary} onClick={back} disabled={busy}>تغییر کاربر</button>
+    <div className="space-y-5 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-5 dark:border-white/10">
+        <h2 className="min-w-0 flex-1 text-lg"><Identity user={user} /></h2>
+        <button className={secondary} onClick={back} disabled={busy}><ArrowRightLeft size={16} />تغییر کاربر</button>
       </div>
       {success && <p role="status" className="font-bold text-emerald-700 dark:text-emerald-300">{success}</p>}
       {!result ? <LoadingDots label="در حال دریافت اشتراک…" /> : result.error ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p role="alert" className={warning}>{result.error}</p>
-          <button className={secondary} onClick={refresh}>تلاش دوباره</button>
-        </div>
+        <Retry error={result.error} retry={refresh} />
       ) : (
         <>
-          <div className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-5 dark:border-white/10 dark:bg-slate-800">
+          <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5 dark:border-white/10 dark:bg-slate-800">
+            <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-indigo-800 dark:text-cyan-300"><CreditCard size={18} />وضعیت اشتراک</h3>
             {current ? <SubscriptionStatus data={{ subscription: current }} /> : <p>برای این کاربر اشتراکی ثبت نشده است.</p>}
           </div>
           {current?.status !== 'scheduled' && (result.plans?.length ? (
@@ -229,7 +239,7 @@ function Account({ user, back }) {
               {operation.type === 'cancel' && <p className="text-sm">دسترسی مبتنی بر اشتراک قطع می‌شود. مجوزهای اختصاصی باقی می‌مانند.</p>}
               {operation.type === 'renew' && <p className="text-sm">{active ? 'مدت طرح به پایان اعتبار فعلی اضافه می‌شود.' : 'اعتبار جدید از زمان تمدید محاسبه می‌شود.'}</p>}
               <div className="flex flex-wrap gap-3">
-                <button className={primary} disabled={busy} onClick={submit}>
+                <button className={operation.type === 'cancel' ? 'glass-btn-danger' : primary} disabled={busy} onClick={submit}>
                   {busy ? <><LoadingDots inline /> در حال ثبت…</> : error ? 'تلاش دوباره' : 'تأیید ' + actions[operation.type]}
                 </button>
                 <button className={secondary} disabled={busy} onClick={() => { setOperation(null); setError('') }}>انصراف</button>
@@ -239,7 +249,7 @@ function Account({ user, back }) {
             <div className="flex flex-wrap gap-3">
               {!active && current?.status !== 'scheduled' && <button className={primary} disabled={!plan} onClick={() => confirm('activate')}>فعال‌سازی اشتراک</button>}
               {current && current.status !== 'scheduled' && <button className={active ? primary : secondary} disabled={!plan} onClick={() => confirm('renew')}>تمدید اشتراک</button>}
-              {active && <button className={secondary + ' ' + warning} onClick={() => confirm('cancel')}>لغو اشتراک</button>}
+              {active && <button className={'glass-btn-danger'} onClick={() => confirm('cancel')}>لغو اشتراک</button>}
               {error && <button className={secondary} onClick={refresh}>به‌روزرسانی اطلاعات</button>}
             </div>
           )}
@@ -251,10 +261,14 @@ function Account({ user, back }) {
 
 export default function ManageSubscriptions() {
   const [user, setUser] = useState(null)
+  const [query, setQuery] = useState({ search: '', page: 1 })
   return (
-    <section className="glass-card space-y-5 p-4 sm:p-7">
+    <section className="min-w-0 space-y-5">
       <h1 className="text-2xl font-black">مدیریت اشتراک‌ها</h1>
-      {user ? <Account key={user.id} user={user} back={() => setUser(null)} /> : <UserPicker select={setUser} />}
+      <div className="glass-card overflow-hidden">
+        {user ? <Account key={user.id} user={user} back={() => setUser(null)} /> :
+          <UserPicker select={setUser} query={query} setQuery={setQuery} />}
+      </div>
     </section>
   )
 }

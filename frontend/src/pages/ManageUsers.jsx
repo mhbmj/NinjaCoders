@@ -1,13 +1,12 @@
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Pencil, Search } from 'lucide-react'
+import { Search, RotateCcw, SearchX, CheckCircle2 } from 'lucide-react'
 import client from '../api/axiosClient'
-import { useAuth } from '../context/AuthContext'
+import UserDirectory, { DirectoryHeader } from '../components/UserDirectory'
+import { roles, states } from '../utils/accountLabels'
 import { toPersianDigits } from '../utils/digits'
 
-const roles = { ADMIN: 'مدیر کل', LIBRARIAN: 'کتابدار', MEMBER: 'عضو عادی', RESEARCHER: 'پژوهشگر', GUEST: 'مهمان' }
-const states = { active: 'فعال', inactive: 'غیرفعال', blocked: 'مسدود' }
 const fields = [
   ['role', 'نقش', roles],
   ['account_status', 'وضعیت حساب', states],
@@ -50,7 +49,7 @@ function Editor({ account, cancel, saved }) {
   }
 
   return (
-    <div className="mt-3 space-y-4 rounded-2xl bg-indigo-50/80 p-4 dark:bg-slate-800">
+    <div className="mx-4 mb-4 space-y-4 rounded-xl border border-indigo-200 bg-indigo-50/60 p-4 dark:border-indigo-400/30 dark:bg-slate-800 sm:mx-6">
       {step === 'edit' ? (
         <div className="grid gap-4 sm:grid-cols-2">
           {fields.map(([key, label, options]) => (
@@ -93,7 +92,6 @@ function Editor({ account, cancel, saved }) {
 }
 
 function UserList({ page, search, role, statusFilter, navigate }) {
-  const { user } = useAuth()
   const [result, setResult] = useState(null)
   const [editing, setEditing] = useState(null)
   const [success, setSuccess] = useState(false)
@@ -122,7 +120,7 @@ function UserList({ page, search, role, statusFilter, navigate }) {
 
   if (!result) return <LoadingDots label="در حال دریافت کاربران…" />
   if (result.error) return (
-    <div className="flex flex-wrap items-center gap-3">
+    <div className="flex flex-wrap items-center justify-center gap-3 p-6">
       <p role="alert" className={alert}>{result.error}</p>
       <button className={secondary} onClick={() => { setResult(null); setAttempt(attempt + 1) }}>تلاش دوباره</button>
     </div>
@@ -130,44 +128,29 @@ function UserList({ page, search, role, statusFilter, navigate }) {
 
   return (
     <>
-      {success && <p role="status" className="text-emerald-700 dark:text-emerald-300">تغییرات ذخیره شد.</p>}
-      {!result.rows.length && <p role="status">کاربری پیدا نشد.</p>}
-      <ul className="divide-y divide-slate-200 text-sm dark:divide-white/10">
-        {result.rows.map(account => (
-          <li key={account.id} className="py-4">
-            <div className="grid grid-cols-2 items-center gap-3 md:grid-cols-[minmax(0,1fr)_7rem_6rem_6rem]">
-              <div className="col-span-2 min-w-0 md:col-span-1">
-                <p className="truncate font-bold"><bdi>{account.username}</bdi> {account.first_name} {account.last_name}</p>
-                <p className="truncate text-slate-600 dark:text-slate-300"><bdi>{account.email}</bdi></p>
-              </div>
-              <span>{roles[account.role] || 'نامشخص'}</span>
-              <span className="w-fit rounded-full bg-slate-100 px-3 py-1 dark:bg-slate-800">{states[account.account_status] || 'نامشخص'}</span>
-              {account.id === user?.id ? <span>حساب شما</span> :
-                <button aria-label={'ویرایش ' + account.username} className={secondary + ' inline-flex items-center justify-center gap-2'}
-                  disabled={editing !== null} onClick={() => { setSuccess(false); setEditing(account.id) }}>
-                  <Pencil size={15} />ویرایش
-                </button>}
-            </div>
-            {editing === account.id && <Editor account={account} cancel={() => setEditing(null)} saved={updated => {
-              if ((role && updated.role !== role) || (statusFilter && updated.account_status !== statusFilter)) {
-                setEditing(null)
-                setSuccess(true)
-                if (page > 1 && result.rows.length === 1) navigate(page - 1)
-                else {
-                  setResult(null)
-                  setAttempt(value => value + 1)
-                }
-                return
-              }
-              setResult({ ...result, rows: result.rows.map(row => row.id === updated.id ? updated : row) })
-              setEditing(null)
-              setSuccess(true)
-            }} />}
-          </li>
-        ))}
-      </ul>
+      {success && <p role="status" className="flex items-center gap-2 px-6 py-3 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 size={17} />تغییرات ذخیره شد.</p>}
+      <UserDirectory accounts={result.rows} editing={editing} edit={id => { setSuccess(false); setEditing(id) }}>
+        {account => <Editor account={account} cancel={() => setEditing(null)} saved={updated => {
+          if ((role && updated.role !== role) || (statusFilter && updated.account_status !== statusFilter)) {
+            setEditing(null)
+            setSuccess(true)
+            if (page > 1 && result.rows.length === 1) navigate(page - 1)
+            else {
+              setResult(null)
+              setAttempt(value => value + 1)
+            }
+            return
+          }
+          setResult({ ...result, rows: result.rows.map(row => row.id === updated.id ? updated : row) })
+          setEditing(null)
+          setSuccess(true)
+        }} />}
+      </UserDirectory>
+      {!result.rows.length && <p role="status" className="flex flex-col items-center gap-3 py-10 text-slate-600 dark:text-slate-300">
+        <SearchX size={32} />کاربری پیدا نشد.
+      </p>}
       {(page > 1 || result.next) && (
-        <nav className="flex items-center justify-between" aria-label="صفحه‌بندی کاربران">
+        <nav className="flex items-center justify-between border-t border-slate-200 p-4 text-sm dark:border-white/10" aria-label="صفحه‌بندی کاربران">
           <button className={secondary} disabled={page === 1 || editing !== null} onClick={() => navigate(page - 1)}>قبلی</button>
           صفحهٔ {toPersianDigits(page)}
           <button className={secondary} disabled={!result.next || editing !== null} onClick={() => navigate(page + 1)}>بعدی</button>
@@ -183,27 +166,40 @@ export default function ManageUsers() {
   const search = params.get('search') || ''
   const role = Object.hasOwn(roles, params.get('role')) ? params.get('role') : ''
   const statusFilter = Object.hasOwn(states, params.get('account_status')) ? params.get('account_status') : ''
+  function filter(form) {
+    const values = new FormData(form)
+    values.set('search', values.get('search').trim())
+    setParams(Object.fromEntries([...values].filter(([, value]) => value)))
+  }
+
   return (
-    <section className="glass-card space-y-5 p-4 sm:p-7">
+    <section className="min-w-0 space-y-5">
       <h1 className="text-2xl font-black">مدیریت کاربران</h1>
-      <form key={'filters-' + params.toString()} className="grid grid-cols-2 gap-2 md:grid-cols-[minmax(0,1fr)_9rem_9rem_auto]" role="search" onSubmit={event => {
-        event.preventDefault()
-        const values = new FormData(event.currentTarget)
-        values.set('search', values.get('search').trim())
-        setParams(Object.fromEntries([...values].filter(([, value]) => value)))
-      }}>
-        <input name="search" aria-label="جست‌وجوی کاربران" placeholder="نام کاربری یا ایمیل" defaultValue={search} className="glass-field col-span-2 min-w-0 md:col-span-1" />
-        {fields.map(([key, label, options]) => (
-          <select key={key} name={key} aria-label={'فیلتر ' + label} className="glass-field min-w-0 !px-2"
-            defaultValue={key === 'role' ? role : statusFilter}>
-            <option value="">{key === 'role' ? 'همهٔ نقش‌ها' : 'همهٔ وضعیت‌ها'}</option>
-            {Object.entries(options).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-          </select>
-        ))}
-        <button className="glass-btn-primary col-span-2 md:col-span-1" aria-label="جست‌وجو"><Search size={19} /></button>
-      </form>
-      <UserList key={params.toString()} page={page} search={search} role={role} statusFilter={statusFilter}
-        navigate={next => setParams({ ...Object.fromEntries(params), page: String(next) })} />
+      <div className="glass-card overflow-hidden">
+        <form key={'filters-' + params.toString()} className="grid grid-cols-2 items-center gap-3 px-4 py-5 sm:px-6 md:grid-cols-[minmax(0,1fr)_9rem_9rem]" role="search" onSubmit={event => {
+          event.preventDefault()
+          filter(event.currentTarget)
+        }}>
+          <div className="relative col-span-2 min-w-0 md:col-span-1">
+            <input name="search" aria-label="جست‌وجوی کاربران" placeholder="جست‌وجوی نام کاربری یا ایمیل" defaultValue={search} className="glass-field pr-11" />
+            <button aria-label="جست‌وجو" className="absolute inset-y-0 right-0 grid w-11 place-items-center text-indigo-700 dark:text-cyan-300"><Search size={19} /></button>
+          </div>
+          {fields.map(([key, label, options]) => (
+            <select key={key} name={key} aria-label={'فیلتر ' + label} className="glass-field min-w-0 !px-2 dark:[color-scheme:dark]"
+              onChange={event => filter(event.currentTarget.form)} defaultValue={key === 'role' ? role : statusFilter}>
+              <option value="">{key === 'role' ? 'همهٔ نقش‌ها' : 'همهٔ وضعیت‌ها'}</option>
+              {Object.entries(options).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select>
+          ))}
+          {(search || role || statusFilter) && <button type="button" onClick={() => setParams({})}
+            className="col-span-full flex w-fit items-center gap-2 text-sm font-bold text-indigo-700 dark:text-cyan-300">
+            <RotateCcw size={15} />پاک کردن فیلترها
+          </button>}
+        </form>
+        <DirectoryHeader action="عملیات" />
+        <UserList key={params.toString()} page={page} search={search} role={role} statusFilter={statusFilter}
+          navigate={next => setParams({ ...Object.fromEntries(params), page: String(next) })} />
+      </div>
     </section>
   )
 }

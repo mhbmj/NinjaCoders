@@ -1,3 +1,4 @@
+import PersianDateTime from '../components/PersianDateTime'
 import LoadingDots from '../components/LoadingDots'
 import ConfirmDialog from '../components/ConfirmDialog'
 import React, { useEffect, useRef, useState } from 'react'
@@ -93,7 +94,7 @@ function describe(row, kind) {
 }
 
 function format(date) {
-  return new Date(date).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' })
+  return new Date(date).toLocaleString('fa-IR-u-ca-persian', { dateStyle: 'short', timeStyle: 'short' })
 }
 
 function statusOf(row) {
@@ -104,11 +105,39 @@ function statusOf(row) {
   return 'فعال'
 }
 
+function rangeError({ start_date, end_date }, now = new Date()) {
+  if (!end_date || end_date > (start_date ?? now)) return ''
+  return start_date ? 'تاریخ و ساعت پایان اعتبار باید بعد از شروع اعتبار باشد.'
+    : 'وقتی شروع اعتبار خالی است، تاریخ و ساعت پایان باید در آینده باشد.'
+}
+
+function dateErrors(data) {
+  const fields = data?.errors ?? data
+  const errors = {}
+  for (const [key, label] of [['start_date', 'شروع'], ['end_date', 'پایان']]) {
+    const raw = fields?.[key]
+    const text = Array.isArray(raw) ? raw[0] : raw
+    if (text) errors[key] = typeof text === 'string' && /[آ-ی]/.test(text)
+      ? text : 'تاریخ یا ساعت ' + label + ' اعتبار معتبر نیست.'
+  }
+  return errors
+}
+
 export default function ManagePermissions() {
   const { rows, controls, load } = useList(endpoint)
   const [confirm, setConfirm] = useState(null)
   const [feedback, setFeedback] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [dates, setDates] = useState({})
+  const [errors, setErrors] = useState({})
+
+  function changeDate(key, date) {
+    const next = { ...dates, [key]: date }
+    setDates(next)
+    setFeedback(null)
+    setErrors({ ...errors, [key]: '', range: rangeError(next) })
+  }
+
   const [formKey, setFormKey] = useState(0)
   const lock = useRef(false)
 
@@ -120,12 +149,18 @@ export default function ManagePermissions() {
     try {
       if (id) await client.post(endpoint + id + '/revoke/')
       else await client.post(endpoint, body)
-      if (!id) setFormKey(key => key + 1)
+      if (!id) {
+        setDates({})
+        setErrors({})
+        setFormKey(key => key + 1)
+      }
       setConfirm(null)
       setFeedback({ text: id ? 'مجوز لغو شد.' : 'مجوز ثبت شد.' })
       load(1)
     } catch (error) {
-      setFeedback({ error: true, text: message(error) })
+      const fieldErrors = !id && dateErrors(error.response?.data)
+      if (fieldErrors && Object.keys(fieldErrors).length) setErrors(fieldErrors)
+      else setFeedback({ error: true, text: message(error) })
     } finally {
       lock.current = false
       setBusy(false)
@@ -140,13 +175,14 @@ export default function ManagePermissions() {
       const key = kind + '_id'
       if (body[key]) body[key] = Number(body[key])
     }
-    const start = body.start_date ? new Date(body.start_date) : new Date()
-    const end = body.end_date ? new Date(body.end_date) : null
-    if (end && end <= start) {
-      setFeedback({ error: true, text: 'پایان اعتبار باید بعد از شروع باشد.' })
+    const now = new Date()
+    const range = rangeError(dates, now)
+    if (range) {
+      setErrors({ ...errors, range })
       return
     }
-    save(null, { ...body, start_date: start.toISOString(), end_date: end?.toISOString() ?? null })
+    setErrors({})
+    save(null, { ...body, start_date: (dates.start_date ?? now).toISOString(), end_date: dates.end_date?.toISOString() ?? null })
   }
 
   return <div className="space-y-5">
@@ -162,8 +198,10 @@ export default function ManagePermissions() {
               {Object.entries(operations).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
             </select>
           </label>
-          <label className="min-w-0">شروع اعتبار<input className={field} type="datetime-local" name="start_date" /></label>
-          <label className="min-w-0">پایان اعتبار<input className={field} type="datetime-local" name="end_date" /></label>
+          <PersianDateTime label="شروع اعتبار" value={dates.start_date} error={errors.start_date}
+            onChange={date => changeDate('start_date', date)} />
+          <PersianDateTime label="پایان اعتبار" value={dates.end_date} error={errors.range || errors.end_date}
+            onChange={date => changeDate('end_date', date)} />
           <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
             <p className="text-xs leading-6 text-slate-600 dark:text-slate-300">با خالی گذاشتن تاریخ‌ها، مجوز از همین لحظه و بدون انقضا فعال می‌شود.</p>
             <button className="glass-btn-primary min-h-11 px-6 disabled:opacity-50">{busy && confirm === null && <LoadingDots inline />} اعطای مجوز</button>
