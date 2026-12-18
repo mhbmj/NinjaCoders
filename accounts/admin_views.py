@@ -1,11 +1,13 @@
 from django.contrib.auth import get_user_model
 from django.db.models import Q
+from django.shortcuts import get_object_or_404
 from rest_framework import generics
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from .admin_serializers import AdminUserSerializer
+from .admin_serializers import AdminUserSerializer, AdminUserUpdateSerializer
 from .permissions import IsAdminUser
 
 User = get_user_model()
@@ -62,3 +64,41 @@ class AdminUserListView(generics.ListAPIView):
                 Q(username__icontains=search) | Q(email__icontains=search)
             )
         return queryset
+
+
+class AdminUserDetailView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
+    def patch(self, request, pk):
+        user = get_object_or_404(User, pk=pk)
+
+        if user.pk == request.user.pk:
+            return Response(
+                {
+                    "detail": "مدیر نمی‌تواند نقش یا وضعیت حساب خودش را تغییر دهد.",
+                    "code": "cannot_modify_self",
+                },
+                status=400,
+            )
+
+        serializer = AdminUserUpdateSerializer(user, data=request.data, partial=True)
+        if not serializer.is_valid():
+            return Response(
+                {
+                    "detail": "ورودی نامعتبر است.",
+                    "code": "validation_error",
+                    "errors": serializer.errors,
+                },
+                status=400,
+            )
+        if not serializer.validated_data:
+            return Response(
+                {
+                    "detail": "هیچ فیلد قابل تغییری ارسال نشده است.",
+                    "code": "empty_update",
+                },
+                status=400,
+            )
+
+        serializer.save()
+        return Response(AdminUserSerializer(user).data)

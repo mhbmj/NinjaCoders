@@ -21,3 +21,16 @@ class AdminUserSerializer(serializers.ModelSerializer):
             "last_login",
         )
         read_only_fields = fields
+
+
+class AdminUserUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ("role", "account_status")
+
+    def validate_role(self, value):
+        if value == User.Role.GUEST:
+            raise serializers.ValidationError(
+                "نقش GUEST قابل تخصیص به حساب کاربری نیست."
+            )
+        return value
