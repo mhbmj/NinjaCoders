@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, SlidersHorizontal, X } from 'lucide-react'
-import { readFilters } from '../api/catalog'
+import { multiFilterKeys, readFilters } from '../api/catalog'
 import useLookupOptions from '../hooks/useLookupOptions'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import { LANGUAGE_OPTIONS } from '../utils/resourceValidation'
@@ -53,6 +53,15 @@ function dateError(from, to) {
     : from && to && Number(from) > Number(to) ? 'سال شروع باید کوچک‌تر یا مساوی سال پایان باشد.' : ''
 }
 
+function removeOption(filters, key, value) {
+  const next = { ...filters }
+  const remaining = multiFilterKeys.includes(key) ? filters[key].filter(item => item !== value) : []
+  if (remaining.length) next[key] = remaining
+  else delete next[key]
+  if (!next.year_from && !next.year_to) delete next.calendar_type
+  return next
+}
+
 function FilterForm({ sidebar, filters, lookups, close, apply }) {
   const [expanded, setExpanded] = useState(null)
   const [draft, setDraft] = useState(null)
@@ -61,11 +70,13 @@ function FilterForm({ sidebar, filters, lookups, close, apply }) {
   const error = dateError(from, to)
 
   function change(event) {
-    const { name, value } = event.target
-    const next = { ...filters }
-    if (value) next[name] = value
-    else delete next[name]
-    apply(next)
+    const { name, value, checked } = event.target
+    if (!value || !checked) {
+      apply(removeOption(filters, name, value))
+      return
+    }
+    const selected = multiFilterKeys.includes(name) ? [...(filters[name] || []), value] : value
+    apply({ ...filters, [name]: selected })
   }
 
   function changeDate(event) {
@@ -107,15 +118,20 @@ function FilterForm({ sidebar, filters, lookups, close, apply }) {
           const choices = lookup?.options ?? fixedOptions[name]
           const isDate = name === 'calendar_type'
           const label = isDate ? 'سال انتشار' : labels[name]
+          const multiple = multiFilterKeys.includes(name)
           const value = values[name] || ''
+          const selected = multiple ? filters[name] || [] : [value]
           const summary = isDate
             ? ['year_from', 'year_to'].filter(key => values[key]).map(key => labels[key] + ' ' + toPersianDigits(values[key])).join(' ')
+            : multiple ? (selected.length ? toPersianDigits(selected.length) + ' انتخاب' : '')
             : choices[value] || toPersianDigits(value)
           const isOpen = expanded === name
           const unavailable = lookup && !Object.keys(choices).length
           const options = Object.entries(choices)
-          if (value && !choices[value]) options.unshift([value, toPersianDigits(value)])
-          if (!isDate && options.length) options.unshift(['', name === 'sort' ? 'پیش‌فرض' : 'همه'])
+          for (const id of selected) {
+            if (id && !Object.hasOwn(choices, id)) options.unshift([id, toPersianDigits(id)])
+          }
+          if (name === 'sort') options.unshift(['', 'پیش‌فرض'])
           return (
             <div key={name}>
               <button type="button" aria-expanded={isOpen} aria-controls={'options-' + name}
@@ -129,10 +145,10 @@ function FilterForm({ sidebar, filters, lookups, close, apply }) {
                 {unavailable && <p role="status" className="py-2 text-xs text-slate-600 dark:text-slate-300">
                   {lookup.status === 'loading' ? 'در حال دریافت…' : 'فعلاً گزینه‌ای در دسترس نیست.'}
                 </p>}
-                <div role="radiogroup" aria-label={labels[name]} className={isDate ? 'flex gap-4' : 'lg:max-h-80 lg:overflow-y-auto'}>
+                <div role={multiple ? 'group' : 'radiogroup'} aria-label={labels[name]} className={isDate ? 'flex gap-4' : 'lg:max-h-80 lg:overflow-y-auto'}>
                   {options.map(([id, title]) => (
                     <label key={id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 hover:bg-slate-100 has-[:checked]:font-bold has-[:checked]:text-indigo-700 dark:hover:bg-white/5 dark:has-[:checked]:text-cyan-300">
-                      <input type="radio" name={name} value={id} checked={value === id} onChange={isDate ? changeDate : change}
+                      <input type={multiple ? 'checkbox' : 'radio'} name={name} value={id} checked={selected.includes(id)} onChange={isDate ? changeDate : change}
                         className="size-4 shrink-0 accent-indigo-700 dark:accent-cyan-300" />
                       <span className="break-words">{title}</span>
                     </label>
@@ -166,7 +182,9 @@ function FilterLayout({ params, sidebar, open, close, apply, children }) {
     collection: useChoices('/collections/'),
   }
   const form = <FilterForm sidebar={sidebar} filters={filters} lookups={lookups} close={close} apply={apply} />
-  const chips = Object.entries(filters).filter(([key]) => key !== 'calendar_type')
+  const chips = Object.entries(filters)
+    .filter(([key]) => key !== 'calendar_type')
+    .flatMap(([key, value]) => [value].flat().map(item => [key, item]))
   return (
     <div dir="rtl" className="lg:grid lg:grid-cols-[19rem_minmax(0,1fr)] lg:items-start lg:gap-6">
       {sidebar ? (
@@ -182,12 +200,8 @@ function FilterLayout({ params, sidebar, open, close, apply, children }) {
               const calendar = key.startsWith('year_') ? fixedOptions.calendar_type[filters.calendar_type] : ''
               const label = [labels[key], text, calendar].filter(Boolean).join(' ')
               return (
-                <button key={key} aria-label={`حذف ${label}`} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-blue-300 bg-blue-50 px-4 text-blue-800 shadow-sm transition-colors hover:border-blue-400 hover:bg-blue-100 dark:border-blue-400/50 dark:bg-blue-500/25 dark:text-blue-100 dark:hover:bg-blue-500/35" onClick={() => {
-                  const next = { ...filters }
-                  delete next[key]
-                  if (!next.year_from && !next.year_to) delete next.calendar_type
-                  apply(next)
-                }}>
+                <button key={key + '-' + value} aria-label={`حذف ${label}`} className="inline-flex min-h-10 items-center gap-2 rounded-full border border-blue-300 bg-blue-50 px-4 text-blue-800 shadow-sm transition-colors hover:border-blue-400 hover:bg-blue-100 dark:border-blue-400/50 dark:bg-blue-500/25 dark:text-blue-100 dark:hover:bg-blue-500/35"
+                  onClick={() => apply(removeOption(filters, key, value))}>
                   {label}<X size={15} aria-hidden="true" />
                 </button>
               )

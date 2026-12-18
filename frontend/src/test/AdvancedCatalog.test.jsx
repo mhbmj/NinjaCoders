@@ -1,4 +1,5 @@
 import React from 'react'
+import axios from 'axios'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
@@ -36,7 +37,7 @@ const click = name => fireEvent.click(screen.getByRole('button', { name }))
 const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const choose = (label, option) => {
   click(label)
-  fireEvent.click(screen.getByRole('radio', { name: option }))
+  fireEvent.click(screen.getByRole(['مرتب‌سازی', 'سال انتشار'].includes(label) ? 'radio' : 'checkbox', { name: option }))
 }
 const lastRequest = () => axiosClient.get.mock.calls.filter(([url]) => url === '/resources/').at(-1)[1].params
 
@@ -57,10 +58,10 @@ it('searches after one Persian character and restores the filtered list on clear
   change('جست‌وجو در منابع', 'س')
   expect(await screen.findByText('سمفونی')).toBeVisible()
   expect(input).toHaveFocus()
-  expect(lastRequest()).toEqual({ search: 'س', page: 1, language: 'fa' })
+  expect(lastRequest()).toEqual({ search: 'س', page: 1, language: ['fa'] })
   change('جست‌وجو در منابع', '')
   expect(await screen.findByText('کیمیاگر')).toBeVisible()
-  expect(lastRequest()).toEqual({ search: '', page: 1, language: 'fa' })
+  expect(lastRequest()).toEqual({ search: '', page: 1, language: ['fa'] })
 })
 
 it('combines rapid keystrokes while preserving instant filter choices', async () => {
@@ -72,13 +73,13 @@ it('combines rapid keystrokes while preserving instant filter choices', async ()
   change('جست‌وجو در منابع', 'سرو')
   await waitFor(() => expect(lastRequest().search).toBe('سرو'))
   expect(axiosClient.get.mock.calls.filter(([url]) => url === '/resources/')).toHaveLength(3)
-  expect(screen.getByRole('radio', { name: 'فارسی' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'فارسی' })).toBeChecked()
 })
 
 it('combines filters with the query, paginates and restores them on return from details', async () => {
   openDesktopCatalog('/resources?page=3')
   click('دسته‌بندی')
-  fireEvent.click(await screen.findByRole('radio', { name: 'ادبیات' }))
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'ادبیات' }))
   change('جست‌وجو در منابع', '  کتاب  ')
   choose('برچسب', 'سفر')
   choose('مجموعه', 'رمان‌ها')
@@ -90,8 +91,8 @@ it('combines filters with the query, paginates and restores them on return from 
   change('تا سال', '١٤٠۵')
   choose('مرتب‌سازی', 'عنوان')
   await screen.findByText('کیمیاگر')
-  const expected = { search: 'کتاب', page: 1, category: '3', tag: '5', collection: '6',
-    language: 'fa', file_type: 'pdf', access_policy: 'public', year_from: '1400',
+  const expected = { search: 'کتاب', page: 1, category: ['3'], tag: ['5'], collection: ['6'],
+    language: ['fa'], file_type: ['pdf'], access_policy: ['public'], year_from: '1400',
     year_to: '1405', calendar_type: 'jalali', sort: 'title' }
   expect(lastRequest()).toEqual(expected)
   click('بعدی')
@@ -102,12 +103,12 @@ it('combines filters with the query, paginates and restores them on return from 
   expect(lastRequest()).toEqual({ ...expected, page: 2 })
   click('حذف زبان فارسی')
   await screen.findByText('کیمیاگر')
-  expect(lastRequest()).toMatchObject({ page: 1, category: '3', file_type: 'pdf' })
+  expect(lastRequest()).toMatchObject({ page: 1, category: ['3'], file_type: ['pdf'] })
   expect(lastRequest()).not.toHaveProperty('language')
   click('پاک کردن فیلترها')
   await screen.findByText('کیمیاگر')
   click('دسته‌بندی')
-  expect(screen.getByRole('radio', { name: 'همه' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'ادبیات' })).not.toBeChecked()
   expect(lastRequest()).toEqual({ page: 1, search: 'کتاب' })
 })
 
@@ -141,17 +142,17 @@ it('applies mobile filters immediately and keeps the sheet open until dismissed'
   click('جست‌وجوی پیشرفته')
   expect(screen.getByRole('dialog')).toBeVisible()
   choose('زبان', 'انگلیسی')
-  await waitFor(() => expect(lastRequest()).toMatchObject({ language: 'en' }))
+  await waitFor(() => expect(lastRequest()).toMatchObject({ language: ['en'] }))
   click('قالب فایل')
-  expect(screen.queryByRole('radio', { name: 'انگلیسی' })).toBeNull()
+  expect(screen.queryByRole('checkbox', { name: 'انگلیسی' })).toBeNull()
   click('زبان')
-  expect(screen.getByRole('radio', { name: 'انگلیسی' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'انگلیسی' })).toBeChecked()
   click('بستن فیلترها')
   click('جست‌وجوی پیشرفته')
   click('زبان')
-  expect(screen.getByRole('radio', { name: 'انگلیسی' })).toBeChecked()
-  fireEvent.click(screen.getByRole('radio', { name: 'فارسی' }))
-  await waitFor(() => expect(lastRequest()).toMatchObject({ language: 'fa' }))
+  expect(screen.getByRole('checkbox', { name: 'انگلیسی' })).toBeChecked()
+  fireEvent.click(screen.getByRole('checkbox', { name: 'فارسی' }))
+  await waitFor(() => expect(lastRequest()).toMatchObject({ language: ['en', 'fa'] }))
   click('بستن فیلترها')
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(document.body.style.overflow).toBe('')
@@ -183,12 +184,66 @@ it('updates results instantly without collapsing the desktop filter or losing fo
   await screen.findByText('کیمیاگر')
   expect(screen.queryByText('اعمال فیلترها')).toBeNull()
   click('زبان')
-  const radio = screen.getByRole('radio', { name: 'انگلیسی' })
-  radio.focus()
-  fireEvent.click(radio)
-  await waitFor(() => expect(lastRequest()).toMatchObject({ language: 'en', page: 1 }))
+  const checkbox = screen.getByRole('checkbox', { name: 'انگلیسی' })
+  checkbox.focus()
+  fireEvent.click(checkbox)
+  await waitFor(() => expect(lastRequest()).toMatchObject({ language: ['en'], page: 1 }))
   expect(screen.queryByText('کیمیاگر')).toBeNull()
-  expect(radio).toHaveFocus()
-  fireEvent.click(screen.getByRole('radio', { name: 'همه' }))
+  expect(checkbox).toHaveFocus()
+  fireEvent.click(checkbox)
   expect(await screen.findByText('کیمیاگر')).toBeVisible()
+})
+
+it('sends repeated keys without brackets, preserves both values on navigation and removes one chip', async () => {
+  openDesktopCatalog('/resources?page=3&language=en&language=en')
+  await screen.findByText('کیمیاگر')
+  choose('زبان', 'عربی')
+  expect(screen.getByRole('button', { name: 'زبان' })).toHaveTextContent('۲ انتخاب')
+  choose('قالب فایل', 'PDF')
+  await screen.findByText('کیمیاگر')
+  const config = axiosClient.get.mock.calls.filter(([url]) => url === '/resources/').at(-1)[1]
+  const url = new URL(axios.getUri({ ...config, url: 'https://example.test/resources/' }))
+  expect(url.searchParams.getAll('language')).toEqual(['en', 'ar'])
+  expect(url.searchParams.getAll('file_type')).toEqual(['pdf'])
+  expect(url.searchParams.get('page')).toBe('1')
+  click('بعدی')
+  fireEvent.click(await screen.findByText('کیمیاگر'))
+  fireEvent.click(await screen.findByRole('link', { name: 'بازگشت به کاتالوگ' }))
+  await screen.findByText('کیمیاگر')
+  expect(lastRequest()).toMatchObject({ language: ['en', 'ar'], file_type: ['pdf'], page: 2 })
+  click('حذف زبان انگلیسی')
+  await screen.findByText('کیمیاگر')
+  expect(lastRequest()).toMatchObject({ language: ['ar'], file_type: ['pdf'], page: 1 })
+  click('زبان')
+  expect(screen.getByRole('checkbox', { name: 'عربی' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'انگلیسی' })).not.toBeChecked()
+})
+
+it('matches either language and requires PDF on the development API', async () => {
+  const results = ['en', 'ar', 'fa', 'en'].map((language, id) => ({
+    ...book, id: id + 1, title: 'اثر ' + id, language, file_type: id === 3 ? 'epub' : 'pdf', file_hash: String(id),
+  }))
+  openCatalog('/resources?language=en&language=ar&file_type=pdf', () => ({ results, count: 4 }))
+  expect(await screen.findByText('۲ عنوان')).toBeVisible()
+  expect(screen.getByText('اثر 0')).toBeVisible()
+  expect(screen.getByText('اثر 1')).toBeVisible()
+  expect(screen.queryByText('اثر 2')).toBeNull()
+  expect(screen.queryByText('اثر 3')).toBeNull()
+})
+
+it('keeps multi-select choices for all six groups during live search and clears them together', async () => {
+  openDesktopCatalog('/resources?category=3&category=4&tag=5&tag=7&collection=6&collection=8&language=en&language=ar&file_type=pdf&file_type=epub&access_policy=public&access_policy=members')
+  await screen.findByText('کیمیاگر')
+  for (const label of ['دسته‌بندی', 'برچسب', 'مجموعه', 'زبان', 'قالب فایل', 'نوع دسترسی']) {
+    click(label)
+    expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(2)
+  }
+  change('جست‌وجو در منابع', 'س')
+  await waitFor(() => expect(lastRequest()).toEqual({
+    page: 1, search: 'س', category: ['3', '4'], tag: ['5', '7'], collection: ['6', '8'],
+    language: ['en', 'ar'], file_type: ['pdf', 'epub'], access_policy: ['public', 'members'],
+  }))
+  click('پاک کردن فیلترها')
+  await waitFor(() => expect(lastRequest()).toEqual({ page: 1, search: 'س' }))
+  expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0)
 })
