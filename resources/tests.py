@@ -237,6 +237,7 @@ class ResourceAPITests(APITestCase):
         )
 
         self.list_url = reverse("resource-list-create")
+        self.draft_url = reverse("resource-draft-create")
 
     def create_resource(self, title, file_hash, status):
         return DigitalResource.objects.create(
@@ -253,6 +254,37 @@ class ResourceAPITests(APITestCase):
             access_policy=DigitalResource.AccessPolicy.PUBLIC,
             created_by=self.librarian
         )
+
+    def attach_valid_file(self, resource):
+        """
+        Attach a real PDF to a resource so the publish endpoint
+        can verify that the file exists in storage.
+        """
+        content = create_valid_pdf()
+
+        uploaded_file = SimpleUploadedFile(
+            "publish_test.pdf",
+            content,
+            content_type="application/pdf"
+        )
+
+        resource.file_hash = calculate_file_hash(uploaded_file)
+        resource.file_type = DigitalResource.FileType.PDF
+        resource.file_size = len(content)
+
+        resource.file_path.save(
+            "publish_test.pdf",
+            ContentFile(content),
+            save=False
+        )
+
+        resource.save()
+
+        return resource
+
+    # ---------------------------------------------------------
+    # Existing resource API tests
+    # ---------------------------------------------------------
 
     def test_anonymous_user_sees_only_published_resources(self):
         response = self.client.get(self.list_url)
@@ -406,11 +438,7 @@ class ResourceAPITests(APITestCase):
                     title="New Test Book"
                 )
 
-                self.assertEqual(
-                    resource.authors.count(),
-                    1
-                )
-
+                self.assertEqual(resource.authors.count(), 1)
                 self.assertEqual(
                     resource.authors.first(),
                     self.author
@@ -509,6 +537,366 @@ class ResourceAPITests(APITestCase):
             archived_resource.status,
             DigitalResource.Status.ARCHIVED
         )
+
+    # ---------------------------------------------------------
+    # Draft creation API tests
+    # ---------------------------------------------------------
+
+    def test_librarian_can_create_empty_draft(self):
+        self.client.force_authenticate(user=self.librarian)
+
+        response = self.client.post(
+            self.draft_url,
+            {},
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+        draft = DigitalResource.objects.get(
+            id=response.data["id"]
+        )
+
+        self.assertEqual(
+            draft.status,
+            DigitalResource.Status.DRAFT
+        )
+        self.assertEqual(draft.created_by, self.librarian)
+        self.assertEqual(draft.title, "")
+        self.assertIsNone(draft.category)
+        self.assertIsNone(draft.publisher)
+        self.assertFalse(draft.file_path)
+
+    def test_librarian_can_create_draft_with_partial_information(self):
+        self.client.force_authenticate(user=self.librarian)
+
+        response = self.client.post(
+            self.draft_url,
+            {
+                "title": "My Incomplete Book",
+                "language": "en",
+            },
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+        draft = DigitalResource.objects.get(
+            id=response.data["id"]
+        )
+
+        self.assertEqual(draft.title, "My Incomplete Book")
+        self.assertEqual(draft.language, "en")
+        self.assertEqual(
+            draft.status,
+            DigitalResource.Status.DRAFT
+        )
+
+    def test_member_cannot_create_draft(self):
+        self.client.force_authenticate(user=self.member)
+
+        response = self.client.post(
+            self.draft_url,
+            {},
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            DigitalResource.objects.filter(
+                created_by=self.member
+            ).count(),
+            0
+        )
+
+    def test_draft_status_cannot_be_overridden_by_request_data(self):
+        self.client.force_authenticate(user=self.librarian)
+
+        response = self.client.post(
+            self.draft_url,
+            {
+                "title": "Draft Status Test",
+                "status": "published",
+            },
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+        draft = DigitalResource.objects.get(
+            id=response.data["id"]
+        )
+
+        self.assertEqual(
+            draft.status,
+            DigitalResource.Status.DRAFT
+        )
+
+    # ---------------------------------------------------------
+    # Resource update API tests
+    # ---------------------------------------------------------
+
+    def test_librarian_can_update_resource_with_patch(self):
+        self.client.force_authenticate(user=self.librarian)
+
+        url = reverse(
+            "resource-detail",
+            kwargs={"pk": self.draft_resource.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {
+                "title": "Updated Draft Title",
+            },
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.draft_resource.refresh_from_db()
+
+        self.assertEqual(
+            self.draft_resource.title,
+            "Updated Draft Title"
+        )
+
+    def test_patch_preserves_fields_not_in_request(self):
+        original_language = self.draft_resource.language
+        original_category = self.draft_resource.category_id
+        original_publisher = self.draft_resource.publisher_id
+
+        self.client.force_authenticate(user=self.librarian)
+
+        url = reverse(
+            "resource-detail",
+            kwargs={"pk": self.draft_resource.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {
+                "title": "Only Title Changed",
+            },
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.draft_resource.refresh_from_db()
+
+        self.assertEqual(
+            self.draft_resource.title,
+            "Only Title Changed"
+        )
+        self.assertEqual(
+            self.draft_resource.language,
+            original_language
+        )
+        self.assertEqual(
+            self.draft_resource.category_id,
+            original_category
+        )
+        self.assertEqual(
+            self.draft_resource.publisher_id,
+            original_publisher
+        )
+
+    def test_member_cannot_update_resource(self):
+        self.client.force_authenticate(user=self.member)
+
+        url = reverse(
+            "resource-detail",
+            kwargs={"pk": self.draft_resource.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {
+                "title": "Unauthorized Update",
+            },
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        self.draft_resource.refresh_from_db()
+
+        self.assertEqual(
+            self.draft_resource.title,
+            "Draft Book"
+        )
+
+    def test_archived_resource_cannot_be_updated(self):
+        archived_resource = self.create_resource(
+            title="Archived Book",
+            file_hash="d" * 64,
+            status=DigitalResource.Status.ARCHIVED
+        )
+
+        self.client.force_authenticate(user=self.librarian)
+
+        url = reverse(
+            "resource-detail",
+            kwargs={"pk": archived_resource.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {
+                "title": "Trying to Update Archived Book",
+            },
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+        archived_resource.refresh_from_db()
+
+        self.assertEqual(
+            archived_resource.title,
+            "Archived Book"
+        )
+
+    # ---------------------------------------------------------
+    # Resource publishing API tests
+    # ---------------------------------------------------------
+
+    def test_librarian_can_publish_valid_draft(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+
+                resource = self.draft_resource
+
+                resource.title = "Ready to Publish"
+                resource.category = self.category
+                resource.publisher = self.publisher
+                resource.language = "en"
+                resource.access_policy = (
+                    DigitalResource.AccessPolicy.PUBLIC
+                )
+
+                self.attach_valid_file(resource)
+
+                self.client.force_authenticate(
+                    user=self.librarian
+                )
+
+                url = reverse(
+                    "resource-publish",
+                    kwargs={"pk": resource.id}
+                )
+
+                response = self.client.post(url)
+
+                self.assertEqual(response.status_code, 200)
+
+                resource.refresh_from_db()
+
+                self.assertEqual(
+                    resource.status,
+                    DigitalResource.Status.PUBLISHED
+                )
+
+    def test_member_cannot_publish_resource(self):
+        self.client.force_authenticate(user=self.member)
+
+        url = reverse(
+            "resource-publish",
+            kwargs={"pk": self.draft_resource.id}
+        )
+
+        response = self.client.post(url)
+
+        self.assertEqual(response.status_code, 403)
+
+        self.draft_resource.refresh_from_db()
+
+        self.assertEqual(
+            self.draft_resource.status,
+            DigitalResource.Status.DRAFT
+        )
+
+    def test_resource_with_missing_information_cannot_be_published(self):
+        self.client.force_authenticate(user=self.librarian)
+
+        url = reverse(
+            "resource-publish",
+            kwargs={"pk": self.draft_resource.id}
+        )
+
+        response = self.client.post(url)
+
+        self.assertEqual(response.status_code, 400)
+
+        self.assertEqual(
+            response.data["code"],
+            "resource_validation_failed"
+        )
+
+        self.draft_resource.refresh_from_db()
+
+        self.assertEqual(
+            self.draft_resource.status,
+            DigitalResource.Status.DRAFT
+        )
+
+    def test_archived_resource_cannot_be_published(self):
+        archived_resource = self.create_resource(
+            title="Archived Resource",
+            file_hash="e" * 64,
+            status=DigitalResource.Status.ARCHIVED
+        )
+
+        self.client.force_authenticate(user=self.librarian)
+
+        url = reverse(
+            "resource-publish",
+            kwargs={"pk": archived_resource.id}
+        )
+
+        response = self.client.post(url)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data["code"],
+            "resource_archived"
+        )
+
+        archived_resource.refresh_from_db()
+
+        self.assertEqual(
+            archived_resource.status,
+            DigitalResource.Status.ARCHIVED
+        )
+
+    def test_already_published_resource_cannot_be_published_again(self):
+        self.client.force_authenticate(user=self.librarian)
+
+        url = reverse(
+            "resource-publish",
+            kwargs={"pk": self.published_resource.id}
+        )
+
+        response = self.client.post(url)
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.data["code"],
+            "resource_already_published"
+        )
+
+    def test_publishing_nonexistent_resource_returns_404(self):
+        self.client.force_authenticate(user=self.librarian)
+
+        url = reverse(
+            "resource-publish",
+            kwargs={"pk": 999999}
+        )
+
+        response = self.client.post(url)
+
+        self.assertEqual(response.status_code, 404)
 
 
 class SeedDataTests(TestCase):
