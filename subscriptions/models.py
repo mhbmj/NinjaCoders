@@ -95,3 +95,39 @@ class UserSubscription(models.Model):
             return 0
         seconds = (self.end_date - timezone.now()).total_seconds()
         return max(0, math.ceil(seconds / 86400))
+
+
+class SubscriptionOperation(models.Model):
+    """کلیدهای پردازش‌شده‌ی عملیات مدیریتی؛ برای جلوگیری از اعمال دوباره‌ی یک درخواست."""
+
+    class Operation(models.TextChoices):
+        ACTIVATE = "activate", "Activate"
+        RENEW = "renew", "Renew"
+
+    key = models.CharField(max_length=128, unique=True)
+    operation = models.CharField(max_length=20, choices=Operation.choices)
+    request_hash = models.CharField(max_length=64)
+    subscription = models.ForeignKey(
+        UserSubscription,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="operations",
+    )
+    performed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="subscription_operations",
+    )
+    response_status = models.PositiveSmallIntegerField()
+    response_body = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "subscription_operations"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.operation}:{self.key}"
