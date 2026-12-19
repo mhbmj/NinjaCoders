@@ -2,6 +2,7 @@ import LoadingDots from './LoadingDots'
 import ConfirmDialog from './ConfirmDialog'
 import toast from 'react-hot-toast'
 import React, { useRef, useState } from 'react'
+import { Archive } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import { toPersianDigits } from '../utils/digits'
 
@@ -38,9 +39,9 @@ export default function ArchiveResourceButton({ resource, onArchived }) {
         aria-label={`بایگانی ${title}`}
         disabled={pending}
         onClick={() => setConfirming(true)}
-        className="min-h-11 rounded-lg border border-amber-300 px-2 text-sm font-bold text-amber-900 hover:bg-amber-50 focus-visible:outline-blue-600 disabled:opacity-60 dark:border-amber-800 dark:text-amber-200 dark:hover:bg-amber-950 sm:px-3"
+        className="glass-btn-archive px-3"
       >
-        {pending ? <><LoadingDots inline /> در حال بایگانی…</> : 'بایگانی'}
+        {pending ? <><LoadingDots inline /> در حال بایگانی…</> : <><Archive size={16} aria-hidden="true" />بایگانی</>}
       </button>
       {confirming && (
         <ConfirmDialog title="بایگانی منبع" action="تأیید بایگانی" kind="archive" busy={pending}

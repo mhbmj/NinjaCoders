@@ -278,7 +278,7 @@ const CreateResource = () => {
 
   /* ----------------------------------- استایل‌ها ----------------------------------- */
   const fieldClass = (name, extra = '') =>
-    `glass-field ${fieldErrors[name] ? 'glass-field-invalid' : ''} ${extra}`.trim()
+    `glass-field placeholder:font-normal placeholder:text-[#68758a] dark:placeholder:text-[#8b9ab0] ${fieldErrors[name] ? 'glass-field-invalid' : ''} ${extra}`.trim()
 
   const bannerTone = useMemo(() => {
     if (!banner) return ''

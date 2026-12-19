@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import axiosClient from '../api/axiosClient'
 
-export default function useLookupOptions(path) {
+export default function useLookupOptions(path, targetId) {
   const [options, setOptions] = useState([])
   const [status, setStatus] = useState('loading')
 
@@ -13,7 +13,9 @@ export default function useLookupOptions(path) {
       while (true) {
         const { data } = await axiosClient.get(path, { params: { page }, signal: controller.signal })
         if (controller.signal.aborted) return
-        items.push(...(Array.isArray(data) ? data : data.results))
+        const batch = Array.isArray(data) ? data : data.results
+        items.push(...batch)
+        if (targetId != null && batch.some(item => String(item.id) === String(targetId))) break
         if (!data.next) break
         page += 1
       }
@@ -22,7 +24,7 @@ export default function useLookupOptions(path) {
     }
     load().catch(() => { if (!controller.signal.aborted) setStatus('error') })
     return () => controller.abort()
-  }, [path])
+  }, [path, targetId])
 
   return [options, status]
 }

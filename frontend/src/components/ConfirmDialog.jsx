@@ -37,9 +37,9 @@ export default function ConfirmDialog({ title, children, action, kind = 'delete'
         <p id={id + '-body'} className="break-words text-sm leading-7 text-slate-700 dark:text-slate-200">{children}</p>
         {error && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{error}</p>}
         <div className="grid grid-cols-2 gap-3 text-sm font-bold">
-          <button type="button" disabled={busy} onClick={onCancel} className="min-h-12 rounded-xl border border-slate-300 dark:border-white/20">انصراف</button>
+          <button type="button" disabled={busy} onClick={onCancel} className="glass-btn-secondary">انصراف</button>
           <button type="button" onClick={onConfirm} disabled={busy}
-            className={'min-h-12 rounded-xl text-white disabled:opacity-70 ' + (archive ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-rose-700 hover:bg-rose-800')}>
+            className={archive ? 'glass-btn-primary' : 'glass-btn-danger'}>
             {busy ? <><LoadingDots inline /> در حال انجام…</> : action}
           </button>
         </div>
