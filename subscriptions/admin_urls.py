@@ -2,15 +2,20 @@ from django.urls import path
 
 from .admin_views import (
     AdminSubscriptionCancelView,
-    AdminSubscriptionCreateView,
+    AdminSubscriptionListCreateView,
     AdminSubscriptionRenewView,
 )
 
 urlpatterns = [
     path(
         "subscriptions/",
-        AdminSubscriptionCreateView.as_view(),
+        AdminSubscriptionListCreateView.as_view(),
         name="admin-subscription-create",
+    ),
+    path(
+        "subscriptions/",
+        AdminSubscriptionListCreateView.as_view(),
+        name="admin-subscription-list",
     ),
     path(
         "subscriptions/<int:pk>/renew/",

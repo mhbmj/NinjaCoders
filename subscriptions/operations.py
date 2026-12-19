@@ -3,7 +3,7 @@ import json
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from rest_framework.renderers import JSONRenderer
 
@@ -25,6 +25,18 @@ class SubscriptionError(Exception):
 def make_request_hash(**parts):
     raw = json.dumps(parts, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _lock_idempotency_key(key):
+    """
+    روی PostgreSQL، درخواست‌های هم‌زمان با یک کلید را پشت‌سرهم اجرا می‌کند.
+    قفل تا پایان transaction نگه داشته می‌شود.
+    """
+    if connection.vendor != "postgresql":
+        return
+    lock_id = int(hashlib.sha256(key.encode("utf-8")).hexdigest()[:15], 16)
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT pg_advisory_xact_lock(%s)", [lock_id])
 
 
 def _get_active_plan(plan_id):
@@ -156,6 +168,13 @@ def run_idempotent(*, key, operation, request_hash, admin, action):
 
     try:
         with transaction.atomic():
+            # درخواست‌های هم‌زمان با همین کلید اینجا منتظر می‌مانند. بعد از گرفتن قفل،
+            # کلید دوباره بررسی می‌شود تا درخواست دوم به‌جای خطا، نتیجه‌ی اول را بگیرد.
+            _lock_idempotency_key(key)
+            existing = SubscriptionOperation.objects.filter(key=key).first()
+            if existing is not None:
+                return _replay(existing, operation, request_hash)
+
             status_code, body, subscription = action()
             body = json.loads(JSONRenderer().render(body))
             SubscriptionOperation.objects.create(
@@ -168,7 +187,7 @@ def run_idempotent(*, key, operation, request_hash, admin, action):
                 response_body=body,
             )
     except IntegrityError:
-        # درخواست هم‌زمان با همان کلید زودتر ثبت شده؛ تغییرات این درخواست برگشت خورده است
+        # راه پشتیبان برای دیتابیس‌هایی که قفل بالا را ندارند
         existing = SubscriptionOperation.objects.filter(key=key).first()
         if existing is None:
             raise
