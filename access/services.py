@@ -14,8 +14,9 @@ DOWNLOAD = CustomPermission.PermissionType.DOWNLOAD
 
 OPERATIONS = (VIEW_METADATA, PREVIEW, ONLINE_READ, DOWNLOAD)
 LIGHT_OPERATIONS = (VIEW_METADATA, PREVIEW)
+HEAVY_OPERATIONS = (ONLINE_READ, DOWNLOAD)
 
-# نقش‌هایی که منابع را مدیریت می‌کنند. دامنه‌ی دقیق کتابدار هنوز سؤال باز است.
+# نقش‌هایی که منابع را مدیریت می‌کنند (دسترسی مدیریتی، نه مجوز مطالعه و دانلود)
 MANAGER_ROLES = ("ADMIN", "LIBRARIAN")
 
 STATUS_PUBLISHED = "published"
@@ -80,7 +81,7 @@ def _valid_permissions(user, operation):
 def has_covering_subscription(user, resource):
     """
     فعلاً هر اشتراک فعال همه‌ی منابع members را پوشش می‌دهد.
-    بعد از آمدن مدل Collection، پوشش به مجموعه‌های طرح محدود می‌شود.
+    بعد از آمدن مدل Collection، پوشش به مجموعه‌های طرح (PlanCollection) محدود می‌شود.
     """
     return _has_active_subscription(user)
 
@@ -91,7 +92,7 @@ def has_custom_permission(user, resource, operation):
 
 def check_access(user, resource, operation):
     """
-    ترتیب بررسی: وضعیت حساب، وضعیت انتشار منبع، سیاست منبع، اشتراک، مجوز اختصاصی.
+    ترتیب بررسی: وضعیت حساب، نقش مدیریتی، وضعیت انتشار منبع، سیاست منبع، اشتراک، مجوز اختصاصی.
     خروجی: AccessDecision(allowed, reason)
     """
     if operation not in OPERATIONS:
@@ -102,17 +103,19 @@ def check_access(user, resource, operation):
     if authenticated and not _account_is_active(user):
         return _deny("account_inactive")
 
-    is_manager = authenticated and _is_manager(user)
+    policy = resource.access_policy
 
-    if resource.status != STATUS_PUBLISHED:
-        if is_manager:
-            return _allow("manager")
-        return _deny("resource_unavailable")
-
-    if is_manager:
+    if authenticated and _is_manager(user):
+        # مدیر و کتابدار مشخصات و پیش‌نمایش همه‌ی منابع را برای مدیریت می‌بینند.
+        # ولی مطالعه و دانلود منبع محرمانه مجوز اختصاصی معتبر همان عملیات می‌خواهد.
+        if operation in HEAVY_OPERATIONS and policy == POLICY_CONFIDENTIAL:
+            if has_custom_permission(user, resource, operation):
+                return _allow("custom_permission")
+            return _deny("permission_required")
         return _allow("manager")
 
-    policy = resource.access_policy
+    if resource.status != STATUS_PUBLISHED:
+        return _deny("resource_unavailable")
 
     if policy == POLICY_PUBLIC:
         if operation in LIGHT_OPERATIONS:
@@ -160,7 +163,12 @@ def accessible_resources(user, queryset, operation):
         return queryset.none()
 
     if authenticated and _is_manager(user):
-        return queryset
+        if operation in LIGHT_OPERATIONS:
+            return queryset
+        permitted = _valid_permissions(user, operation).values("resource_id")
+        return queryset.filter(
+            ~Q(access_policy=POLICY_CONFIDENTIAL) | Q(pk__in=permitted)
+        )
 
     published = queryset.filter(status=STATUS_PUBLISHED)
 

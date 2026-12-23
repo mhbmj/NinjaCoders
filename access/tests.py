@@ -22,6 +22,7 @@ from .services import (
 
 User = get_user_model()
 PASSWORD = "Zq7!rT4mWx"
+MANAGER_ROLES = ("LIBRARIAN", "ADMIN")
 
 
 def make_user(username, role="MEMBER", account_status="active"):
@@ -151,16 +152,52 @@ class AccessMatrixTests(TestCase):
                     self.assertFalse(decision.allowed)
                     self.assertEqual(decision.reason, "resource_unavailable")
 
-    def test_librarian_and_admin_can_access_every_resource(self):
-        for role in ("LIBRARIAN", "ADMIN"):
+    def test_managers_can_view_and_preview_every_resource(self):
+        for role in MANAGER_ROLES:
             user = make_user(f"mgr_{role.lower()}", role=role)
             for policy in ("public", "members", "confidential"):
                 for status in ("published", "draft", "archived"):
-                    for op in OPERATIONS:
+                    for op in (VIEW_METADATA, PREVIEW):
+                        with self.subTest(role=role, policy=policy, status=status, op=op):
+                            decision = check_access(user, make_resource(policy, status), op)
+                            self.assertTrue(decision.allowed)
+                            self.assertEqual(decision.reason, "manager")
+
+    def test_managers_can_read_and_download_non_confidential_resources(self):
+        for role in MANAGER_ROLES:
+            user = make_user(f"mgr_{role.lower()}", role=role)
+            for policy in ("public", "members"):
+                for status in ("published", "draft", "archived"):
+                    for op in (ONLINE_READ, DOWNLOAD):
                         with self.subTest(role=role, policy=policy, status=status, op=op):
                             self.assertTrue(
                                 can_access(user, make_resource(policy, status), op)
                             )
+
+    def test_managers_need_custom_permission_to_read_or_download_confidential(self):
+        for role in MANAGER_ROLES:
+            user = make_user(f"mgr_{role.lower()}", role=role)
+            for status in ("published", "draft", "archived"):
+                for op in (ONLINE_READ, DOWNLOAD):
+                    with self.subTest(role=role, status=status, op=op):
+                        decision = check_access(
+                            user, make_resource("confidential", status), op
+                        )
+                        self.assertFalse(decision.allowed)
+                        self.assertEqual(decision.reason, "permission_required")
+
+    def test_manager_with_custom_permission_can_use_only_that_operation(self):
+        for role in MANAGER_ROLES:
+            user = make_user(f"mgr_{role.lower()}", role=role)
+            resource = make_resource("confidential")
+            with mock.patch(
+                "access.services.has_custom_permission",
+                side_effect=lambda u, res, op: op == DOWNLOAD,
+            ):
+                decision = check_access(user, resource, DOWNLOAD)
+                self.assertTrue(decision.allowed)
+                self.assertEqual(decision.reason, "custom_permission")
+                self.assertFalse(can_access(user, resource, ONLINE_READ))
 
     def test_blocked_and_inactive_accounts_are_denied_everywhere(self):
         for account_status in ("blocked", "inactive"):
