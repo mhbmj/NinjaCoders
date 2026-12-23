@@ -61,7 +61,8 @@ const Login = () => {
     setIsLoading(false)
 
     if (result.success) {
-      navigate(state?.from === '/subscriptions' ? '/subscriptions' : '/')
+      const from = state?.from
+      navigate(from === '/subscriptions' || (typeof from === 'string' && /^\/resources\/\d+$/.test(from)) ? from : '/')
     } else {
       setLoginError('نام کاربری، ایمیل یا رمز عبور نادرست است.')
     }
