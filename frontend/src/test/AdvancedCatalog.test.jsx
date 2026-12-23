@@ -247,3 +247,36 @@ it('keeps multi-select choices for all six groups during live search and clears 
   await waitFor(() => expect(lastRequest()).toEqual({ page: 1, search: 'س' }))
   expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0)
 })
+
+it('shows a permission denial instead of retrying the catalog', async () => {
+  openCatalog('/resources', () => { throw { response: { status: 403 } } })
+  expect(await screen.findByRole('alert')).toHaveTextContent('اجازه مشاهده این فهرست را ندارید.')
+  expect(screen.getByText('بازگشت به صفحه اصلی')).toHaveAttribute('href', '/')
+  expect(screen.queryByText('تلاش دوباره')).toBeNull()
+})
+
+it.each([404, 200])('keeps filters and search on recovery from missing page (%s)', async status => {
+  openCatalog('/resources?search=book&language=en&language=fa&page=8', ({ page }) => {
+    if (page === 1) return [book]
+    if (status === 404) throw { response: { status } }
+    return []
+  })
+  fireEvent.click(await screen.findByText('بازگشت به صفحه اول فهرست'))
+  await screen.findByText(book.title)
+  expect(lastRequest()).toMatchObject({ page: 1, search: 'book', language: ['en', 'fa'] })
+})
+
+it('clears search and filters from the empty state', async () => {
+  openCatalog('/resources?search=none&language=en', ({ search }) => search ? [] : [book])
+  fireEvent.click(await screen.findByText('نمایش همه منابع'))
+  await screen.findByText(book.title)
+  expect(lastRequest()).toEqual({ search: '', page: 1 })
+})
+
+it('retries a transient failure with the original search', async () => {
+  const list = vi.fn().mockImplementationOnce(() => { throw new Error('offline') }).mockReturnValue([book])
+  openCatalog('/resources?search=book', list)
+  fireEvent.click(await screen.findByText('تلاش دوباره'))
+  await screen.findByText(book.title)
+  expect(list.mock.calls[0][0]).toEqual(list.mock.calls[1][0])
+})

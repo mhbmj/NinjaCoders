@@ -182,3 +182,21 @@ it.each([
   expect(await screen.findByRole('heading', { name: heading })).toBeVisible()
   expect(get).not.toHaveBeenCalledWith('/resources/', expect.anything())
 })
+
+it('routes a denied manager back to the dashboard', async () => {
+  openPage({ role: 'LIBRARIAN', loadResources: () => { throw { response: { status: 403 } } } })
+  expect(await screen.findByRole('alert')).toHaveTextContent('اجازه مدیریت منابع را ندارید.')
+  expect(screen.getByText('بازگشت به پیشخوان')).toHaveAttribute('href', '/dashboard')
+  expect(screen.queryByText('تلاش دوباره')).toBeNull()
+})
+
+it.each([404, 200])('returns to page one after a missing management page (%s)', async status => {
+  openPage({ role: 'ADMIN', path: '/dashboard/resources?page=9', loadResources: page => {
+    if (page === 1) return firstPage
+    if (status === 404) throw { response: { status } }
+    return []
+  } })
+  await userEvent.setup().click(await screen.findByText('بازگشت به صفحه اول فهرست'))
+  expect(await screen.findByText('کتاب ناتمام')).toBeVisible()
+  expect(window.location.search).toBe('')
+})
