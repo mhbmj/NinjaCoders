@@ -1,10 +1,12 @@
 import GlassSelect from './GlassSelect'
+import useLookupOptions from '../hooks/useLookupOptions'
 import React from 'react'
 import { LANGUAGE_OPTIONS } from '../utils/resourceValidation'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 
-export default function BookMetadataFields({ values, errors, setField, authors, authorStatus, existing = [] }) {
-  const people = new Map([...existing, ...authors].map(person => [
+export default function BookMetadataFields({ values, errors, setField, existing = [] }) {
+  const [translators, translatorStatus] = useLookupOptions('/authors/?is_translator=true')
+  const people = new Map([...existing, ...translators].map(person => [
     String(person.id ?? person), person.name || '#' + toPersianDigits(person.id ?? person),
   ]))
   const selected = values.translators
@@ -37,9 +39,9 @@ export default function BookMetadataFields({ values, errors, setField, authors, 
       </div>
       <div className="sm:col-span-2">
         <label htmlFor="translators">مترجمان</label>
-          <GlassSelect {...props('translators')} multiple disabled={authorStatus !== 'ready'} value={selected}
+          <GlassSelect {...props('translators')} multiple disabled={translatorStatus !== 'ready'} value={selected}
           options={Array.from(people, ([id, name]) => ({ id, name }))} removeLabel="حذف مترجم"
-          placeholder={authorStatus === 'error' ? 'دریافت فهرست ممکن نشد' : 'افزودن مترجم'}
+          placeholder={translatorStatus === 'error' ? 'دریافت فهرست ممکن نشد' : 'افزودن مترجم'}
           onSelect={value => setField('translators', value)} />
         {error('translators')}
       </div>

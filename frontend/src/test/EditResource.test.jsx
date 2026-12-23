@@ -27,7 +27,8 @@ function openPage({ role, path = '/dashboard/resources/8/edit', response = resou
       if (response instanceof Error) throw response
       return { data: response }
     }
-    if (url === '/authors/') return { data: [{ id: 1, name: 'نویسنده اول' }] }
+    if (url === '/authors/?is_translator=true') return { data: [{ id: 12, name: 'مترجم دوم' }] }
+    if (url === '/authors/?is_author=true') return { data: [{ id: 1, name: 'نویسنده اول' }] }
     if (url === '/publishers/') return { data: [{ id: 2, name: 'ناشر فعلی' }] }
     if (url === '/categories/') return { data: [{ id: 3, name: 'تاریخ' }] }
     throw new Error(`Unexpected request: ${url}`)
@@ -73,10 +74,10 @@ it('adds another translator and normalizes mixed digits on save', async () => {
   openPage({ role: 'LIBRARIAN', response: translated })
   await screen.findByLabelText('تعداد صفحات')
   change('تعداد صفحات', '۴٢0')
-  await choose('مترجمان', 'نویسنده اول')
+  await choose('مترجمان', 'مترجم دوم')
   click('ذخیره پیش‌نویس')
   await screen.findByText('تغییرات ذخیره شد.')
-  expect(patch).toHaveBeenCalledWith('/resources/8/', { version: 3, translators: [9, 1], page_count: 420 })
+  expect(patch).toHaveBeenCalledWith('/resources/8/', { version: 3, translators: [9, 12], page_count: 420 })
 })
 
 it.each(['۰', '-1', '۱.۵', 'abc', '2147483648'])('blocks invalid page counts %s', async value => {
