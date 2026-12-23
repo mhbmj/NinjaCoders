@@ -60,29 +60,44 @@ function useList(url) {
   return { rows: result?.rows, controls, load }
 }
 
-function Options({ kind }) {
+function PermissionSelect({ name, error, clear, children, ...props }) {
+  const errorId = name + '-error'
+  return <>
+    <select {...props} required name={name} defaultValue="" onChange={() => clear(name)}
+      className={field + (error ? ' glass-field-invalid' : '')}
+      aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}>
+      {children}
+    </select>
+    {error && <p id={errorId} role="alert" className={warning + ' mt-2'}>{error}</p>}
+  </>
+}
+
+function Options({ kind, error, clear }) {
   const [label, url] = choices[kind]
   const { rows, controls } = useList(url)
   return <>
-    <select required aria-label={'انتخاب ' + label} className={field} name={kind + '_id'} defaultValue="">
+    <PermissionSelect aria-label={'انتخاب ' + label} name={kind + '_id'} error={error} clear={clear}>
       <option value="">{rows?.length === 0 ? 'موردی پیدا نشد' : 'انتخاب ' + label}</option>
       {rows?.map(item => <option key={item.id} value={item.id}>
         {item.username || item.title || item.name || label} (#{item.id})
       </option>)}
-    </select>
+    </PermissionSelect>
     {controls}
   </>
 }
 
-function Picker({ label, kinds }) {
+function Picker({ label, kinds, errors, clear }) {
   const [kind, setKind] = useState(kinds[0])
   return <div className="min-w-0">
     <label>{label}
-      <select className={field} value={kind} onChange={event => setKind(event.target.value)}>
+      <select className={field} value={kind} onChange={event => {
+        clear(kind + '_id')
+        setKind(event.target.value)
+      }}>
         {kinds.map(key => <option key={key} value={key}>{choices[key][0]}</option>)}
       </select>
     </label>
-    <Options key={kind} kind={kind} />
+    <Options key={kind} kind={kind} error={errors[kind + '_id']} clear={clear} />
   </div>
 }
 
@@ -111,9 +126,20 @@ function rangeError({ start_date, end_date }, now = new Date()) {
     : 'وقتی شروع اعتبار خالی است، تاریخ و ساعت پایان باید در آینده باشد.'
 }
 
-function dateErrors(data) {
+const selectionLabels = {
+  user_id: 'کاربر', group_id: 'گروه', resource_id: 'منبع', collection_id: 'مجموعه', permission_type: 'نوع مجوز',
+}
+
+function grantErrors(data, body) {
   const fields = data?.errors ?? data
   const errors = {}
+  for (const [key, label] of Object.entries(selectionLabels)) {
+    if (!(key in body)) continue
+    const raw = fields?.[key] ?? fields?.[key.replace(/_id$/, '')]
+    const text = Array.isArray(raw) ? raw[0] : raw
+    if (text) errors[key] = typeof text === 'string' && /[آ-ی]/.test(text)
+      ? text : label + ' انتخاب‌شده معتبر نیست.'
+  }
   for (const [key, label] of [['start_date', 'شروع'], ['end_date', 'پایان']]) {
     const raw = fields?.[key]
     const text = Array.isArray(raw) ? raw[0] : raw
@@ -130,6 +156,11 @@ export default function ManagePermissions() {
   const [busy, setBusy] = useState(false)
   const [dates, setDates] = useState({})
   const [errors, setErrors] = useState({})
+
+  function clearSelection(key) {
+    setFeedback(null)
+    setErrors(current => ({ ...current, [key]: '' }))
+  }
 
   function changeDate(key, date) {
     const next = { ...dates, [key]: date }
@@ -158,7 +189,7 @@ export default function ManagePermissions() {
       setFeedback({ text: id ? 'مجوز لغو شد.' : 'مجوز ثبت شد.' })
       load(1)
     } catch (error) {
-      const fieldErrors = !id && dateErrors(error.response?.data)
+      const fieldErrors = !id && grantErrors(error.response?.data, body)
       if (fieldErrors && Object.keys(fieldErrors).length) setErrors(fieldErrors)
       else setFeedback({ error: true, text: message(error) })
     } finally {
@@ -177,8 +208,14 @@ export default function ManagePermissions() {
     }
     const now = new Date()
     const range = rangeError(dates, now)
-    if (range) {
-      setErrors({ ...errors, range })
+    const missing = {}
+    for (const [key, label] of Object.entries(selectionLabels)) {
+      if (body[key] === '') missing[key] = 'لطفاً ' + label + ' را انتخاب کنید.'
+    }
+    if (range || Object.keys(missing).length) {
+      setFeedback(null)
+      setErrors({ ...errors, ...missing, range })
+      form.elements.namedItem(Object.keys(missing)[0] || '')?.focus()
       return
     }
     setErrors({})
@@ -188,16 +225,17 @@ export default function ManagePermissions() {
   return <div className="space-y-5">
     <section className="glass-card space-y-5 p-5 sm:p-7">
       <h1 className="text-2xl font-black">مجوزهای دسترسی</h1>
-      <form key={formKey} onSubmit={grant}>
+      <form noValidate key={formKey} onSubmit={grant}>
         <fieldset disabled={busy || confirm !== null} className="grid min-w-0 gap-4 text-sm font-medium sm:grid-cols-2">
-          <Picker label="دریافت‌کننده" kinds={['user', 'group']} />
-          <Picker label="محدودهٔ دسترسی" kinds={['resource', 'collection']} />
-          <label className="sm:col-span-2">نوع مجوز
-            <select className={field} required name="permission_type" defaultValue="">
+          <Picker errors={errors} clear={clearSelection} label="دریافت‌کننده" kinds={['user', 'group']} />
+          <Picker errors={errors} clear={clearSelection} label="محدودهٔ دسترسی" kinds={['resource', 'collection']} />
+          <div className="sm:col-span-2">
+            <label htmlFor="permission_type">نوع مجوز</label>
+            <PermissionSelect id="permission_type" name="permission_type" error={errors.permission_type} clear={clearSelection}>
               <option value="">انتخاب عملیات</option>
               {Object.entries(operations).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
-            </select>
-          </label>
+            </PermissionSelect>
+          </div>
           <PersianDateTime label="شروع اعتبار" value={dates.start_date} error={errors.start_date}
             onChange={date => changeDate('start_date', date)} />
           <PersianDateTime label="پایان اعتبار" value={dates.end_date} error={errors.range || errors.end_date}

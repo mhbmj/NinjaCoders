@@ -29,7 +29,7 @@ async function filterDevelopmentPages(first, query, signal) {
   while (next && !signal.aborted && rows.length < first.count) {
     page += 1
     const { data } = await axiosClient.get('/resources/', {
-      params: { search: query.search, page }, signal,
+      params: { search: query.search, page }, signal, inlineForbidden: true,
     })
     if (!data.results.length) break
     rows.push(...data.results)
@@ -58,14 +58,14 @@ export async function fetchCatalog(params, signal) {
   }
   // Django reads repeated keys with getlist('language'), without [] suffixes.
   const { data } = await axiosClient.get('/resources/', {
-    params: query, paramsSerializer: { indexes: null }, signal,
+    params: query, paramsSerializer: { indexes: null }, signal, inlineForbidden: true,
   })
   const first = data.results?.[0]
   const legacy = first && 'file_hash' in first && !('calendar_type' in first) && !('version' in first)
   if (legacy && Object.keys(filters).length) {
     if (!import.meta.env.DEV) return { unavailable: true }
     const initial = query.page === 1 ? data : (await axiosClient.get('/resources/', {
-      params: { search: query.search, page: 1 }, signal,
+      params: { search: query.search, page: 1 }, signal, inlineForbidden: true,
     })).data
     return filterDevelopmentPages(initial, query, signal)
   }

@@ -1,3 +1,4 @@
+import ResourceListFeedback from '../components/ResourceListFeedback'
 import LoadingDots from '../components/LoadingDots'
 import { toPersianDigits } from '../utils/digits'
 import React, { useEffect, useRef, useState } from 'react'
@@ -37,6 +38,13 @@ export default function Catalog() {
   const filters = readFilters(params)
   const hasFilters = Object.keys(filters).length > 0
 
+  const missingPage = page > 1 && !isLoading && !unavailable && !error && !resources.length
+  function firstPage() {
+    const next = new URLSearchParams(params)
+    next.delete('page')
+    setParams(next, { replace: true })
+  }
+
   function closePanel() {
     setOpen(false)
     trigger.current?.focus({ preventScroll: true })
@@ -71,8 +79,8 @@ export default function Catalog() {
     const controller = new AbortController()
     fetchCatalog(params, controller.signal).then(data => {
       if (!controller.signal.aborted) setResponse({ params, attempt, data })
-    }).catch(() => {
-      if (!controller.signal.aborted) setResponse({ params, attempt, data: { error: true } })
+    }).catch(cause => {
+      if (!controller.signal.aborted) setResponse({ params, attempt, data: { error: cause?.response?.status || true } })
     })
     return () => controller.abort()
   }, [params, attempt])
@@ -107,31 +115,32 @@ export default function Catalog() {
       <CatalogFilters params={params} sidebar={sidebar} open={open} close={closePanel} apply={applyFilters}>
         <h2 ref={results} tabIndex={-1} className="mb-5 flex scroll-mt-28 items-center gap-2.5 text-lg font-bold text-slate-900 outline-none dark:text-white">
           <span>{search || hasFilters ? 'نتایج جست‌وجو' : 'همهٔ منابع'}</span>
-          {!unavailable && !isLoading && <span aria-live="polite" className="text-xs px-2.5 py-1 rounded-full bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-white/10 font-medium">
-            {error ? 'خطا' : `${toPersianDigits(total)} عنوان`}
+          {!unavailable && !isLoading && !error && !missingPage && <span aria-live="polite" className="text-xs px-2.5 py-1 rounded-full bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-white/10 font-medium">
+            {`${toPersianDigits(total)} عنوان`}
           </span>}
         </h2>
 
         {/* Resource Grid / Loading / Empty State */}
         {isLoading ? (
           <LoadingDots label="در حال دریافت منابع…" className="min-h-72" />
-        ) : error ? (
-          <div role="alert">دریافت منابع ممکن نشد. <button onClick={() => setAttempt(attempt + 1)}>تلاش دوباره</button></div>
+        ) : error || missingPage ? (
+          <ResourceListFeedback status={error || 404} onFirstPage={page > 1 ? firstPage : undefined}
+            onRetry={() => setAttempt(value => value + 1)} />
         ) : unavailable ? (
           <p role="status">سرور هنوز از این ترکیب فیلترها پشتیبانی نمی‌کند. برای دیدن نتایج، فیلترها را تغییر دهید.</p>
         ) : resources.length > 0 ? (
           <ResourceGrid sidebar={sidebar} resources={resources} catalogQuery={params.toString()} />
         ) : search || hasFilters ? (
-          <p role="status">منبعی برای این جست‌وجو پیدا نشد.</p>
+          <ResourceListFeedback onClear={() => setParams({})} />
         ) : (
           /* Empty state */
           <div className="glass-card p-12 text-center max-w-lg mx-auto my-12">
             <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-200/80 dark:bg-cyan-500/10 dark:border-cyan-400/30 flex items-center justify-center text-blue-600 dark:text-cyan-300 mx-auto mb-4 shadow-sm backdrop-blur-xl">
               <BookOpen className="w-8 h-8" />
             </div>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">هنوز منبعی ثبت نشده است</h3>
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">{isLibrarian ? 'هنوز منبعی ثبت نشده است' : 'فهرست منابع خالی است'}</h3>
             <p className="text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
-              کتابداران و مدیران می‌توانند از طریق دکمه زیر، اولین کتاب یا سند دیجیتال را همراه با فایل PDF/EPUB بارگذاری نمایند.
+              {isLibrarian ? 'اولین کتاب یا سند دیجیتال را بارگذاری کنید.' : 'در حال حاضر منبعی برای نمایش وجود ندارد.'}
             </p>
             {isLibrarian && (
               <Link
@@ -144,7 +153,7 @@ export default function Catalog() {
             )}
           </div>
         )}
-        {!isLoading && !error && !unavailable && (page > 1 || hasNext) && (
+        {!isLoading && !error && !unavailable && !missingPage && (page > 1 || hasNext) && (
           <nav aria-label="صفحه‌بندی کاتالوگ" className="flex justify-center gap-6 my-6">
             <button disabled={page === 1} onClick={() => setParams({ ...filters, page: String(page - 1), search })}>قبلی</button>
             <span>صفحه {page.toLocaleString('fa-IR')}</span>

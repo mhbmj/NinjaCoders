@@ -1,3 +1,4 @@
+import ResourceListFeedback from '../components/ResourceListFeedback'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
@@ -35,17 +36,22 @@ export default function ManageResources() {
 
   useEffect(() => {
     const controller = new AbortController()
-    axiosClient.get('/resources/', { params: { page }, signal: controller.signal }).then(({ data }) => {
+    axiosClient.get('/resources/', { params: { page }, inlineForbidden: true, signal: controller.signal }).then(({ data }) => {
       if (controller.signal.aborted) return
+      const rows = Array.isArray(data) ? data : data.results
+      if (page > 1 && !rows.length) {
+        setResponse({ page, state: 'error', status: 404 })
+        return
+      }
       setResponse({
         page,
         state: 'ready',
-        rows: Array.isArray(data) ? data : data.results,
+        rows,
         hasNext: Boolean(data.next),
         hasPrevious: Boolean(data.previous),
       })
-    }).catch(() => {
-      if (!controller.signal.aborted) setResponse({ page, state: 'error' })
+    }).catch(error => {
+      if (!controller.signal.aborted) setResponse({ page, state: 'error', status: error?.response?.status })
     })
     return () => controller.abort()
   }, [page, attempt])
@@ -69,13 +75,12 @@ export default function ManageResources() {
 
         {result.state === 'loading' && <LoadingDots label="در حال دریافت منابع…" />}
         {result.state === 'error' && (
-          <div className="rounded-xl border border-rose-200 p-4 dark:border-rose-900">
-            <p role="alert" className="text-rose-800 dark:text-rose-200">دریافت منابع ناموفق بود. دوباره تلاش کنید.</p>
-            <button type="button" className={secondary} onClick={() => {
+          <ResourceListFeedback management status={result.status}
+            onFirstPage={page > 1 ? () => changePage(1) : undefined}
+            onRetry={() => {
               setResponse(null)
               setAttempt(value => value + 1)
-            }}>تلاش دوباره</button>
-          </div>
+            }} />
         )}
         {result.state === 'ready' && (
           <>
