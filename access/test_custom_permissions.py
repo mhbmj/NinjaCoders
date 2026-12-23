@@ -231,3 +231,86 @@ class CustomPermissionConstraintTests(PermissionTestBase):
                 with self.assertRaises(IntegrityError):
                     with transaction.atomic():
                         CustomPermission.objects.create(resource=resource, **kwargs)
+
+
+class ManagerConfidentialAccessTests(PermissionTestBase):
+    def setUp(self):
+        super().setUp()
+        self.managers = {
+            "librarian": make_user("mgr_librarian", role="LIBRARIAN"),
+            "admin": make_user("mgr_admin", role="ADMIN"),
+        }
+
+    def test_managers_without_permission_see_confidential_but_cannot_read_or_download(self):
+        for status in ("published", "draft", "archived"):
+            resource = self.make_resource("confidential", status)
+            for name, manager in self.managers.items():
+                for operation in (VIEW_METADATA, PREVIEW):
+                    with self.subTest(manager=name, status=status, operation=operation):
+                        self.assertTrue(can_access(manager, resource, operation))
+                for operation in (ONLINE_READ, DOWNLOAD):
+                    with self.subTest(manager=name, status=status, operation=operation):
+                        decision = check_access(manager, resource, operation)
+                        self.assertFalse(decision.allowed)
+                        self.assertEqual(decision.reason, "permission_required")
+
+    def test_managers_with_valid_permission_can_use_only_that_operation(self):
+        resource = self.make_resource("confidential")
+        for name, manager in self.managers.items():
+            with self.subTest(manager=name):
+                self.grant(resource, DOWNLOAD, user=manager)
+                decision = check_access(manager, resource, DOWNLOAD)
+                self.assertTrue(decision.allowed)
+                self.assertEqual(decision.reason, "custom_permission")
+                self.assertFalse(can_access(manager, resource, ONLINE_READ))
+
+    def test_permission_of_another_user_does_not_help_a_manager(self):
+        resource = self.make_resource("confidential")
+        self.grant(resource, DOWNLOAD, user=self.member)
+        for manager in self.managers.values():
+            self.assertFalse(can_access(manager, resource, DOWNLOAD))
+
+    def test_expired_or_revoked_permission_does_not_help_a_manager(self):
+        resource = self.make_resource("confidential")
+        manager = self.managers["admin"]
+        now = timezone.now()
+        self.grant(
+            resource,
+            DOWNLOAD,
+            user=manager,
+            start_date=now - timedelta(days=2),
+            end_date=now - timedelta(days=1),
+        )
+        self.assertFalse(can_access(manager, resource, DOWNLOAD))
+
+        permission = self.grant(resource, ONLINE_READ, user=manager)
+        self.assertTrue(can_access(manager, resource, ONLINE_READ))
+        permission.is_active = False
+        permission.save()
+        self.assertFalse(can_access(manager, resource, ONLINE_READ))
+
+    def test_group_permission_works_for_a_manager(self):
+        resource = self.make_resource("confidential")
+        manager = self.managers["librarian"]
+        group = Group.objects.create(name="managers-group")
+        self.grant(resource, ONLINE_READ, group=group)
+        self.assertFalse(can_access(manager, resource, ONLINE_READ))
+        manager.groups.add(group)
+        self.assertTrue(can_access(manager, resource, ONLINE_READ))
+
+    def test_blocked_manager_with_permission_is_denied(self):
+        resource = self.make_resource("confidential")
+        blocked = make_user("blocked_admin", role="ADMIN", account_status="blocked")
+        self.grant(resource, DOWNLOAD, user=blocked)
+        decision = check_access(blocked, resource, DOWNLOAD)
+        self.assertFalse(decision.allowed)
+        self.assertEqual(decision.reason, "account_inactive")
+
+    def test_managers_still_read_and_download_non_confidential_resources(self):
+        for policy in ("public", "members"):
+            for status in ("published", "draft", "archived"):
+                resource = self.make_resource(policy, status)
+                for manager in self.managers.values():
+                    for operation in (ONLINE_READ, DOWNLOAD):
+                        with self.subTest(policy=policy, status=status, operation=operation):
+                            self.assertTrue(can_access(manager, resource, operation))

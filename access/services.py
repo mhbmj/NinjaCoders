@@ -14,8 +14,9 @@ DOWNLOAD = CustomPermission.PermissionType.DOWNLOAD
 
 OPERATIONS = (VIEW_METADATA, PREVIEW, ONLINE_READ, DOWNLOAD)
 LIGHT_OPERATIONS = (VIEW_METADATA, PREVIEW)
+HEAVY_OPERATIONS = (ONLINE_READ, DOWNLOAD)
 
-# نقش‌هایی که منابع را مدیریت می‌کنند. دامنه‌ی دقیق کتابدار هنوز سؤال باز است.
+# نقش‌هایی که منابع را مدیریت می‌کنند (دسترسی مدیریتی، نه مجوز مطالعه و دانلود)
 MANAGER_ROLES = ("ADMIN", "LIBRARIAN")
 
 STATUS_PUBLISHED = "published"
@@ -34,16 +35,20 @@ def _deny(reason):
     return AccessDecision(False, reason)
 
 
+def _is_authenticated(user):
+    return bool(user is not None and user.is_authenticated)
+
+
 def _account_is_active(user):
     return bool(user.is_active) and getattr(user, "account_status", "active") == "active"
 
 
-def has_covering_subscription(user, resource):
-    """
-    اشتراک فعال با زمان سرور: start_date <= الان < end_date.
-    فعلاً هر اشتراک فعال همه‌ی منابع members را پوشش می‌دهد.
-    بعد از آمدن مدل Collection، پوشش به مجموعه‌های طرح محدود می‌شود.
-    """
+def _is_manager(user):
+    return getattr(user, "role", None) in MANAGER_ROLES
+
+
+def _has_active_subscription(user):
+    """اشتراک فعال با زمان سرور: start_date <= الان < end_date."""
     now = timezone.now()
     return UserSubscription.objects.filter(
         user=user,
@@ -53,16 +58,16 @@ def has_covering_subscription(user, resource):
     ).exists()
 
 
-def has_custom_permission(user, resource, operation):
+def _valid_permissions(user, operation):
     """
-    مجوز اختصاصی معتبر برای همین عملیات: فعال، لغو نشده، شروع‌شده و منقضی‌نشده.
+    مجوزهای اختصاصی معتبر برای همین عملیات: فعال، لغو نشده، شروع‌شده و منقضی‌نشده.
     مستقل از اشتراک است. مجوز می‌تواند مستقیم برای کاربر یا برای یکی از گروه‌های او باشد.
+    منبع واحد قاعده‌ی اعتبار؛ هم can_access و هم accessible_resources از همین استفاده می‌کنند.
     """
     now = timezone.now()
     group_ids = user.groups.values_list("id", flat=True)
     return (
         CustomPermission.objects.filter(
-            resource_id=resource.pk,
             permission_type=operation,
             is_active=True,
             revoked_at__isnull=True,
@@ -70,34 +75,47 @@ def has_custom_permission(user, resource, operation):
         )
         .filter(Q(end_date__isnull=True) | Q(end_date__gt=now))
         .filter(Q(user=user) | Q(group__in=group_ids))
-        .exists()
     )
+
+
+def has_covering_subscription(user, resource):
+    """
+    فعلاً هر اشتراک فعال همه‌ی منابع members را پوشش می‌دهد.
+    بعد از آمدن مدل Collection، پوشش به مجموعه‌های طرح (PlanCollection) محدود می‌شود.
+    """
+    return _has_active_subscription(user)
+
+
+def has_custom_permission(user, resource, operation):
+    return _valid_permissions(user, operation).filter(resource_id=resource.pk).exists()
 
 
 def check_access(user, resource, operation):
     """
-    ترتیب بررسی: وضعیت حساب، وضعیت انتشار منبع، سیاست منبع، اشتراک، مجوز اختصاصی.
+    ترتیب بررسی: وضعیت حساب، نقش مدیریتی، وضعیت انتشار منبع، سیاست منبع، اشتراک، مجوز اختصاصی.
     خروجی: AccessDecision(allowed, reason)
     """
     if operation not in OPERATIONS:
         raise ValueError(f"عملیات نامعتبر: {operation}")
 
-    authenticated = bool(user is not None and user.is_authenticated)
+    authenticated = _is_authenticated(user)
 
     if authenticated and not _account_is_active(user):
         return _deny("account_inactive")
 
-    is_manager = authenticated and getattr(user, "role", None) in MANAGER_ROLES
+    policy = resource.access_policy
 
-    if resource.status != STATUS_PUBLISHED:
-        if is_manager:
-            return _allow("manager")
-        return _deny("resource_unavailable")
-
-    if is_manager:
+    if authenticated and _is_manager(user):
+        # مدیر و کتابدار مشخصات و پیش‌نمایش همه‌ی منابع را برای مدیریت می‌بینند.
+        # ولی مطالعه و دانلود منبع محرمانه مجوز اختصاصی معتبر همان عملیات می‌خواهد.
+        if operation in HEAVY_OPERATIONS and policy == POLICY_CONFIDENTIAL:
+            if has_custom_permission(user, resource, operation):
+                return _allow("custom_permission")
+            return _deny("permission_required")
         return _allow("manager")
 
-    policy = resource.access_policy
+    if resource.status != STATUS_PUBLISHED:
+        return _deny("resource_unavailable")
 
     if policy == POLICY_PUBLIC:
         if operation in LIGHT_OPERATIONS:
