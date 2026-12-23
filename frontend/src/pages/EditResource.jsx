@@ -48,7 +48,7 @@ function changesSince(original, values) {
 
 function saveResource(id, payload, files) {
   const send = id ? axiosClient.patch : axiosClient.post
-  const path = id ? '/resources/' + id + '/' : '/resources/'
+  const path = id ? '/resources/' + id + '/' : '/resources/drafts/'
   if (!files.file && !files.cover_image) return send(path, payload)
   const body = new FormData()
   for (const [key, value] of Object.entries(payload)) {
@@ -62,6 +62,29 @@ function saveResource(id, payload, files) {
   return send(path, body, { headers: { 'Content-Type': 'multipart/form-data' } })
 }
 
+const publishMessages = {
+  title: 'عنوان منبع را وارد کنید.',
+  category: 'دسته‌بندی را انتخاب کنید.',
+  language: 'زبان منبع را انتخاب کنید.',
+  access_policy: 'سیاست دسترسی را انتخاب کنید.',
+  file: 'فایل اصلی در دسترس نیست. آن را دوباره بارگذاری کنید.',
+}
+
+function resourceErrors(data) {
+  const fields = data?.errors ?? data
+  const { fieldErrors, formError } = mapServerErrors(fields)
+  const localized = {}
+  for (const [key, message] of Object.entries(fieldErrors)) {
+    if (key === 'status') continue
+    const hint = data?.code === 'resource_validation_failed' && publishMessages[key]
+    localized[key] = /[آ-ی]/.test(message) ? message : hint || 'مقدار این فیلد معتبر نیست.'
+  }
+  if (!localized.file && (fields?.file_type || fields?.file_size || fields?.file_hash)) {
+    localized.file = 'مشخصات فایل ناقص است. فایل اصلی را دوباره بارگذاری کنید.'
+  }
+  return { localized, formError }
+}
+
 function EditForm({ resource, detailPath, detailState, reload }) {
   const navigate = useNavigate()
   const [original, setOriginal] = useState(() => initialValues(resource))
@@ -72,6 +95,20 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   const [feedback, setFeedback] = useState({})
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
+  const form = useRef(null)
+  const focusInvalid = useRef(false)
+  useEffect(() => {
+    if (!busy && focusInvalid.current) {
+      focusInvalid.current = false
+      form.current?.querySelector('[aria-invalid="true"]:not(:disabled)')?.focus()
+    }
+  }, [busy, errors])
+
+  function showErrors(next) {
+    focusInvalid.current = true
+    setErrors(next)
+  }
+
   const [categories, categoryStatus] = useLookupOptions('/categories/')
   const [publishers, publisherStatus] = useLookupOptions('/publishers/')
   const [authors, authorStatus] = useLookupOptions('/authors/?is_author=true')
@@ -84,9 +121,13 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   const unsupported = !creating && !Number.isInteger(meta.version)
   const locked = unsupported || meta.status === 'archived' || feedback.conflict
 
+  function clearFieldError(name) {
+    setErrors(current => current[name] ? { ...current, [name]: '' } : current)
+  }
+
   function setField(name, value) {
     setValues(current => ({ ...current, [name]: value }))
-    setErrors(current => ({ ...current, [name]: '' }))
+    clearFieldError(name)
     if (!feedback.conflict) setFeedback({})
   }
 
@@ -96,7 +137,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
     else {
       return setField(name, value)
     }
-    setErrors(current => ({ ...current, [name]: '' }))
+    clearFieldError(name)
     if (!feedback.conflict) setFeedback({})
   }
 
@@ -118,9 +159,9 @@ function EditForm({ resource, detailPath, detailState, reload }) {
       if (!values.access_policy) invalid.access_policy = 'سیاست دسترسی را انتخاب کنید.'
       if (!files.file && !(meta.has_file ?? (meta.file_type || meta.file_path))) invalid.file = 'فایل اصلی را انتخاب کنید.'
     }
-    setErrors(invalid)
     setFeedback({})
-    if (Object.values(invalid).some(Boolean)) return
+    if (Object.values(invalid).some(Boolean)) return showErrors(invalid)
+    setErrors({})
     lock.current = true
     setBusy(true)
     try {
@@ -130,10 +171,10 @@ function EditForm({ resource, detailPath, detailState, reload }) {
         setMeta({ ...meta, status: 'published', version: data.version })
         setFeedback({ success: 'منبع منتشر شد.' })
       } else {
-        const payload = creating ? { ...changes, status: 'draft' } : { ...changes, version: meta.version }
+        const payload = creating ? changes : { ...changes, version: meta.version }
         const { data } = await saveResource(resource.id, payload, files)
         if (creating) {
-          if (!data?.id) throw new Error('Missing resource ID')
+          if (!data?.id || data.status !== 'draft') throw new Error('Unexpected draft response')
           navigate('/dashboard/resources/' + data.id + '/edit', { replace: true, state: { managementQuery: '' } })
           return
         }
@@ -147,15 +188,15 @@ function EditForm({ resource, detailPath, detailState, reload }) {
       if (status === 409) {
         setFeedback({ conflict: true, error: 'نسخهٔ منبع تغییر کرده است. با دریافت نسخهٔ جدید، تغییرات ذخیره‌نشده کنار گذاشته می‌شوند.' })
       } else {
-        const { fieldErrors, formError } = mapServerErrors(data?.errors ?? data)
-        const localized = {}
-        for (const [key, message] of Object.entries(fieldErrors)) {
-          if (key !== 'status') localized[key] = /[آ-ی]/.test(message) ? message : 'مقدار این فیلد معتبر نیست.'
+        const { localized, formError } = resourceErrors(data)
+        if (Object.keys(localized).length) return showErrors(localized)
+        if (creating && [404, 405].includes(status)) {
+          setFeedback({ error: 'سرویس ذخیره پیش‌نویس در دسترس نیست. اطلاعات فرم حفظ شده است.' })
+          return
         }
-        setErrors(localized)
         const fallback = status === 403 ? 'اجازهٔ این عملیات را ندارید.' :
           [404, 405].includes(status) ? 'منبع یا سرویس در دسترس نیست.' : 'درخواست انجام نشد. دوباره تلاش کنید.'
-        if (!Object.keys(localized).length) setFeedback({ error: /[آ-ی]/.test(formError) ? formError : fallback })
+        setFeedback({ error: /[آ-ی]/.test(formError) ? formError : fallback })
       }
     } finally {
       lock.current = false
@@ -193,7 +234,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   }
 
   return (
-    <form onSubmit={event => { event.preventDefault(); if (dirty) submit(false) }}>
+    <form ref={form} onSubmit={event => { event.preventDefault(); if (dirty) submit(false) }}>
       <fieldset disabled={busy || meta.status === 'archived'} className="min-w-0 space-y-5">
         {field('title', 'عنوان')}
         <div className="grid gap-5 sm:grid-cols-2">

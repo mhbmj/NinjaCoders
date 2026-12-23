@@ -97,7 +97,7 @@ it('creates an incomplete draft from the panel without publishing', async () => 
   change('عنوان', 'کتاب ناتمام')
   click('ذخیره پیش‌نویس')
   await screen.findByRole('heading', { name: 'ویرایش منبع' })
-  expect(post).toHaveBeenCalledWith('/resources/', { title: 'کتاب ناتمام', status: 'draft' })
+  expect(post).toHaveBeenCalledWith('/resources/drafts/', { title: 'کتاب ناتمام' })
 })
 
 it('patches only changes and publishes using the returned version', async () => {
@@ -225,4 +225,54 @@ it('shows a missing-resource message instead of an empty edit form', async () =>
   openPage({ role: 'ADMIN', response })
   expect(await screen.findByRole('alert')).toHaveTextContent('منبع پیدا نشد.')
   expect(screen.queryByRole('textbox', { name: 'عنوان' })).toBeNull()
+})
+
+it('keeps unsaved draft fields when the draft API is missing and does not create a regular resource', async () => {
+  const post = vi.spyOn(axiosClient, 'post').mockRejectedValue({ response: { status: 404 } })
+  openPage({ role: 'ADMIN', path: '/dashboard/resources/new' })
+  await screen.findByLabelText('عنوان')
+  change('عنوان', 'نسخه اولیه')
+  click('ذخیره پیش‌نویس')
+  await screen.findByText(/سرویس ذخیره پیش‌نویس/)
+  expect(screen.getByLabelText('عنوان')).toHaveValue('نسخه اولیه')
+  expect(post).toHaveBeenCalledExactlyOnceWith('/resources/drafts/', { title: 'نسخه اولیه' })
+})
+
+it('submits a file-only draft as multipart', async () => {
+  const post = vi.spyOn(axiosClient, 'post').mockResolvedValue({ data: { id: 8, status: 'draft' } })
+  openPage({ role: 'LIBRARIAN', path: '/dashboard/resources/new', response: draft })
+  const file = new File(['%PDF-1.4'], 'book.pdf', { type: 'application/pdf' })
+  fireEvent.change(await screen.findByLabelText('فایل اصلی'), { target: { files: [file] } })
+  click('ذخیره پیش‌نویس')
+  await screen.findByRole('heading', { name: 'ویرایش منبع' })
+  expect(post.mock.calls[0][0]).toBe('/resources/drafts/')
+  expect(post.mock.calls[0][1].get('file_path')).toBe(file)
+  expect(post.mock.calls[0][1].has('status')).toBe(false)
+})
+
+it('maps missing file metadata to the upload field and focuses it', async () => {
+  vi.spyOn(axiosClient, 'post').mockRejectedValue({ response: { status: 400, data: {
+    code: 'resource_validation_failed', errors: { file_hash: ['File hash is required.'], file_size: ['File size is required.'] },
+  } } })
+  openPage({ role: 'ADMIN', response: draft })
+  await screen.findByLabelText('عنوان')
+  click('انتشار منبع')
+  await screen.findByText(/مشخصات فایل ناقص/)
+  expect(screen.getByLabelText('فایل اصلی')).toHaveFocus()
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
+})
+
+it('shows field-specific Persian errors without moving focus while the user corrects them', async () => {
+  vi.spyOn(axiosClient, 'post').mockRejectedValue({ response: { status: 400, data: {
+    code: 'resource_validation_failed', errors: { title: ['Title is required.'], file_path: ['Missing file.'] },
+  } } })
+  openPage({ role: 'ADMIN', response: draft })
+  const title = await screen.findByLabelText('عنوان')
+  click('انتشار منبع')
+  await screen.findByText('عنوان منبع را وارد کنید.')
+  expect(title).toHaveFocus()
+  change('عنوان', 'کتاب')
+  expect(title).toHaveFocus()
+  expect(title).toHaveAttribute('aria-invalid', 'false')
+  expect(screen.getByLabelText('فایل اصلی')).toHaveAccessibleDescription(/دوباره بارگذاری/)
 })
