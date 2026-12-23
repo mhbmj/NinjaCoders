@@ -74,7 +74,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   const lock = useRef(false)
   const [categories, categoryStatus] = useLookupOptions('/categories/')
   const [publishers, publisherStatus] = useLookupOptions('/publishers/')
-  const [authors, authorStatus] = useLookupOptions('/authors/')
+  const [authors, authorStatus] = useLookupOptions('/authors/?is_author=true')
   const authorOptions = new Map((resource.authors ?? []).map(author => [author.id, author.name]))
   authors.forEach(author => authorOptions.set(author.id, author.name))
   const creating = !resource.id
@@ -206,8 +206,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
           {field('authors', 'نویسندگان', { choices: Array.from(authorOptions, ([id, name]) => ({ id, name })), multiple: true, status: authorStatus })}
           {field('isbn', 'شابک', { numeric: true })}
         </div>
-        <BookMetadataFields values={values} errors={errors} setField={setField}
-          authors={authors} authorStatus={authorStatus} existing={resource.translators ?? []} />
+        <BookMetadataFields values={values} errors={errors} setField={setField} existing={resource.translators ?? []} />
         {field('description', 'توضیحات', { multiline: true })}
         <div className="grid gap-4 rounded-2xl border border-slate-200 p-4 dark:border-white/10 sm:grid-cols-2">
           {field('file', 'فایل اصلی', { accept: '.pdf,.epub' })}

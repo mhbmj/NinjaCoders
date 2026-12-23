@@ -102,7 +102,7 @@ const CreateResource = () => {
   const [isDragging, setIsDragging] = useState(false)
   const [categories, setCategories] = useState([])
   const [categoriesState, setCategoriesState] = useState('loading')
-  const [authors, authorStatus] = useLookupOptions('/authors/')
+  const [authors, authorStatus] = useLookupOptions('/authors/?is_author=true')
   const [publishers, publisherStatus] = useLookupOptions('/publishers/')
   const [coverPreview, setCoverPreview] = useState(null)
 
@@ -409,8 +409,7 @@ const CreateResource = () => {
                 </div>
               </div>
 
-              <BookMetadataFields values={values} errors={fieldErrors} setField={setField}
-                authors={authors} authorStatus={authorStatus} />
+              <BookMetadataFields values={values} errors={fieldErrors} setField={setField} />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div>
