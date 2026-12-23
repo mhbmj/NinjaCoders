@@ -73,6 +73,9 @@ class AccessibleResourcesTests(PermissionTestBase):
         inactive = make_user("sleepy", account_status="inactive")
         admin = make_user("boss", role="ADMIN")
 
+        manager_permitted = make_user("mgr_permitted", role="LIBRARIAN")
+        self.grant(confidential, DOWNLOAD, user=manager_permitted)
+
         self.users = {
             "guest": guest,
             "plain": plain,
@@ -86,6 +89,7 @@ class AccessibleResourcesTests(PermissionTestBase):
             "inactive": inactive,
             "librarian": self.librarian,
             "admin": admin,
+            "manager_permitted": manager_permitted,
         }
 
     def test_matches_can_access_for_every_user_and_operation(self):
@@ -105,7 +109,6 @@ class AccessibleResourcesTests(PermissionTestBase):
 
         self.assertEqual(ids(self.users["guest"], PREVIEW), {public})
         self.assertEqual(ids(self.users["guest"], DOWNLOAD), set())
-        self.assertEqual(len(ids(self.users["librarian"], DOWNLOAD)), 12)
         self.assertEqual(ids(self.users["blocked"], VIEW_METADATA), set())
         self.assertIn(members, ids(self.users["subscribed"], DOWNLOAD))
         self.assertNotIn(members, ids(self.users["expired"], DOWNLOAD))
@@ -114,6 +117,27 @@ class AccessibleResourcesTests(PermissionTestBase):
         self.assertNotIn(hidden_confidential, ids(self.users["permitted"], VIEW_METADATA))
         self.assertNotIn(confidential, ids(self.users["revoked"], DOWNLOAD))
         self.assertIn(confidential, ids(self.users["grouped"], ONLINE_READ))
+
+    def test_managers_see_all_resources_but_need_permission_for_confidential_files(self):
+        confidential_pks = {
+            self.resources[("confidential", status)].pk
+            for status in ("published", "draft", "archived")
+        }
+        published_confidential = self.resources[("confidential", "published")].pk
+
+        for name in ("librarian", "admin"):
+            manager = self.users[name]
+            self.assertEqual(len(ids(manager, VIEW_METADATA)), 12)
+            self.assertEqual(len(ids(manager, PREVIEW)), 12)
+            for operation in (ONLINE_READ, DOWNLOAD):
+                visible = ids(manager, operation)
+                self.assertEqual(len(visible), 9)
+                self.assertTrue(visible.isdisjoint(confidential_pks))
+
+        manager = self.users["manager_permitted"]
+        self.assertIn(published_confidential, ids(manager, DOWNLOAD))
+        self.assertEqual(len(ids(manager, DOWNLOAD)), 10)
+        self.assertNotIn(published_confidential, ids(manager, ONLINE_READ))
 
     def test_result_can_be_filtered_and_counted_further(self):
         queryset = DigitalResource.objects.filter(language="en")
