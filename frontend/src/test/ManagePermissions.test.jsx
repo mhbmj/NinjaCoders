@@ -211,3 +211,44 @@ it('maps server date errors to their own fields in Persian', async () => {
   expect(screen.getByRole('alert')).toHaveTextContent('تاریخ پایان نامعتبر است.')
   expect(post).toHaveBeenCalledTimes(1)
 })
+
+it('marks missing selections and clears only the corrected field', async () => {
+  const post = setup()
+  await screen.findByText(/sara/)
+  click('اعطای مجوز')
+  expect(post).not.toHaveBeenCalled()
+  expect(screen.getAllByRole('alert')).toHaveLength(3)
+  expect(screen.getByLabelText('انتخاب کاربر')).toHaveFocus()
+  expect(screen.getByLabelText('انتخاب منبع')).toHaveClass('glass-field-invalid')
+  expect(screen.getByLabelText('نوع مجوز')).toHaveAccessibleDescription('لطفاً نوع مجوز را انتخاب کنید.')
+  change('انتخاب کاربر', '1')
+  expect(screen.getByLabelText('انتخاب کاربر')).toHaveAttribute('aria-invalid', 'false')
+  expect(screen.getAllByRole('alert')).toHaveLength(2)
+})
+
+it('maps field errors and drops obsolete errors after switching scope', async () => {
+  setup().mockRejectedValueOnce({ response: { status: 400, data: { errors: {
+    user: ['Inactive user'], resource_id: ['این منبع بایگانی شده است.'], permission_type: ['Invalid choice'],
+  } } } })
+  await fill()
+  click('اعطای مجوز')
+  await screen.findByText('این منبع بایگانی شده است.')
+  expect(screen.getByLabelText('انتخاب کاربر')).toHaveAccessibleDescription('کاربر انتخاب‌شده معتبر نیست.')
+  expect(screen.getByLabelText('نوع مجوز')).toHaveAccessibleDescription('نوع مجوز انتخاب‌شده معتبر نیست.')
+  change('محدودهٔ دسترسی', 'collection')
+  await screen.findByText(/علمی/)
+  expect(screen.queryByText('این منبع بایگانی شده است.')).toBeNull()
+  expect(screen.getByLabelText('انتخاب مجموعه')).toHaveAttribute('aria-invalid', 'false')
+})
+
+it('validates group and collection without requiring user or resource', async () => {
+  const post = setup()
+  await fill()
+  change('دریافت‌کننده', 'group')
+  change('محدودهٔ دسترسی', 'collection')
+  await screen.findByText(/علمی/)
+  click('اعطای مجوز')
+  expect(screen.getByLabelText('انتخاب گروه')).toHaveAccessibleDescription('لطفاً گروه را انتخاب کنید.')
+  expect(screen.getByLabelText('انتخاب مجموعه')).toHaveAccessibleDescription('لطفاً مجموعه را انتخاب کنید.')
+  expect(post).not.toHaveBeenCalled()
+})
