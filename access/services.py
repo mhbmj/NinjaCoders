@@ -147,3 +147,43 @@ def check_access(user, resource, operation):
 
 def can_access(user, resource, operation):
     return check_access(user, resource, operation).allowed
+
+
+def accessible_resources(user, queryset, operation):
+    """
+    همان قاعده‌ی can_access، ولی روی یک queryset از DigitalResource.
+    برای فهرست، جست‌وجو، شمارش و پیشنهادها: فقط منابعی برمی‌گردد که can_access برایشان True است.
+    """
+    if operation not in OPERATIONS:
+        raise ValueError(f"عملیات نامعتبر: {operation}")
+
+    authenticated = _is_authenticated(user)
+
+    if authenticated and not _account_is_active(user):
+        return queryset.none()
+
+    if authenticated and _is_manager(user):
+        if operation in LIGHT_OPERATIONS:
+            return queryset
+        permitted = _valid_permissions(user, operation).values("resource_id")
+        return queryset.filter(
+            ~Q(access_policy=POLICY_CONFIDENTIAL) | Q(pk__in=permitted)
+        )
+
+    published = queryset.filter(status=STATUS_PUBLISHED)
+
+    if not authenticated:
+        if operation in LIGHT_OPERATIONS:
+            return published.filter(access_policy=POLICY_PUBLIC)
+        return published.none()
+
+    permitted = _valid_permissions(user, operation).values("resource_id")
+
+    conditions = Q(access_policy=POLICY_PUBLIC)
+    conditions |= Q(access_policy=POLICY_CONFIDENTIAL, pk__in=permitted)
+    if operation in LIGHT_OPERATIONS or _has_active_subscription(user):
+        conditions |= Q(access_policy=POLICY_MEMBERS)
+    else:
+        conditions |= Q(access_policy=POLICY_MEMBERS, pk__in=permitted)
+
+    return published.filter(conditions)
