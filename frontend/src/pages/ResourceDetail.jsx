@@ -1,3 +1,4 @@
+import ResourceAccess from '../components/ResourceAccess'
 import useLookupOptions from '../hooks/useLookupOptions'
 import LoadingDots from '../components/LoadingDots'
 import { toPersianDigits } from '../utils/digits'
@@ -28,25 +29,32 @@ function relatedName(value, path) {
 }
 
 export default function ResourceDetail() {
+  const { id } = useParams()
+  const { isAuthenticated, isLibrarian, loading, user } = useAuth()
+  if (loading) return <LoadingDots label="در حال دریافت مشخصات…" />
+  return <ResourceView key={`${id}:${isAuthenticated}:${user?.id}`} id={id}
+    isAuthenticated={isAuthenticated} isLibrarian={isLibrarian} />
+}
+
+function ResourceView({ id, isAuthenticated, isLibrarian }) {
   const { state } = useLocation()
   const { catalogQuery, managementQuery } = state ?? {}
-  const { isAuthenticated, isLibrarian, loading } = useAuth()
   const fromManagement = typeof managementQuery === 'string'
-  const { id } = useParams()
   const [resource, setResource] = useState(null)
   const [message, setMessage] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
-    setResource(null)
-    setMessage('')
-    axiosClient.get(`/resources/${id}/`, { signal: controller.signal })
+    axiosClient.get(`/resources/${id}/`, { signal: controller.signal, inlineForbidden: true })
       .then(({ data }) => {
         if (!controller.signal.aborted) setResource(data)
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          setMessage(error.response?.status === 404 ? 'منبع پیدا نشد.' : 'دریافت مشخصات منبع ممکن نشد.')
+          const status = error.response?.status
+          if (status === 403) setMessage('اجازه مشاهده این منبع را ندارید.')
+          else if (status === 404) setMessage('منبع پیدا نشد.')
+          else setMessage('دریافت مشخصات منبع ممکن نشد.')
         }
       })
     return () => controller.abort()
@@ -100,7 +108,7 @@ export default function ResourceDetail() {
                 <h1 className="min-w-0 flex-auto break-words text-2xl font-black leading-relaxed text-slate-950 dark:text-white sm:text-3xl sm:leading-relaxed">
                   {toPersianDigits(resource.title || 'بدون عنوان')}
                 </h1>
-                {!loading && isAuthenticated && isLibrarian && (
+                {isAuthenticated && isLibrarian && (
                   <Link
                     to={`/dashboard/resources/${id}/edit`}
                     state={state}
@@ -109,7 +117,7 @@ export default function ResourceDetail() {
                     <Pencil size={16} aria-hidden="true" />ویرایش منبع
                   </Link>
                 )}
-                {!loading && isAuthenticated && isLibrarian && (
+                {isAuthenticated && isLibrarian && (
                   resource.status === 'archived' ? (
                     <span role="status" className="rounded-full bg-slate-200 px-3 py-1 text-sm font-medium dark:bg-slate-700">بایگانی‌شده</span>
                   ) : (
@@ -138,6 +146,7 @@ export default function ResourceDetail() {
                   </div>
                 ))}
               </dl>
+              <ResourceAccess resource={resource} signedIn={isAuthenticated} />
             </div>
             {resource.description && (
               <section className="min-w-0 border-t border-stone-200 pt-6 dark:border-white/10 md:col-span-2">
