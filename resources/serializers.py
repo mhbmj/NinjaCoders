@@ -55,7 +55,13 @@ class PublisherListSerializer(serializers.ModelSerializer):
 class ResourceSerializer(serializers.ModelSerializer):
 
     authors = AuthorDetailsField(
-        queryset=Author.objects.all(),
+        queryset=Author.objects.filter(is_author=True),
+        many=True,
+        required=False,
+    )
+
+    translators = AuthorDetailsField(
+        queryset=Author.objects.filter(is_translator=True),
         many=True,
         required=False,
     )
@@ -80,6 +86,9 @@ class ResourceSerializer(serializers.ModelSerializer):
             "publisher",
             "category",
             "authors",
+            "translators",
+            "page_count",
+            "original_language",
             "publication_year",
             "calendar_type",
             "language",
@@ -113,6 +122,7 @@ class ResourceSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         authors = validated_data.pop("authors", [])
+        translators = validated_data.pop("translators", [])
         uploaded_file = validated_data.pop("file_path")
 
         file_type = Path(uploaded_file.name).suffix.lower().lstrip(".")
@@ -149,6 +159,7 @@ class ResourceSerializer(serializers.ModelSerializer):
 
                 resource.save()
                 resource.authors.set(authors)
+                resource.translators.set(translators)
 
         except IntegrityError:
             cleanup_uploaded_files()
