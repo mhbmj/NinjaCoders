@@ -53,7 +53,7 @@ export const ACCESS_POLICY_OPTIONS = [
 ]
 
 export const CALENDAR_OPTIONS = [
-  { value: 'shamsi', label: 'شمسی' },
+  { value: 'jalali', label: 'شمسی' },
   { value: 'gregorian', label: 'میلادی' },
 ]
 
@@ -256,7 +256,7 @@ export const buildResourceFormData = (values = {}, files = {}) => {
   splitAuthors(values.authors).forEach((author) => formData.append('authors', author))
   appendIfPresent('publisher', values.publisher)
   appendIfPresent('publication_year', values.publication_year)
-  appendIfPresent('calendar_type', values.calendar_type)
+  if (values.publication_year) appendIfPresent('calendar_type', values.calendar_type)
   appendIfPresent('language', values.language)
   appendIfPresent('original_language', values.original_language)
   appendIfPresent('page_count', values.page_count)
