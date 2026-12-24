@@ -191,6 +191,35 @@ class DuplicateResourceTests(TestCase):
         with self.assertRaises(ValidationError):
             save_resource_file(new_resource, duplicate_file)
 
+    def test_replacing_file_with_another_resources_file_is_rejected(self):
+        replacement_resource = DigitalResource.objects.create(
+            title="Resource To Replace",
+            publisher=self.publisher,
+            category=self.category,
+            publication_year=2024,
+            language="en",
+            file_path="resources/replacement.pdf",
+            file_type=DigitalResource.FileType.PDF,
+            file_size=100,
+            file_hash="f" * 64,
+            status=DigitalResource.Status.DRAFT,
+            access_policy=DigitalResource.AccessPolicy.PUBLIC,
+            created_by=self.user
+        )
+
+        duplicate_file = SimpleUploadedFile(
+            "duplicate.pdf",
+            create_valid_pdf(),
+            content_type="application/pdf"
+        )
+
+        with self.assertRaises(ValidationError):
+            save_resource_file(
+                replacement_resource,
+                duplicate_file,
+                exclude_resource_id=replacement_resource.pk,
+            )
+
 
 class ResourceAPITests(APITestCase):
 
@@ -701,6 +730,124 @@ class ResourceAPITests(APITestCase):
             self.draft_resource.publisher_id,
             original_publisher
         )
+
+    def test_patch_with_stale_version_returns_conflict(self):
+        self.client.force_authenticate(user=self.librarian)
+
+        resource = self.draft_resource
+        original_title = resource.title
+        original_version = resource.version
+
+        stale_version = original_version + 1
+
+        url = reverse(
+            "resource-detail",
+            kwargs={"pk": resource.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {
+                "title": "Should Not Be Saved",
+                "version": stale_version,
+            },
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            response.data["code"],
+            "version_conflict"
+        )
+
+        resource.refresh_from_db()
+
+        self.assertEqual(resource.title, original_title)
+        self.assertEqual(resource.version, original_version)
+
+    def test_patch_with_current_version_updates_resource(self):
+        self.client.force_authenticate(user=self.librarian)
+
+        resource = self.draft_resource
+        original_version = resource.version
+
+        url = reverse(
+            "resource-detail",
+            kwargs={"pk": resource.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {
+                "title": "Updated With Current Version",
+                "version": original_version,
+            },
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        resource.refresh_from_db()
+
+        self.assertEqual(
+            resource.title,
+            "Updated With Current Version"
+        )
+        self.assertEqual(
+            resource.version,
+            original_version + 1
+        )
+
+    def test_replacing_file_with_another_resources_file_is_rejected(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                self.client.force_authenticate(user=self.librarian)
+
+                resource = self.draft_resource
+
+                existing_content = create_valid_pdf()
+                existing_file = SimpleUploadedFile(
+                    "existing.pdf",
+                    existing_content,
+                    content_type="application/pdf"
+                )
+
+                existing_hash = calculate_file_hash(existing_file)
+
+                self.published_resource.file_hash = existing_hash
+                self.published_resource.save(
+                    update_fields=["file_hash"]
+                )
+
+                original_hash = resource.file_hash
+                original_version = resource.version
+
+                duplicate_file = SimpleUploadedFile(
+                    "duplicate.pdf",
+                    existing_content,
+                    content_type="application/pdf"
+                )
+
+                url = reverse(
+                    "resource-detail",
+                    kwargs={"pk": resource.id}
+                )
+
+                response = self.client.patch(
+                    url,
+                    {
+                        "file_path": duplicate_file,
+                    },
+                    format="multipart"
+                )
+
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("file_path", response.data)
+
+                resource.refresh_from_db()
+
+                self.assertEqual(resource.file_hash, original_hash)
+                self.assertEqual(resource.version, original_version)
 
     def test_member_cannot_update_resource(self):
         self.client.force_authenticate(user=self.member)
