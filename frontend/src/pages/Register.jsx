@@ -1,8 +1,9 @@
+import AuthLayout from '../components/AuthLayout'
+import LoadingDots from '../components/LoadingDots'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
-  BookOpen,
   Eye,
   EyeOff,
   Lock,
@@ -71,7 +72,7 @@ const Register = () => {
     if (score === 3 || score === 4) {
       return {
         label: 'قوی',
-        textColor: 'text-blue-600 dark:text-cyan-400',
+        textColor: 'text-indigo-700 dark:text-cyan-300',
         barColor: 'bg-blue-600 dark:bg-cyan-500 shadow-[0_0_8px_rgba(37,99,235,0.5)]',
         width: '75%',
       }
@@ -201,346 +202,348 @@ const Register = () => {
     ${
       fieldErrors[fieldName]
         ? 'bg-rose-50 dark:bg-rose-500/10 border-2 border-rose-500 text-slate-900 dark:text-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
-        : 'bg-white dark:bg-slate-900/70 border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-600 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-cyan-400/40'
+        : 'bg-white dark:bg-slate-900/70 border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:border-indigo-600 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-cyan-400/40'
     }
   `
 
   return (
-    <div className="min-h-[calc(100vh-6rem)] flex items-center justify-center p-4 py-8">
-      <div className="w-full max-w-md glass-card p-8 sm:p-10 !rounded-3xl relative overflow-hidden">
-        {/* Glow ambient background inside card */}
-        <div className="absolute top-0 right-0 w-48 h-48 bg-blue-500/10 dark:bg-indigo-500/15 rounded-full blur-[70px] pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-48 h-48 bg-indigo-500/10 dark:bg-purple-500/10 rounded-full blur-[70px] pointer-events-none" />
-
-        <div className="relative z-10">
-          {/* Header */}
-          <div className="text-center mb-8">
-            <div className="inline-flex w-13 h-13 rounded-2xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-400 p-[1.5px] shadow-lg shadow-blue-500/20 mb-4">
-              <div className="w-full h-full bg-white dark:bg-slate-950 rounded-[14px] flex items-center justify-center text-blue-600 dark:text-cyan-300 backdrop-blur-md">
-                <BookOpen className="w-6 h-6" />
-              </div>
+    <AuthLayout step={step} title={step === 1 ? 'ثبت‌نام و ساخت حساب کاربری' : 'تکمیل مشخصات حساب'}>
+      {/* ======================= مرحله اول: ایمیل یا شماره موبایل ======================= */}
+      {step === 1 && (
+        <form onSubmit={handleNextStep} className="space-y-5" noValidate>
+          {/* Field styled exactly like Login */}
+          <div>
+            <label htmlFor="register-identifier" className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">
+              {authMethod === 'email' ? 'آدرس ایمیل' : 'شماره موبایل'}{' '}
+              <span className="text-indigo-700 dark:text-cyan-300">*</span>
+            </label>
+            <div className="relative">
+              <input
+                type={authMethod === 'email' ? 'email' : 'tel'}
+                id="register-identifier"
+                name="identifier"
+                autoComplete={authMethod === 'email' ? 'email' : 'tel'}
+                aria-invalid={Boolean(fieldErrors.identifier)}
+                aria-describedby={fieldErrors.identifier ? 'register-identifier-error' : undefined}
+                value={authMethod === 'phone' ? toPersianDigits(formData.identifier) : formData.identifier}
+                onChange={handleChange}
+                required
+                dir="ltr"
+                placeholder={
+                  authMethod === 'email' ? 'name@example.com' : '۰۹*********'
+                }
+                className={`${getInputClass('identifier', 'pr-11 pl-4 text-left')} font-mono`}
+              />
+              {authMethod === 'email' ? (
+                <Mail className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+              ) : (
+                <Phone className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+              )}
             </div>
-            <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-              {step === 1 ? 'ثبت‌نام و ساخت حساب کاربری' : 'تکمیل مشخصات حساب'}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 mt-1.5 font-medium">
-              {step === 1
-                ? 'سامانه مدیریت و بایگانی منابع دیجیتال کتابخانه'
-                : 'اطلاعات هویتی و رمز عبور خود را وارد نمایید'}
-            </p>
+            {fieldErrors.identifier && (
+              <p id="register-identifier-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{fieldErrors.identifier}</span>
+              </p>
+            )}
           </div>
 
-          {/* ======================= مرحله اول: ایمیل یا شماره موبایل ======================= */}
-          {step === 1 && (
-            <form onSubmit={handleNextStep} className="space-y-5" noValidate>
-              {/* Field styled exactly like Login */}
-              <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
-                  {authMethod === 'email' ? 'آدرس ایمیل' : 'شماره موبایل'}{' '}
-                  <span className="text-blue-600 dark:text-cyan-400">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={authMethod === 'email' ? 'email' : 'tel'}
-                    name="identifier"
-                    value={authMethod === 'phone' ? toPersianDigits(formData.identifier) : formData.identifier}
-                    onChange={handleChange}
-                    required
-                    dir="ltr"
-                    placeholder={
-                      authMethod === 'email' ? 'name@example.com' : '۰۹*********'
-                    }
-                    className={`${getInputClass('identifier', 'pr-11 pl-4 text-left')} font-mono`}
-                  />
-                  {authMethod === 'email' ? (
-                    <Mail className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
-                  ) : (
-                    <Phone className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
-                  )}
-                </div>
-                {fieldErrors.identifier && (
-                  <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{fieldErrors.identifier}</span>
-                  </p>
-                )}
-              </div>
+          {/* دکمه ادامه */}
+          <button
+            type="submit"
+            className="w-full py-3.5 mt-2 rounded-xl glass-btn-primary flex items-center justify-center gap-2 cursor-pointer text-sm font-bold"
+          >
+            <span>ادامه</span>
+          </button>
 
-              {/* دکمه ادامه */}
+          {/* تقسیم‌کننده یا */}
+          <div className="text-center text-xs text-slate-500 dark:text-slate-400 font-medium my-2">
+            یا
+          </div>
+
+          {/* انتخاب روش ثبت‌نام و ورود سازمانی */}
+          <div className="flex flex-wrap items-center justify-center gap-3 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMethod(authMethod === 'email' ? 'phone' : 'email')
+                setFormData((prev) => ({ ...prev, identifier: '' }))
+                setFieldErrors({})
+              }}
+              className="text-indigo-700 dark:text-cyan-300 min-h-11 font-bold cursor-pointer"
+            >
+              {authMethod === 'email' ? 'ثبت‌نام با موبایل' : 'ثبت‌نام با ایمیل'}
+            </button>
+
+            <span className="text-slate-300 dark:text-slate-700">|</span>
+
+            <button
+              type="button"
+              disabled title="فعلاً در دسترس نیست"
+              className="inline-flex min-h-11 cursor-not-allowed items-center gap-1.5 text-slate-500 dark:text-slate-400"
+            >
+              <span>ثبت‌نام با گوگل</span>
+              <svg className="w-4 h-4" viewBox="0 0 24 24">
+                <path
+                  fill="#4285F4"
+                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                />
+              </svg>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* ======================= مرحله دوم: اطلاعات هویتی و رمز عبور ======================= */}
+      {step === 2 && (
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          {/* Badge نمایش شناسه مرحله اول با امکان ویرایش */}
+          <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-blue-50/80 dark:bg-white/5 border border-blue-200/80 dark:border-white/10 text-xs">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <Check className="w-4 h-4 text-indigo-700 dark:text-cyan-300" />
+              <span className="text-slate-600 dark:text-slate-300">
+                {authMethod === 'email' ? 'آدرس ایمیل:' : 'شماره موبایل:'}
+              </span>
+              <span className="min-w-0 break-all font-bold text-slate-900 dark:text-white font-mono" dir="ltr">
+                {authMethod === 'phone' ? toPersianDigits(formData.identifier) : formData.identifier}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="inline-flex items-center gap-1 text-indigo-700 dark:text-cyan-300 hover:underline font-bold cursor-pointer"
+            >
+              <Edit2 className="w-3.5 h-3.5" />
+              <span>ویرایش</span>
+            </button>
+          </div>
+
+          {/* First Name & Last Name (Side by Side) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div>
+              <label htmlFor="register-first_name" className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">
+                نام
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  id="register-first_name"
+                  name="first_name"
+                  autoComplete="given-name"
+                  aria-invalid={Boolean(fieldErrors.first_name)}
+                  aria-describedby={fieldErrors.first_name ? 'register-first_name-error' : undefined}
+                  value={formData.first_name}
+                  onChange={handleChange}
+                  className={getInputClass('first_name', 'pr-10')}
+                />
+                <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5" />
+              </div>
+              {fieldErrors.first_name && (
+                <p id="register-first_name-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fieldErrors.first_name}</span>
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="register-last_name" className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">
+                نام خانوادگی
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  id="register-last_name"
+                  name="last_name"
+                  autoComplete="family-name"
+                  aria-invalid={Boolean(fieldErrors.last_name)}
+                  aria-describedby={fieldErrors.last_name ? 'register-last_name-error' : undefined}
+                  value={formData.last_name}
+                  onChange={handleChange}
+                  className={getInputClass('last_name', 'pr-10')}
+                />
+                <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5" />
+              </div>
+              {fieldErrors.last_name && (
+                <p id="register-last_name-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fieldErrors.last_name}</span>
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Username */}
+          <div>
+            <label htmlFor="register-username" className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">
+              نام کاربری (فقط انگلیسی) <span className="text-indigo-700 dark:text-cyan-300">*</span>
+            </label>
+            <div className="relative">
+              <input
+                type="text"
+                id="register-username"
+                name="username"
+                autoComplete="username"
+                aria-invalid={Boolean(fieldErrors.username)}
+                aria-describedby={fieldErrors.username ? 'register-username-error' : undefined}
+                value={formData.username}
+                onChange={handleChange}
+                required
+                dir="ltr"
+                className={`${getInputClass('username', 'pr-11 pl-4 text-left')} font-mono`}
+              />
+              <User className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+            </div>
+            {fieldErrors.username && (
+              <p id="register-username-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{fieldErrors.username}</span>
+              </p>
+            )}
+          </div>
+
+          {/* Password */}
+          <div>
+            <label htmlFor="register-password" className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">
+              رمز عبور (حداقل ۸ کاراکتر) <span className="text-indigo-700 dark:text-cyan-300">*</span>
+            </label>
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                id="register-password"
+                name="password"
+                autoComplete="new-password"
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={fieldErrors.password ? 'register-password-error' : undefined}
+                value={formData.password}
+                onChange={handleChange}
+                required
+                dir="ltr"
+                className={`${getInputClass('password', 'pr-11 pl-11 text-left')} font-mono`}
+              />
+              <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
               <button
-                type="submit"
-                className="w-full py-3.5 mt-2 rounded-xl glass-btn-primary flex items-center justify-center gap-2 cursor-pointer text-sm font-bold shadow-lg shadow-blue-500/25"
+                type="button"
+                aria-label={showPassword ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور'}
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute left-1 top-1/2 -translate-y-1/2 grid size-11 place-items-center text-slate-500 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
               >
-                <span>ادامه</span>
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
+            </div>
 
-              {/* تقسیم‌کننده یا */}
-              <div className="text-center text-xs text-slate-400 dark:text-slate-500 font-medium my-2">
-                یا
-              </div>
-
-              {/* انتخاب روش ثبت‌نام و ورود سازمانی */}
-              <div className="flex items-center justify-center gap-4 text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMethod(authMethod === 'email' ? 'phone' : 'email')
-                    setFormData((prev) => ({ ...prev, identifier: '' }))
-                    setFieldErrors({})
-                  }}
-                  className="text-blue-600 dark:text-cyan-400 hover:underline font-bold cursor-pointer"
-                >
-                  {authMethod === 'email' ? 'ثبت‌نام با موبایل' : 'ثبت‌نام با ایمیل'}
-                </button>
-
-                <span className="text-slate-300 dark:text-slate-700">|</span>
-
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:underline cursor-pointer"
-                >
-                  <span>ثبت‌نام با گوگل</span>
-                  <svg className="w-4 h-4" viewBox="0 0 24 24">
-                    <path
-                      fill="#4285F4"
-                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                    />
-                    <path
-                      fill="#EA4335"
-                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                    />
-                  </svg>
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* ======================= مرحله دوم: اطلاعات هویتی و رمز عبور ======================= */}
-          {step === 2 && (
-            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-              {/* Badge نمایش شناسه مرحله اول با امکان ویرایش */}
-              <div className="flex items-center justify-between p-3.5 rounded-xl bg-blue-50/80 dark:bg-white/5 border border-blue-200/80 dark:border-white/10 text-xs">
-                <div className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-blue-600 dark:text-cyan-400" />
-                  <span className="text-slate-600 dark:text-slate-300">
-                    {authMethod === 'email' ? 'آدرس ایمیل:' : 'شماره موبایل:'}
+            {/* Password Strength Indicator */}
+            {passwordStrength && (
+              <div className="mt-2.5 space-y-1.5 px-0.5">
+                <div className="flex justify-between items-center text-[11px]">
+                  <span className="text-slate-600 dark:text-slate-400 font-semibold">
+                    میزان سختی رمز:
                   </span>
-                  <span className="font-bold text-slate-900 dark:text-white font-mono" dir="ltr">
-                    {authMethod === 'phone' ? toPersianDigits(formData.identifier) : formData.identifier}
+                  <span className={`font-bold ${passwordStrength.textColor}`}>
+                    {passwordStrength.label}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="inline-flex items-center gap-1 text-blue-600 dark:text-cyan-400 hover:underline font-bold cursor-pointer"
-                >
-                  <Edit2 className="w-3.5 h-3.5" />
-                  <span>ویرایش</span>
-                </button>
-              </div>
-
-              {/* First Name & Last Name (Side by Side) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
-                    نام
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      name="first_name"
-                      value={formData.first_name}
-                      onChange={handleChange}
-                      className={getInputClass('first_name', 'pr-10')}
-                    />
-                    <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5" />
-                  </div>
-                  {fieldErrors.first_name && (
-                    <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{fieldErrors.first_name}</span>
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
-                    نام خانوادگی
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      name="last_name"
-                      value={formData.last_name}
-                      onChange={handleChange}
-                      className={getInputClass('last_name', 'pr-10')}
-                    />
-                    <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5" />
-                  </div>
-                  {fieldErrors.last_name && (
-                    <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>{fieldErrors.last_name}</span>
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Username */}
-              <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
-                  نام کاربری (فقط انگلیسی) <span className="text-blue-600 dark:text-cyan-400">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    name="username"
-                    value={formData.username}
-                    onChange={handleChange}
-                    required
-                    dir="ltr"
-                    className={`${getInputClass('username', 'pr-11 pl-4 text-left')} font-mono`}
+                <div className="w-full h-2 bg-slate-200/90 dark:bg-white/10 rounded-full overflow-hidden p-[0.5px] border border-slate-200 dark:border-white/10">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ease-out ${passwordStrength.barColor}`}
+                    style={{ width: passwordStrength.width }}
                   />
-                  <User className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                 </div>
-                {fieldErrors.username && (
-                  <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{fieldErrors.username}</span>
-                  </p>
-                )}
               </div>
+            )}
 
-              {/* Password */}
-              <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
-                  رمز عبور (حداقل ۸ کاراکتر) <span className="text-blue-600 dark:text-cyan-400">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    name="password"
-                    value={formData.password}
-                    onChange={handleChange}
-                    required
-                    dir="ltr"
-                    className={`${getInputClass('password', 'pr-11 pl-11 text-left')} font-mono`}
-                  />
-                  <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute left-4 top-3.5 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
+            {fieldErrors.password && (
+              <p id="register-password-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{fieldErrors.password}</span>
+              </p>
+            )}
+          </div>
 
-                {/* Password Strength Indicator */}
-                {passwordStrength && (
-                  <div className="mt-2.5 space-y-1.5 px-0.5">
-                    <div className="flex justify-between items-center text-[11px]">
-                      <span className="text-slate-600 dark:text-slate-400 font-semibold">
-                        میزان سختی رمز:
-                      </span>
-                      <span className={`font-bold ${passwordStrength.textColor}`}>
-                        {passwordStrength.label}
-                      </span>
-                    </div>
-                    <div className="w-full h-2 bg-slate-200/90 dark:bg-white/10 rounded-full overflow-hidden p-[0.5px] border border-slate-200 dark:border-white/10">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ease-out ${passwordStrength.barColor}`}
-                        style={{ width: passwordStrength.width }}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {fieldErrors.password && (
-                  <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{fieldErrors.password}</span>
-                  </p>
-                )}
-              </div>
-
-              {/* Confirm Password */}
-              <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
-                  تکرار رمز عبور <span className="text-blue-600 dark:text-cyan-400">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    name="confirmPassword"
-                    value={formData.confirmPassword}
-                    onChange={handleChange}
-                    required
-                    dir="ltr"
-                    className={`${getInputClass('confirmPassword', 'pr-11 pl-11 text-left')} font-mono`}
-                  />
-                  <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute left-4 top-3.5 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
-                  >
-                    {showConfirmPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-                {fieldErrors.confirmPassword && (
-                  <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                    <span>{fieldErrors.confirmPassword}</span>
-                  </p>
-                )}
-              </div>
-
-              {/* Submit Button */}
+          {/* Confirm Password */}
+          <div>
+            <label htmlFor="register-confirmPassword" className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">
+              تکرار رمز عبور <span className="text-indigo-700 dark:text-cyan-300">*</span>
+            </label>
+            <div className="relative">
+              <input
+                type={showConfirmPassword ? 'text' : 'password'}
+                id="register-confirmPassword"
+                name="confirmPassword"
+                autoComplete="new-password"
+                aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                aria-describedby={fieldErrors.confirmPassword ? 'register-confirmPassword-error' : undefined}
+                value={formData.confirmPassword}
+                onChange={handleChange}
+                required
+                dir="ltr"
+                className={`${getInputClass('confirmPassword', 'pr-11 pl-11 text-left')} font-mono`}
+              />
+              <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
               <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full py-3.5 mt-4 glass-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed text-sm font-bold"
+                type="button"
+                aria-label={showConfirmPassword ? 'پنهان کردن تکرار رمز عبور' : 'نمایش تکرار رمز عبور'}
+                onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                className="absolute left-1 top-1/2 -translate-y-1/2 grid size-11 place-items-center text-slate-500 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
               >
-                {isLoading ? (
-                  <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                {showConfirmPassword ? (
+                  <EyeOff className="w-4 h-4" />
                 ) : (
-                  <>
-                    <UserPlus className="w-4 h-4" />
-                    <span>تکمیل و ساخت حساب کاربری</span>
-                  </>
+                  <Eye className="w-4 h-4" />
                 )}
               </button>
-            </form>
-          )}
-
-          {/* Footer */}
-          <div className="mt-8 pt-5 border-t border-slate-200/80 dark:border-white/10 text-center">
-            <p className="text-xs text-slate-600 dark:text-slate-400 font-medium">
-              قبلاً عضو شده‌اید؟{' '}
-              <Link
-                to="/login"
-                className="text-blue-600 dark:text-cyan-400 hover:underline font-bold"
-              >
-                ورود به حساب
-              </Link>
-            </p>
+            </div>
+            {fieldErrors.confirmPassword && (
+              <p id="register-confirmPassword-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>{fieldErrors.confirmPassword}</span>
+              </p>
+            )}
           </div>
-        </div>
+
+          {/* Submit Button */}
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="w-full py-3.5 mt-4 glass-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed text-sm font-bold"
+          >
+            {isLoading ? (
+              <><LoadingDots inline /><span className="sr-only">در حال پردازش…</span></>
+            ) : (
+              <>
+                <UserPlus className="w-4 h-4" />
+                <span>تکمیل و ساخت حساب کاربری</span>
+              </>
+            )}
+          </button>
+        </form>
+      )}
+
+      {/* Footer */}
+      <div className="mt-8 pt-5 border-t border-slate-200/80 dark:border-white/10 text-center">
+        <p className="text-sm text-slate-600 dark:text-slate-300 font-medium">
+          قبلاً عضو شده‌اید؟{' '}
+          <Link
+            to="/login"
+            className="text-indigo-700 dark:text-cyan-300 hover:underline font-bold"
+          >
+            ورود به حساب
+          </Link>
+        </p>
       </div>
-    </div>
+    </AuthLayout>
   )
 }
 

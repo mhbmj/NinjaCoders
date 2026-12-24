@@ -3,6 +3,7 @@ import uuid
 from pathlib import Path
 
 from django.conf import settings
+from django.core.validators import MinValueValidator
 from django.db import models
 
 
@@ -44,6 +45,8 @@ class Category(models.Model):
 class Author(models.Model):
     id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=150)
+    is_author = models.BooleanField(default=True)
+    is_translator = models.BooleanField(default=False)
     biography = models.TextField(null=True, blank=True)
 
     class Meta:
@@ -80,9 +83,20 @@ class DigitalResource(models.Model):
         MEMBERS = "members", "Members"
         CONFIDENTIAL = "confidential", "Confidential"
 
+    class Calendar(models.TextChoices):
+        JALALI = "jalali", "Jalali"
+        GREGORIAN = "gregorian", "Gregorian"
+
+    class OriginalLanguage(models.TextChoices):
+        PERSIAN = "fa", "Persian"
+        ENGLISH = "en", "English"
+        ARABIC = "ar", "Arabic"
+        FRENCH = "fr", "French"
+        GERMAN = "de", "German"
+        OTHER = "other", "Other"
+
     id = models.AutoField(primary_key=True)
 
-    # Draft resources may be created without a title.
     title = models.CharField(
         max_length=255,
         blank=True,
@@ -96,7 +110,6 @@ class DigitalResource(models.Model):
         blank=True,
     )
 
-    # Category can be added later while editing a draft.
     category = models.ForeignKey(
         Category,
         on_delete=models.PROTECT,
@@ -109,6 +122,33 @@ class DigitalResource(models.Model):
         Author,
         through="ResourceAuthor",
         related_name="resources",
+        blank=True,
+    )
+
+    translators = models.ManyToManyField(
+        Author,
+        through="ResourceTranslator",
+        related_name="translations",
+        blank=True,
+    )
+
+    page_count = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        validators=[MinValueValidator(1)],
+    )
+
+    original_language = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        choices=OriginalLanguage.choices,
+    )
+
+    calendar_type = models.CharField(
+        max_length=10,
+        choices=Calendar.choices,
+        null=True,
         blank=True,
     )
 
@@ -134,7 +174,6 @@ class DigitalResource(models.Model):
         blank=True,
     )
 
-    # A draft can exist before its main file is uploaded.
     file_path = models.FileField(
         upload_to=resource_upload_to,
         max_length=500,
@@ -149,7 +188,6 @@ class DigitalResource(models.Model):
         blank=True,
     )
 
-    # These fields are populated when a valid file is uploaded.
     file_type = models.CharField(
         max_length=10,
         choices=FileType.choices,
@@ -175,7 +213,6 @@ class DigitalResource(models.Model):
         default=Status.DRAFT,
     )
 
-    # Drafts may receive their access policy later.
     access_policy = models.CharField(
         max_length=20,
         choices=AccessPolicy.choices,
@@ -191,8 +228,19 @@ class DigitalResource(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
 
+    version = models.PositiveIntegerField(default=1)
+
     class Meta:
         db_table = "digital_resources"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(page_count__isnull=True)
+                    | models.Q(page_count__gt=0)
+                ),
+                name="digital_resources_positive_page_count",
+            ),
+        ]
 
     def __str__(self):
         return self.title or f"Draft Resource #{self.pk}"
@@ -213,6 +261,32 @@ class ResourceAuthor(models.Model):
 
     class Meta:
         db_table = "resource_authors"
+
+    def __str__(self):
+        return f"{self.resource.title} - {self.author.name}"
+
+
+class ResourceTranslator(models.Model):
+    id = models.AutoField(primary_key=True)
+
+    resource = models.ForeignKey(
+        DigitalResource,
+        on_delete=models.CASCADE,
+    )
+
+    author = models.ForeignKey(
+        Author,
+        on_delete=models.CASCADE,
+    )
+
+    class Meta:
+        db_table = "resource_translators"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["resource", "author"],
+                name="unique_resource_translator",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.resource.title} - {self.author.name}"

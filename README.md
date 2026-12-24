@@ -57,5 +57,5 @@ npm run build
 ## مستندات پروژه
 
 - [سند نیازمندی‌ها](docs/SRS.md)
-- [نمودار مدل داده](docs/ERD-Diagram.png)
-- [فایل قابل ویرایش نمودار](docs/ERD-Diagram.xml)
+- [نمودار مدل دادهٔ اسپرینت دوم](docs/ERD-Sprint2.png)
+- [فایل قابل ویرایش نمودار در draw.io](docs/ERD-Sprint2.drawio)

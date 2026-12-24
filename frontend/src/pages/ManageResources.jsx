@@ -1,3 +1,5 @@
+import ResourceListFeedback from '../components/ResourceListFeedback'
+import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
@@ -9,7 +11,7 @@ const statuses = {
   published: ['منتشرشده', 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'],
   archived: ['بایگانی‌شده', 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100'],
 }
-const secondary = 'inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50 focus-visible:outline-blue-600 disabled:opacity-50 dark:text-cyan-300 dark:hover:bg-slate-800'
+const secondary = 'glass-btn-secondary'
 
 export default function ManageResources() {
   const [params, setParams] = useSearchParams()
@@ -34,17 +36,22 @@ export default function ManageResources() {
 
   useEffect(() => {
     const controller = new AbortController()
-    axiosClient.get('/resources/', { params: { page }, signal: controller.signal }).then(({ data }) => {
+    axiosClient.get('/resources/', { params: { page }, inlineForbidden: true, signal: controller.signal }).then(({ data }) => {
       if (controller.signal.aborted) return
+      const rows = Array.isArray(data) ? data : data.results
+      if (page > 1 && !rows.length) {
+        setResponse({ page, state: 'error', status: 404 })
+        return
+      }
       setResponse({
         page,
         state: 'ready',
-        rows: Array.isArray(data) ? data : data.results,
+        rows,
         hasNext: Boolean(data.next),
         hasPrevious: Boolean(data.previous),
       })
-    }).catch(() => {
-      if (!controller.signal.aborted) setResponse({ page, state: 'error' })
+    }).catch(error => {
+      if (!controller.signal.aborted) setResponse({ page, state: 'error', status: error?.response?.status })
     })
     return () => controller.abort()
   }, [page, attempt])
@@ -66,15 +73,14 @@ export default function ManageResources() {
       <section className="glass-card p-4 text-slate-900 dark:text-slate-100 sm:p-8" aria-labelledby="manage-resources-title">
         <h1 id="manage-resources-title" className="mb-6 mt-2 text-xl font-bold sm:text-2xl">مدیریت منابع</h1>
 
-        {result.state === 'loading' && <p role="status" className="py-6">در حال دریافت منابع…</p>}
+        {result.state === 'loading' && <LoadingDots label="در حال دریافت منابع…" />}
         {result.state === 'error' && (
-          <div className="rounded-xl border border-rose-200 p-4 dark:border-rose-900">
-            <p role="alert" className="text-rose-800 dark:text-rose-200">دریافت منابع ناموفق بود. دوباره تلاش کنید.</p>
-            <button type="button" className={secondary} onClick={() => {
+          <ResourceListFeedback management status={result.status}
+            onFirstPage={page > 1 ? () => changePage(1) : undefined}
+            onRetry={() => {
               setResponse(null)
               setAttempt(value => value + 1)
-            }}>تلاش دوباره</button>
-          </div>
+            }} />
         )}
         {result.state === 'ready' && (
           <>

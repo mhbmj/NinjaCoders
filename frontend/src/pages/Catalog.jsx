@@ -1,3 +1,5 @@
+import ResourceListFeedback from '../components/ResourceListFeedback'
+import LoadingDots from '../components/LoadingDots'
 import { toPersianDigits } from '../utils/digits'
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -15,8 +17,19 @@ export default function Catalog() {
   const search = params.get('search') || ''
   const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1)
   const searchInput = useRef(null)
+  const searchTimer = useRef(null)
   const [attempt, setAttempt] = useState(0)
   const [open, setOpen] = useState(false)
+  const [sidebar, setSidebar] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 1024px)')
+    const resize = () => {
+      setSidebar(media.matches)
+      setOpen(false)
+    }
+    media.addEventListener('change', resize)
+    return () => media.removeEventListener('change', resize)
+  }, [])
   const isLoading = response?.params !== params || response?.attempt !== attempt
   const { results: resources = [], count: total = resources.length, next: hasNext, error, unavailable } =
     isLoading ? {} : response.data
@@ -25,15 +38,40 @@ export default function Catalog() {
   const filters = readFilters(params)
   const hasFilters = Object.keys(filters).length > 0
 
+  const missingPage = page > 1 && !isLoading && !unavailable && !error && !resources.length
+  function firstPage() {
+    const next = new URLSearchParams(params)
+    next.delete('page')
+    setParams(next, { replace: true })
+  }
+
   function closePanel() {
     setOpen(false)
     trigger.current?.focus({ preventScroll: true })
   }
 
-  function applyFilters(selected, preserveSearch = false) {
-    const term = preserveSearch ? search : searchInput.current.value.trim()
+  function liveSearch(term) {
+    clearTimeout(searchTimer.current)
+    if (term === search) return
+    searchTimer.current = setTimeout(() => {
+      setParams(term ? { search: term, ...filters } : filters, { replace: true })
+    }, 200)
+  }
+
+  useEffect(() => {
+    const input = searchInput.current
+    if (input.value.trim() !== search) input.value = search
+    return () => clearTimeout(searchTimer.current)
+  }, [params, search])
+
+  function applyFilters(selected) {
+    clearTimeout(searchTimer.current)
+    const term = searchInput.current.value.trim()
     setParams(term ? { search: term, ...selected } : selected)
-    setOpen(false)
+  }
+
+  function submitSearch() {
+    applyFilters(filters)
     requestAnimationFrame(() => results.current?.focus())
   }
 
@@ -41,8 +79,12 @@ export default function Catalog() {
     const controller = new AbortController()
     fetchCatalog(params, controller.signal).then(data => {
       if (!controller.signal.aborted) setResponse({ params, attempt, data })
-    }).catch(() => {
-      if (!controller.signal.aborted) setResponse({ params, attempt, data: { error: true } })
+    }).catch(cause => {
+      if (controller.signal.aborted) return
+      const data = cause?.response?.data?.code === 'filter_unavailable'
+        ? { unavailable: true }
+        : { error: cause?.response?.status || true }
+      setResponse({ params, attempt, data })
     })
     return () => controller.abort()
   }, [params, attempt])
@@ -63,77 +105,66 @@ export default function Catalog() {
       </div>
 
       <div className="mb-6 flex items-center gap-3">
-        <CatalogSearch search={search} inputRef={searchInput} onSearch={() => applyFilters(filters)} />
-        <button type="button" ref={trigger} aria-label="جست‌وجوی پیشرفته" aria-expanded={open}
+        <CatalogSearch search={search} inputRef={searchInput} onLiveSearch={liveSearch} onSearch={submitSearch} />
+        {!sidebar && <button type="button" ref={trigger} aria-label="جست‌وجوی پیشرفته" aria-expanded={open}
           aria-controls={open ? 'catalog-filters' : undefined}
           onClick={() => setOpen(current => !current)}
           className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-3 text-sm font-bold text-blue-700 hover:bg-blue-100 dark:border-cyan-800 dark:bg-cyan-950 dark:text-cyan-200 md:px-5">
           <SlidersHorizontal size={19} aria-hidden="true" />
           <span className="hidden md:inline">جست‌وجوی پیشرفته</span>
           <ChevronDown size={16} aria-hidden="true" className={open ? 'hidden rotate-180 md:block' : 'hidden md:block'} />
-        </button>
+        </button>}
       </div>
 
-      {(open || hasFilters) && (
-        <CatalogFilters params={params} open={open} close={closePanel} apply={applyFilters} />
-      )}
-      <h2 ref={results} tabIndex={-1} className="mb-5 flex scroll-mt-28 items-center gap-2.5 text-lg font-bold text-slate-900 outline-none dark:text-white">
-        <span>{search || hasFilters ? 'نتایج جست‌وجو' : 'همهٔ منابع'}</span>
-        {!unavailable && <span aria-live="polite" className="text-xs px-2.5 py-1 rounded-full bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-white/10 font-medium">
-          {error ? 'خطا' : isLoading ? 'در حال بارگذاری...' : `${toPersianDigits(total)} عنوان`}
-        </span>}
-      </h2>
+      <CatalogFilters params={params} sidebar={sidebar} open={open} close={closePanel} apply={applyFilters}>
+        <h2 ref={results} tabIndex={-1} className="mb-5 flex scroll-mt-28 items-center gap-2.5 text-lg font-bold text-slate-900 outline-none dark:text-white">
+          <span>{search || hasFilters ? 'نتایج جست‌وجو' : 'همهٔ منابع'}</span>
+          {!unavailable && !isLoading && !error && !missingPage && <span aria-live="polite" className="text-xs px-2.5 py-1 rounded-full bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-white/10 font-medium">
+            {`${toPersianDigits(total)} عنوان`}
+          </span>}
+        </h2>
 
-      {/* Resource Grid / Loading / Empty State */}
-      {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-          {[1, 2, 3, 4].map((i) => (
-            <div
-              key={i}
-              className="glass-card p-4 rounded-2xl animate-pulse"
-            >
-              <div className="w-full h-52 bg-slate-200/70 dark:bg-white/10 rounded-xl mb-4" />
-              <div className="h-4 bg-slate-200/80 dark:bg-white/15 rounded w-3/4 mb-2" />
-              <div className="h-3 bg-slate-200/60 dark:bg-white/10 rounded w-1/2" />
+        {/* Resource Grid / Loading / Empty State */}
+        {isLoading ? (
+          <LoadingDots label="در حال دریافت منابع…" className="min-h-72" />
+        ) : error || missingPage ? (
+          <ResourceListFeedback status={error || 404} onFirstPage={page > 1 ? firstPage : undefined}
+            onRetry={() => setAttempt(value => value + 1)} />
+        ) : unavailable ? (
+          <p role="status">سرور هنوز از این ترکیب فیلترها پشتیبانی نمی‌کند. برای دیدن نتایج، فیلترها را تغییر دهید.</p>
+        ) : resources.length > 0 ? (
+          <ResourceGrid sidebar={sidebar} resources={resources} catalogQuery={params.toString()} />
+        ) : search || hasFilters ? (
+          <ResourceListFeedback onClear={() => setParams({})} />
+        ) : (
+          /* Empty state */
+          <div className="glass-card p-12 text-center max-w-lg mx-auto my-12">
+            <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-200/80 dark:bg-cyan-500/10 dark:border-cyan-400/30 flex items-center justify-center text-blue-600 dark:text-cyan-300 mx-auto mb-4 shadow-sm backdrop-blur-xl">
+              <BookOpen className="w-8 h-8" />
             </div>
-          ))}
-        </div>
-      ) : error ? (
-        <div role="alert">دریافت منابع ممکن نشد. <button onClick={() => setAttempt(attempt + 1)}>تلاش دوباره</button></div>
-      ) : unavailable ? (
-        <p role="status">سرور هنوز از این ترکیب فیلترها پشتیبانی نمی‌کند. برای دیدن نتایج، فیلترها را تغییر دهید.</p>
-      ) : resources.length > 0 ? (
-        <ResourceGrid resources={resources} catalogQuery={params.toString()} />
-      ) : search || hasFilters ? (
-        <p role="status">منبعی برای این جست‌وجو پیدا نشد.</p>
-      ) : (
-        /* Empty state */
-        <div className="glass-card p-12 text-center max-w-lg mx-auto my-12">
-          <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-200/80 dark:bg-cyan-500/10 dark:border-cyan-400/30 flex items-center justify-center text-blue-600 dark:text-cyan-300 mx-auto mb-4 shadow-sm backdrop-blur-xl">
-            <BookOpen className="w-8 h-8" />
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">{isLibrarian ? 'هنوز منبعی ثبت نشده است' : 'فهرست منابع خالی است'}</h3>
+            <p className="text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
+              {isLibrarian ? 'اولین کتاب یا سند دیجیتال را بارگذاری کنید.' : 'در حال حاضر منبعی برای نمایش وجود ندارد.'}
+            </p>
+            {isLibrarian && (
+              <Link
+                to="/create-resource"
+                className="glass-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm"
+              >
+                <PlusCircle className="w-4 h-4" />
+                <span>بارگذاری اولین کتاب</span>
+              </Link>
+            )}
           </div>
-          <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">هنوز منبعی ثبت نشده است</h3>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
-            کتابداران و مدیران می‌توانند از طریق دکمه زیر، اولین کتاب یا سند دیجیتال را همراه با فایل PDF/EPUB بارگذاری نمایند.
-          </p>
-          {isLibrarian && (
-            <Link
-              to="/create-resource"
-              className="glass-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm"
-            >
-              <PlusCircle className="w-4 h-4" />
-              <span>بارگذاری اولین کتاب</span>
-            </Link>
-          )}
-        </div>
-      )}
-      {!isLoading && !error && !unavailable && (page > 1 || hasNext) && (
-        <nav aria-label="صفحه‌بندی کاتالوگ" className="flex justify-center gap-6 my-6">
-          <button disabled={page === 1} onClick={() => setParams({ ...filters, page: String(page - 1), search })}>قبلی</button>
-          <span>صفحه {page.toLocaleString('fa-IR')}</span>
-          <button disabled={!hasNext} onClick={() => setParams({ ...filters, page: String(page + 1), search })}>بعدی</button>
-        </nav>
-      )}
+        )}
+        {!isLoading && !error && !unavailable && !missingPage && (page > 1 || hasNext) && (
+          <nav aria-label="صفحه‌بندی کاتالوگ" className="flex justify-center gap-6 my-6">
+            <button disabled={page === 1} onClick={() => setParams({ ...filters, page: String(page - 1), search })}>قبلی</button>
+            <span>صفحه {page.toLocaleString('fa-IR')}</span>
+            <button disabled={!hasNext} onClick={() => setParams({ ...filters, page: String(page + 1), search })}>بعدی</button>
+          </nav>
+        )}
+      </CatalogFilters>
     </div>
   )
 }

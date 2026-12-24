@@ -1,0 +1,189 @@
+from collections import namedtuple
+
+from django.db.models import Q
+from django.utils import timezone
+
+from subscriptions.models import UserSubscription
+
+from .models import CustomPermission
+
+VIEW_METADATA = CustomPermission.PermissionType.VIEW_METADATA
+PREVIEW = CustomPermission.PermissionType.PREVIEW
+ONLINE_READ = CustomPermission.PermissionType.ONLINE_READ
+DOWNLOAD = CustomPermission.PermissionType.DOWNLOAD
+
+OPERATIONS = (VIEW_METADATA, PREVIEW, ONLINE_READ, DOWNLOAD)
+LIGHT_OPERATIONS = (VIEW_METADATA, PREVIEW)
+HEAVY_OPERATIONS = (ONLINE_READ, DOWNLOAD)
+
+# نقش‌هایی که منابع را مدیریت می‌کنند (دسترسی مدیریتی، نه مجوز مطالعه و دانلود)
+MANAGER_ROLES = ("ADMIN", "LIBRARIAN")
+
+STATUS_PUBLISHED = "published"
+POLICY_PUBLIC = "public"
+POLICY_MEMBERS = "members"
+POLICY_CONFIDENTIAL = "confidential"
+
+AccessDecision = namedtuple("AccessDecision", ["allowed", "reason"])
+
+
+def _allow(reason):
+    return AccessDecision(True, reason)
+
+
+def _deny(reason):
+    return AccessDecision(False, reason)
+
+
+def _is_authenticated(user):
+    return bool(user is not None and user.is_authenticated)
+
+
+def _account_is_active(user):
+    return bool(user.is_active) and getattr(user, "account_status", "active") == "active"
+
+
+def _is_manager(user):
+    return getattr(user, "role", None) in MANAGER_ROLES
+
+
+def _has_active_subscription(user):
+    """اشتراک فعال با زمان سرور: start_date <= الان < end_date."""
+    now = timezone.now()
+    return UserSubscription.objects.filter(
+        user=user,
+        status=UserSubscription.Status.ACTIVE,
+        start_date__lte=now,
+        end_date__gt=now,
+    ).exists()
+
+
+def _valid_permissions(user, operation):
+    """
+    مجوزهای اختصاصی معتبر برای همین عملیات: فعال، لغو نشده، شروع‌شده و منقضی‌نشده.
+    مستقل از اشتراک است. مجوز می‌تواند مستقیم برای کاربر یا برای یکی از گروه‌های او باشد.
+    منبع واحد قاعده‌ی اعتبار؛ هم can_access و هم accessible_resources از همین استفاده می‌کنند.
+    """
+    now = timezone.now()
+    group_ids = user.groups.values_list("id", flat=True)
+    return (
+        CustomPermission.objects.filter(
+            permission_type=operation,
+            is_active=True,
+            revoked_at__isnull=True,
+            start_date__lte=now,
+        )
+        .filter(Q(end_date__isnull=True) | Q(end_date__gt=now))
+        .filter(Q(user=user) | Q(group__in=group_ids))
+    )
+
+
+def has_covering_subscription(user, resource):
+    """
+    فعلاً هر اشتراک فعال همه‌ی منابع members را پوشش می‌دهد.
+    بعد از آمدن مدل Collection، پوشش به مجموعه‌های طرح (PlanCollection) محدود می‌شود.
+    """
+    return _has_active_subscription(user)
+
+
+def has_custom_permission(user, resource, operation):
+    return _valid_permissions(user, operation).filter(resource_id=resource.pk).exists()
+
+
+def check_access(user, resource, operation):
+    """
+    ترتیب بررسی: وضعیت حساب، نقش مدیریتی، وضعیت انتشار منبع، سیاست منبع، اشتراک، مجوز اختصاصی.
+    خروجی: AccessDecision(allowed, reason)
+    """
+    if operation not in OPERATIONS:
+        raise ValueError(f"عملیات نامعتبر: {operation}")
+
+    authenticated = _is_authenticated(user)
+
+    if authenticated and not _account_is_active(user):
+        return _deny("account_inactive")
+
+    policy = resource.access_policy
+
+    if authenticated and _is_manager(user):
+        # مدیر و کتابدار مشخصات و پیش‌نمایش همه‌ی منابع را برای مدیریت می‌بینند.
+        # ولی مطالعه و دانلود منبع محرمانه مجوز اختصاصی معتبر همان عملیات می‌خواهد.
+        if operation in HEAVY_OPERATIONS and policy == POLICY_CONFIDENTIAL:
+            if has_custom_permission(user, resource, operation):
+                return _allow("custom_permission")
+            return _deny("permission_required")
+        return _allow("manager")
+
+    if resource.status != STATUS_PUBLISHED:
+        return _deny("resource_unavailable")
+
+    if policy == POLICY_PUBLIC:
+        if operation in LIGHT_OPERATIONS:
+            return _allow("public")
+        if authenticated:
+            return _allow("public_member")
+        return _deny("login_required")
+
+    if policy == POLICY_MEMBERS:
+        if not authenticated:
+            return _deny("login_required")
+        if operation in LIGHT_OPERATIONS:
+            return _allow("member")
+        if has_covering_subscription(user, resource):
+            return _allow("subscription")
+        if has_custom_permission(user, resource, operation):
+            return _allow("custom_permission")
+        return _deny("subscription_required")
+
+    if policy == POLICY_CONFIDENTIAL:
+        if not authenticated:
+            return _deny("login_required")
+        if has_custom_permission(user, resource, operation):
+            return _allow("custom_permission")
+        return _deny("permission_required")
+
+    return _deny("resource_unavailable")
+
+
+def can_access(user, resource, operation):
+    return check_access(user, resource, operation).allowed
+
+
+def accessible_resources(user, queryset, operation):
+    """
+    همان قاعده‌ی can_access، ولی روی یک queryset از DigitalResource.
+    برای فهرست، جست‌وجو، شمارش و پیشنهادها: فقط منابعی برمی‌گردد که can_access برایشان True است.
+    """
+    if operation not in OPERATIONS:
+        raise ValueError(f"عملیات نامعتبر: {operation}")
+
+    authenticated = _is_authenticated(user)
+
+    if authenticated and not _account_is_active(user):
+        return queryset.none()
+
+    if authenticated and _is_manager(user):
+        if operation in LIGHT_OPERATIONS:
+            return queryset
+        permitted = _valid_permissions(user, operation).values("resource_id")
+        return queryset.filter(
+            ~Q(access_policy=POLICY_CONFIDENTIAL) | Q(pk__in=permitted)
+        )
+
+    published = queryset.filter(status=STATUS_PUBLISHED)
+
+    if not authenticated:
+        if operation in LIGHT_OPERATIONS:
+            return published.filter(access_policy=POLICY_PUBLIC)
+        return published.none()
+
+    permitted = _valid_permissions(user, operation).values("resource_id")
+
+    conditions = Q(access_policy=POLICY_PUBLIC)
+    conditions |= Q(access_policy=POLICY_CONFIDENTIAL, pk__in=permitted)
+    if operation in LIGHT_OPERATIONS or _has_active_subscription(user):
+        conditions |= Q(access_policy=POLICY_MEMBERS)
+    else:
+        conditions |= Q(access_policy=POLICY_MEMBERS, pk__in=permitted)
+
+    return published.filter(conditions)

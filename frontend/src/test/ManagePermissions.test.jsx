@@ -1,0 +1,254 @@
+import React from 'react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import client from '../api/axiosClient'
+import ManagePermissions from '../pages/ManagePermissions'
+
+afterEach(() => vi.restoreAllMocks())
+
+const endpoint = '/admin/permissions/'
+const permission = {
+  id: 5, user_id: 1, resource_id: 2, is_active: true,
+  start_date: '2025-01-01T10:00:00Z', permission_type: 'download',
+}
+
+function setup(list = []) {
+  const sources = {
+    '/admin/users/': [{ id: 1, username: 'sara' }],
+    '/resources/': [{ id: 2, title: 'کتاب' }],
+    '/admin/groups/': [{ id: 3, name: 'استادان' }],
+    '/collections/': [{ id: 4, title: 'علمی' }],
+  }
+  vi.spyOn(client, 'get').mockImplementation(async path => {
+    if (path === endpoint && list instanceof Error) throw list
+    return { data: sources[path] ?? { results: list } }
+  })
+  const post = vi.spyOn(client, 'post').mockResolvedValue({ data: {} })
+  render(<ManagePermissions />)
+  return post
+}
+
+const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+const click = text => fireEvent.click(screen.getByText(text))
+function setDate(label, month, day, time = '12:00') {
+  fireEvent.click(screen.getByRole('button', { name: new RegExp('^' + label) }))
+  const calendar = within(screen.getByRole('dialog'))
+  change('سال شمسی', '1408')
+  change('ماه شمسی', month)
+  fireEvent.click(calendar.getByRole('button', { name: day }))
+  change('ساعت', time)
+  fireEvent.click(calendar.getByRole('button', { name: 'انتخاب تاریخ و ساعت' }))
+}
+
+async function fill() {
+  await screen.findByText(/sara/)
+  change('انتخاب کاربر', '1')
+  change('انتخاب منبع', '2')
+  change('نوع مجوز', 'download')
+}
+
+it('grants an individual resource permission with no expiry', async () => {
+  const post = setup()
+  await fill()
+  expect(screen.getByText('هنوز مجوزی ثبت نشده است.')).toBeVisible()
+  click('اعطای مجوز')
+  expect(await screen.findByText('مجوز ثبت شد.')).toBeVisible()
+  expect(post).toHaveBeenCalledWith(endpoint, {
+    user_id: 1, resource_id: 2, permission_type: 'download', start_date: expect.any(String), end_date: null,
+  })
+})
+
+it('discards previous IDs when switching to a group and collection', async () => {
+  const post = setup()
+  await fill()
+  change('دریافت‌کننده', 'group')
+  change('محدودهٔ دسترسی', 'collection')
+  await screen.findByText(/استادان/)
+  change('انتخاب گروه', '3')
+  change('انتخاب مجموعه', '4')
+  change('نوع مجوز', 'online_read')
+  setDate('شروع اعتبار', '10', '۱۲ دی ۱۴۰۸')
+  setDate('پایان اعتبار', '11', '۱۳ بهمن ۱۴۰۸')
+  click('اعطای مجوز')
+  await screen.findByText('مجوز ثبت شد.')
+  expect(post).toHaveBeenCalledWith(endpoint, {
+    group_id: 3, collection_id: 4, permission_type: 'online_read',
+    start_date: new Date('2030-01-01T12:00').toISOString(), end_date: new Date('2030-02-01T12:00').toISOString(),
+  })
+})
+
+it('rejects equal start and end times', async () => {
+  const post = setup()
+  await fill()
+  setDate('شروع اعتبار', '10', '۱۲ دی ۱۴۰۸')
+  setDate('پایان اعتبار', '10', '۱۲ دی ۱۴۰۸')
+  click('اعطای مجوز')
+  expect(screen.getByRole('alert')).toHaveTextContent('بعد از شروع')
+  expect(post).not.toHaveBeenCalled()
+})
+
+it('keeps form values on duplicate conflicts', async () => {
+  setup().mockRejectedValueOnce({ response: { status: 409 } })
+  await fill()
+  click('اعطای مجوز')
+  expect(await screen.findByRole('alert')).toHaveTextContent('قبلاً ثبت')
+  expect(screen.getByLabelText('انتخاب کاربر')).toHaveValue('1')
+})
+
+it('revokes only after confirmation and refreshes the list', async () => {
+  const list = [permission]
+  const post = setup(list)
+  await screen.findByText('لغو مجوز')
+  click('لغو مجوز')
+  click('انصراف')
+  expect(post).not.toHaveBeenCalled()
+  click('لغو مجوز')
+  list.length = 0
+  click('تأیید لغو')
+  await screen.findByText('هنوز مجوزی ثبت نشده است.')
+  expect(post).toHaveBeenCalledWith(endpoint + '5/revoke/')
+})
+
+it('does not offer revocation on expired permissions', async () => {
+  setup([{ ...permission, end_date: '2025-02-01T00:00:00Z' }])
+  await screen.findByText(/منقضی/)
+  expect(screen.queryByText('لغو مجوز')).toBeNull()
+})
+
+it('explains forbidden responses', async () => {
+  setup(Object.assign(new Error(), { response: { status: 403 } }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('اجازهٔ مدیریت مجوزها را ندارید')
+})
+
+it('handles leap Esfand and rolls over to Farvardin without saving a dismissed selection', async () => {
+  setup()
+  await fill()
+  fireEvent.click(screen.getByRole('button', { name: 'شروع اعتبار' }))
+  change('سال شمسی', '1403')
+  change('ماه شمسی', '12')
+  fireEvent.click(screen.getByLabelText('۳۰ اسفند ۱۴۰۳'))
+  fireEvent.click(screen.getByLabelText('ماه بعد'))
+  expect(screen.getByLabelText('۱ فروردین ۱۴۰۴')).toBeVisible()
+  change('ماه شمسی', '12')
+  expect(screen.queryByLabelText('۳۰ اسفند ۱۴۰۴')).toBeNull()
+  fireEvent.click(screen.getByLabelText('بستن تقویم'))
+  expect(screen.queryByLabelText('پاک کردن شروع اعتبار')).toBeNull()
+})
+
+it('clears the selected expiration before submitting', async () => {
+  const post = setup()
+  await fill()
+  setDate('پایان اعتبار', '10', '۱۲ دی ۱۴۰۸')
+  fireEvent.click(screen.getByLabelText('پاک کردن پایان اعتبار'))
+  click('اعطای مجوز')
+  await screen.findByText('مجوز ثبت شد.')
+  expect(post).toHaveBeenCalledWith(endpoint, expect.objectContaining({ end_date: null }))
+})
+
+it('marks a reversed time on the end field and clears it after correction', async () => {
+  const post = setup()
+  await fill()
+  setDate('شروع اعتبار', '10', '۱۲ دی ۱۴۰۸')
+  setDate('پایان اعتبار', '10', '۱۲ دی ۱۴۰۸', '11:59')
+  const end = screen.getByRole('button', { name: /^پایان اعتبار/ })
+  expect(end).toHaveClass('glass-field-invalid')
+  expect(end).toHaveAccessibleDescription(/بعد از شروع/)
+  expect(screen.getByRole('button', { name: /^شروع اعتبار/ })).toHaveAttribute('aria-invalid', 'false')
+  click('اعطای مجوز')
+  expect(post).not.toHaveBeenCalled()
+  setDate('پایان اعتبار', '10', '۱۲ دی ۱۴۰۸', '12:01')
+  expect(end).not.toHaveClass('glass-field-invalid')
+  expect(screen.queryByRole('alert')).toBeNull()
+  click('اعطای مجوز')
+  await screen.findByText('مجوز ثبت شد.')
+  expect(post).toHaveBeenCalledTimes(1)
+})
+
+it('rejects a past expiry when start defaults to now', async () => {
+  const post = setup()
+  await fill()
+  fireEvent.click(screen.getByLabelText('پایان اعتبار'))
+  change('سال شمسی', '1400')
+  change('ماه شمسی', '1')
+  fireEvent.click(screen.getByLabelText('۱ فروردین ۱۴۰۰'))
+  fireEvent.click(within(screen.getByRole('dialog')).getByText('انتخاب تاریخ و ساعت'))
+  click('اعطای مجوز')
+  expect(screen.getByRole('alert')).toHaveTextContent('آینده')
+  expect(post).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByLabelText('پاک کردن پایان اعتبار'))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('requires a day after changing months and a complete time', async () => {
+  setup()
+  await fill()
+  fireEvent.click(screen.getByLabelText('شروع اعتبار'))
+  fireEvent.click(screen.getByLabelText('ماه بعد'))
+  const apply = within(screen.getByRole('dialog')).getByText('انتخاب تاریخ و ساعت')
+  fireEvent.click(apply)
+  expect(screen.getByLabelText('روز ماه')).toHaveAccessibleDescription(/یک روز/)
+  click('امروز')
+  change('ساعت', '')
+  fireEvent.click(apply)
+  expect(screen.getByLabelText('ساعت')).toHaveClass('glass-field-invalid')
+  expect(screen.getByLabelText('ساعت')).toHaveAccessibleDescription(/دقیقه/)
+  change('ساعت', '00:00')
+  expect(screen.queryByRole('alert')).toBeNull()
+  fireEvent.click(apply)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('maps server date errors to their own fields in Persian', async () => {
+  const post = setup().mockRejectedValueOnce({ response: { status: 400, data: { errors: {
+    start_date: ['Invalid date'], end_date: ['تاریخ پایان نامعتبر است.'],
+  } } } })
+  await fill()
+  click('اعطای مجوز')
+  await screen.findByText('تاریخ پایان نامعتبر است.')
+  expect(screen.getByLabelText('شروع اعتبار')).toHaveAccessibleDescription(/شروع اعتبار معتبر نیست/)
+  expect(screen.getByLabelText('پایان اعتبار')).toHaveAccessibleDescription('تاریخ پایان نامعتبر است.')
+  setDate('شروع اعتبار', '10', '۱۲ دی ۱۴۰۸')
+  expect(screen.getByRole('alert')).toHaveTextContent('تاریخ پایان نامعتبر است.')
+  expect(post).toHaveBeenCalledTimes(1)
+})
+
+it('marks missing selections and clears only the corrected field', async () => {
+  const post = setup()
+  await screen.findByText(/sara/)
+  click('اعطای مجوز')
+  expect(post).not.toHaveBeenCalled()
+  expect(screen.getAllByRole('alert')).toHaveLength(3)
+  expect(screen.getByLabelText('انتخاب کاربر')).toHaveFocus()
+  expect(screen.getByLabelText('انتخاب منبع')).toHaveClass('glass-field-invalid')
+  expect(screen.getByLabelText('نوع مجوز')).toHaveAccessibleDescription('لطفاً نوع مجوز را انتخاب کنید.')
+  change('انتخاب کاربر', '1')
+  expect(screen.getByLabelText('انتخاب کاربر')).toHaveAttribute('aria-invalid', 'false')
+  expect(screen.getAllByRole('alert')).toHaveLength(2)
+})
+
+it('maps field errors and drops obsolete errors after switching scope', async () => {
+  setup().mockRejectedValueOnce({ response: { status: 400, data: { errors: {
+    user: ['Inactive user'], resource_id: ['این منبع بایگانی شده است.'], permission_type: ['Invalid choice'],
+  } } } })
+  await fill()
+  click('اعطای مجوز')
+  await screen.findByText('این منبع بایگانی شده است.')
+  expect(screen.getByLabelText('انتخاب کاربر')).toHaveAccessibleDescription('کاربر انتخاب‌شده معتبر نیست.')
+  expect(screen.getByLabelText('نوع مجوز')).toHaveAccessibleDescription('نوع مجوز انتخاب‌شده معتبر نیست.')
+  change('محدودهٔ دسترسی', 'collection')
+  await screen.findByText(/علمی/)
+  expect(screen.queryByText('این منبع بایگانی شده است.')).toBeNull()
+  expect(screen.getByLabelText('انتخاب مجموعه')).toHaveAttribute('aria-invalid', 'false')
+})
+
+it('validates group and collection without requiring user or resource', async () => {
+  const post = setup()
+  await fill()
+  change('دریافت‌کننده', 'group')
+  change('محدودهٔ دسترسی', 'collection')
+  await screen.findByText(/علمی/)
+  click('اعطای مجوز')
+  expect(screen.getByLabelText('انتخاب گروه')).toHaveAccessibleDescription('لطفاً گروه را انتخاب کنید.')
+  expect(screen.getByLabelText('انتخاب مجموعه')).toHaveAccessibleDescription('لطفاً مجموعه را انتخاب کنید.')
+  expect(post).not.toHaveBeenCalled()
+})

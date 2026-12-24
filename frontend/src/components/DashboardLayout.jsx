@@ -1,60 +1,62 @@
 import React, { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom'
-import { CreditCard, KeyRound, LayoutDashboard, Library, PanelRight, Plus, Users } from 'lucide-react'
+import { ChevronDown, CreditCard, FolderOpen, KeyRound, LayoutDashboard, Library, PanelRight, Plus, Users } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 const links = [
   ['/dashboard', 'پیشخوان', LayoutDashboard],
   ['/dashboard/resources', 'مدیریت منابع', Library],
+  ['/dashboard/collections', 'مجموعه‌ها و برچسب‌ها', FolderOpen],
 ]
-const adminTools = [
-  ['مدیریت اشتراک‌ها', CreditCard],
-  ['مجوزهای دسترسی', KeyRound],
+const adminLinks = [
+  ['/dashboard/users', 'مدیریت کاربران', Users],
+  ['/dashboard/subscriptions', 'مدیریت اشتراک‌ها', CreditCard],
+  ['/dashboard/permissions', 'مجوزهای دسترسی', KeyRound],
 ]
-const item = 'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-sm font-medium'
-
 function PanelMenu() {
   const { isAdmin } = useAuth()
-  const [expanded, setExpanded] = useState(() => !window.matchMedia?.('(max-width: 1023px)').matches)
+  const [collapsed, setCollapsed] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const location = useLocation()
+  const groups = isAdmin ? [links, adminLinks] : [links]
+  const currentLabel = groups.flat().find(([to]) => location.pathname === to)?.[1] || 'منوی پنل'
+
   return (
-    <aside className={expanded ? 'glass-card p-3 lg:sticky lg:top-28 lg:w-64' : 'glass-card p-3 lg:sticky lg:top-28 lg:w-[4.5rem]'}>
-      <div className="flex items-center justify-between">
-        <span className={expanded ? 'px-3 font-bold' : 'px-3 font-bold lg:hidden'}>منوی پنل</span>
-        <button type="button" aria-controls="panel-links" aria-expanded={expanded}
-          aria-label={expanded ? 'جمع کردن منو' : 'باز کردن منوی پنل'}
-          onClick={() => setExpanded(!expanded)}
-          className="grid size-12 place-items-center rounded-xl text-indigo-700 hover:bg-indigo-50 dark:text-cyan-300 dark:hover:bg-slate-800">
-          <PanelRight size={20} />
+    <aside className={`glass-card shrink-0 p-2 lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto ${collapsed ? 'lg:w-[4.25rem]' : 'lg:w-64'}`}>
+      <button type="button" aria-controls="panel-links" aria-expanded={mobileOpen}
+        aria-label={mobileOpen ? 'بستن منوی پنل' : 'باز کردن منوی پنل'}
+        onClick={() => setMobileOpen(!mobileOpen)}
+        className="flex min-h-11 w-full items-center justify-between px-3 text-sm font-bold lg:hidden">
+        <span className="flex items-center gap-2"><PanelRight size={18} />{currentLabel}</span>
+        <ChevronDown size={18} className={mobileOpen ? 'rotate-180' : ''} />
+      </button>
+      <div className="hidden items-center justify-between px-1 lg:flex">
+        {!collapsed && <span className="pr-3 text-sm font-bold">منوی پنل</span>}
+        <button type="button" aria-controls="panel-links" aria-expanded={!collapsed}
+          aria-label={collapsed ? 'گسترش منوی پنل' : 'جمع کردن منو'}
+          onClick={() => setCollapsed(!collapsed)}
+          className="grid size-11 place-items-center rounded-xl text-slate-600 hover:bg-indigo-50 dark:text-slate-300 dark:hover:bg-slate-800">
+          <PanelRight size={19} />
         </button>
       </div>
-      <nav id="panel-links" aria-label="منوی پنل" className={expanded ? 'mt-3 space-y-1' : 'mt-3 hidden space-y-1 lg:block'}>
-        {links.map(([to, label, Icon]) => (
-          <NavLink key={to} to={to} end={to === '/dashboard'} title={label} aria-label={label}
-            className={({ isActive }) => item + (isActive
-              ? ' bg-indigo-600 text-white shadow-sm dark:bg-cyan-300 dark:text-slate-950'
-              : ' hover:bg-indigo-50 dark:hover:bg-slate-800')}>
-            <Icon size={20} aria-hidden="true" />
-            {expanded && label}
-          </NavLink>
-        ))}
-        {isAdmin && (
-          <div className="!mt-4 border-t border-slate-200 pt-4 dark:border-white/10">
-            <NavLink to="/dashboard/users" aria-label="مدیریت کاربران" title="مدیریت کاربران"
-              className={({ isActive }) => item + (isActive
-                ? ' bg-indigo-600 text-white dark:bg-cyan-300 dark:text-slate-950'
-                : ' hover:bg-indigo-50 dark:hover:bg-slate-800')}>
-              <Users size={20} aria-hidden="true" />
-              {expanded && 'مدیریت کاربران'}
-            </NavLink>
-            {adminTools.map(([label, Icon]) => (
-              <button key={label} type="button" disabled title={label + ' (به‌زودی)'} aria-label={label + ' (به‌زودی)'}
-                className={item + ' text-slate-600 dark:text-slate-300'}>
+      <nav id="panel-links" aria-label="منوی پنل" className={mobileOpen ? 'mt-2' : 'mt-2 hidden lg:block'}>
+        {groups.map((group, index) => (
+          <div key={group[0][0]} className="space-y-1 border-t border-stone-200 py-2 dark:border-white/10">
+            {index === 1 && <p className={`px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 ${collapsed ? 'lg:hidden' : ''}`}>مدیریت دسترسی</p>}
+            {group.map(([to, label, Icon]) => (
+              <NavLink key={to} to={to} end={to === '/dashboard'} title={label} aria-label={label}
+                onClick={() => setMobileOpen(false)}
+                className={({ isActive }) => 'panel-link flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm ' +
+                  (collapsed ? 'lg:justify-center ' : '') +
+                  (isActive
+                    ? 'bg-indigo-50 font-bold text-indigo-800 dark:bg-cyan-300/10 dark:text-cyan-200'
+                    : 'font-medium text-slate-700 hover:bg-stone-100 dark:text-slate-300 dark:hover:bg-slate-800')}>
                 <Icon size={20} aria-hidden="true" />
-                {expanded && <><span>{label}</span><span className="ms-auto rounded-lg bg-slate-100 px-2 py-1 text-xs dark:bg-slate-800">به‌زودی</span></>}
-              </button>
+                <span className={collapsed ? 'lg:hidden' : ''}>{label}</span>
+              </NavLink>
             ))}
           </div>
-        )}
+        ))}
       </nav>
     </aside>
   )
@@ -69,17 +71,17 @@ export default function DashboardLayout() {
       {overview && (
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-black sm:text-3xl">{isAdmin ? 'پنل مدیر' : 'پنل کتابدار'}</h1>
-          <div className="flex flex-wrap items-center gap-3">
-            <Link to="/dashboard/resources/new" className="inline-flex min-h-11 items-center rounded-xl border border-indigo-300 px-4 text-sm font-bold text-indigo-800 dark:text-cyan-200">پیش‌نویس جدید</Link>
-            <Link to="/create-resource" className="glass-btn-primary inline-flex min-h-11 items-center gap-2 px-4 py-2 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/dashboard/resources/new" className="glass-btn-secondary">پیش‌نویس جدید</Link>
+            <Link to="/create-resource" className="glass-btn-primary">
               <Plus size={18} />افزودن منبع
             </Link>
           </div>
         </div>
       )}
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
-        <PanelMenu key={pathname} />
-        <div className="min-w-0 flex-1"><Outlet /></div>
+        <PanelMenu />
+        <div key={'content:' + pathname} className="page-enter min-w-0 flex-1"><Outlet /></div>
       </div>
     </div>
   )

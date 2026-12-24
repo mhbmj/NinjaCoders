@@ -1,110 +1,163 @@
+import ResourceAccess from '../components/ResourceAccess'
+import useLookupOptions from '../hooks/useLookupOptions'
+import LoadingDots from '../components/LoadingDots'
 import { toPersianDigits } from '../utils/digits'
 import React, { useState, useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { ArrowRight, BookOpen } from 'lucide-react'
+import { ArrowRight, BookOpen, Pencil } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
 import ArchiveResourceButton from '../components/ArchiveResourceButton'
+import { LANGUAGE_OPTIONS } from '../utils/resourceValidation'
+
+const languageName = code => LANGUAGE_OPTIONS.find(item => item.value === code)?.label || code
+
+function LookupName({ path, id }) {
+  const [options, status] = useLookupOptions(path, id)
+  if (status === 'loading') return <LoadingDots inline />
+  if (status === 'error') return 'در دسترس نیست'
+  const item = options.find(option => String(option.id) === String(id))
+  return item?.name || item?.title || 'نامشخص'
+}
+
+function relatedName(value, path) {
+  if (value?.name || value?.title) return value.name || value.title
+  const id = typeof value === 'object' ? value?.id : value
+  if (!id) return 'نامشخص'
+  if (!/^\d+$/.test(id)) return String(id)
+  return <LookupName path={path} id={id} />
+}
 
 export default function ResourceDetail() {
+  const { id } = useParams()
+  const { isAuthenticated, isLibrarian, loading, user } = useAuth()
+  if (loading) return <LoadingDots label="در حال دریافت مشخصات…" />
+  return <ResourceView key={`${id}:${isAuthenticated}:${user?.id}`} id={id}
+    isAuthenticated={isAuthenticated} isLibrarian={isLibrarian} />
+}
+
+function ResourceView({ id, isAuthenticated, isLibrarian }) {
   const { state } = useLocation()
   const { catalogQuery, managementQuery } = state ?? {}
-  const { isAuthenticated, isLibrarian, loading } = useAuth()
   const fromManagement = typeof managementQuery === 'string'
-  const { id } = useParams()
   const [resource, setResource] = useState(null)
   const [message, setMessage] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
-    setResource(null)
-    setMessage('')
-    axiosClient.get(`/resources/${id}/`, { signal: controller.signal })
+    axiosClient.get(`/resources/${id}/`, { signal: controller.signal, inlineForbidden: true })
       .then(({ data }) => {
         if (!controller.signal.aborted) setResource(data)
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          setMessage(error.response?.status === 404 ? 'منبع پیدا نشد.' : 'دریافت مشخصات منبع ممکن نشد.')
+          const status = error.response?.status
+          if (status === 403) setMessage('اجازه مشاهده این منبع را ندارید.')
+          else if (status === 404) setMessage('منبع پیدا نشد.')
+          else setMessage('دریافت مشخصات منبع ممکن نشد.')
         }
       })
     return () => controller.abort()
   }, [id])
 
+  const [failedCover, setFailedCover] = useState(null)
+  const authors = resource?.authors?.map(person => person?.name).filter(Boolean).join('، ')
+  const translators = resource?.translators?.map(person => person?.name).filter(Boolean).join('، ')
   const details = resource ? [
-    ['نویسندگان', resource.authors?.map(author => author?.name).filter(Boolean).join('، ')],
+    ['ناشر', relatedName(resource.publisher, '/publishers/')],
+    ['دسته‌بندی', relatedName(resource.category, '/categories/')],
     ['سال انتشار', resource.publication_year],
-    ['زبان', { fa: 'فارسی', en: 'انگلیسی', ar: 'عربی' }[resource.language] || resource.language],
+    ['زبان', languageName(resource.language)],
+    ...(resource.original_language ? [['زبان اصلی اثر', languageName(resource.original_language)]] : []),
+    ...(resource.page_count ? [['تعداد صفحات', resource.page_count]] : []),
     ['قالب فایل', resource.file_type?.toUpperCase()],
     ...(resource.isbn ? [['شابک', resource.isbn]] : []),
   ] : []
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
+    <div className="mx-auto max-w-5xl px-4 py-4 text-slate-900 dark:text-slate-100 sm:px-6 sm:py-6">
       <Link
         to={fromManagement
           ? { pathname: '/dashboard/resources', search: managementQuery }
           : { pathname: '/resources', search: catalogQuery || '' }}
-        className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-bold text-blue-700 hover:bg-blue-500/10 dark:text-cyan-300"
+        className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-bold text-indigo-700 hover:bg-indigo-500/10 dark:text-cyan-300"
       >
         <ArrowRight size={18} aria-hidden="true" />
         {fromManagement ? 'بازگشت به مدیریت منابع' : 'بازگشت به کاتالوگ'}
       </Link>
       <article className="glass-card p-5 sm:p-8 lg:p-10">
         {message ? <p role="alert">{message}</p> : resource ? (
-          <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:gap-10">
-            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 md:col-start-1 md:row-start-1">
-              <h1 className="min-w-0 break-words text-2xl font-black leading-snug text-slate-950 dark:text-white sm:text-3xl">
-                {toPersianDigits(resource.title || 'بدون عنوان')}
-              </h1>
-              {!loading && isAuthenticated && isLibrarian && (
-                <Link
-                  to={`/dashboard/resources/${id}/edit`}
-                  state={state}
-                  className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-slate-300 px-3 text-sm font-bold text-blue-700 hover:bg-blue-500/10 focus-visible:outline-blue-600 dark:border-slate-600 dark:text-cyan-300"
-                >
-                  ویرایش منبع
-                </Link>
-              )}
-              {!loading && isAuthenticated && isLibrarian && (
-                resource.status === 'archived' ? (
-                  <span role="status" className="rounded-full bg-slate-200 px-3 py-1 text-sm font-medium dark:bg-slate-700">بایگانی‌شده</span>
-                ) : (
-                  <ArchiveResourceButton key={resource.id} resource={resource} onArchived={archivedId => {
-                    setResource(current => current?.id === archivedId ? { ...current, status: 'archived' } : current)
-                  }} />
-                )
-              )}
-            </div>
-
-            <div className="grid min-h-56 place-items-center rounded-2xl bg-white p-4 md:col-start-2 md:row-span-2 md:row-start-1">
-              {resource.cover_image ? (
+          <div className="grid gap-7 md:grid-cols-[minmax(0,1fr)_34%] md:gap-x-10">
+            <div className="mx-auto grid aspect-square w-full max-w-72 place-items-center self-center rounded-2xl border border-stone-100 bg-white p-3 md:col-start-2 md:row-start-1 md:max-w-none">
+              {resource.cover_image && failedCover !== resource.cover_image ? (
                 <img
                   src={resource.cover_image}
-                  alt={'جلد ' + resource.title}
-                  className="max-h-72 w-full object-contain md:max-h-96"
+                  alt={'جلد ' + (resource.title || 'بدون عنوان')}
+                  onError={() => setFailedCover(resource.cover_image)}
+                  className="h-full min-h-0 w-full object-contain"
                 />
               ) : (
-                <BookOpen size={52} aria-hidden="true" className="text-slate-400" />
+                <div className="flex flex-col items-center gap-3 text-sm text-slate-500">
+                  <BookOpen size={52} aria-hidden="true" />
+                  بدون تصویر جلد
+                </div>
               )}
             </div>
+            <div className="min-w-0 self-center md:col-start-1 md:row-start-1">
+              <header className="flex flex-wrap items-center gap-2">
+                <h1 className="min-w-0 flex-auto break-words text-2xl font-black leading-relaxed text-slate-950 dark:text-white sm:text-3xl sm:leading-relaxed">
+                  {toPersianDigits(resource.title || 'بدون عنوان')}
+                </h1>
+                {isAuthenticated && isLibrarian && (
+                  <Link
+                    to={`/dashboard/resources/${id}/edit`}
+                    state={state}
+                    className="glass-btn-secondary px-3"
+                  >
+                    <Pencil size={16} aria-hidden="true" />ویرایش منبع
+                  </Link>
+                )}
+                {isAuthenticated && isLibrarian && (
+                  resource.status === 'archived' ? (
+                    <span role="status" className="rounded-full bg-slate-200 px-3 py-1 text-sm font-medium dark:bg-slate-700">بایگانی‌شده</span>
+                  ) : (
+                    <ArchiveResourceButton key={resource.id} resource={resource} onArchived={archivedId => {
+                      setResource(current => current?.id === archivedId ? { ...current, status: 'archived' } : current)
+                    }} />
+                  )
+                )}
+              </header>
 
-            <dl className="grid min-w-0 grid-cols-2 gap-3 md:col-start-1 md:row-start-2">
-              {details.map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-slate-200/80 bg-white/70 p-3 dark:border-white/10 dark:bg-slate-900/60 sm:p-4">
-                  <dt className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</dt>
-                  <dd className="mt-1 break-words text-sm font-bold text-slate-900 dark:text-slate-100">{toPersianDigits(value || 'نامشخص')}</dd>
+              <dl className="mt-4 space-y-2 break-words text-sm leading-7 sm:text-base">
+                <div className="flex gap-3">
+                  <dt className="shrink-0 text-slate-600 dark:text-slate-400">نویسندگان</dt>
+                  <dd className="min-w-0 font-bold">{authors || 'نامشخص'}</dd>
                 </div>
-              ))}
-            </dl>
+                {translators && <div className="flex gap-3">
+                  <dt className="shrink-0 text-slate-600 dark:text-slate-400">مترجمان</dt>
+                  <dd className="min-w-0 font-bold">{translators}</dd>
+                </div>}
+              </dl>
+              <dl className="mt-5 grid grid-cols-2 gap-x-5 border-t border-stone-200 dark:border-white/10">
+                {details.map(([label, value]) => (
+                  <div key={label} className="min-w-0 border-b border-stone-200 py-3 dark:border-white/10">
+                    <dt className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</dt>
+                    <dd className="mt-1 break-words text-sm font-bold"><bdi>{React.isValidElement(value) ? value : toPersianDigits(value || 'نامشخص')}</bdi></dd>
+                  </div>
+                ))}
+              </dl>
+              <ResourceAccess resource={resource} signedIn={isAuthenticated} />
+            </div>
             {resource.description && (
-              <section className="min-w-0 border-t border-slate-200 pt-5 dark:border-white/10 md:col-span-2 md:row-start-3">
-                <h2 className="mb-2 font-bold">توضیحات</h2>
-                <p className="whitespace-pre-line break-words text-justify text-sm leading-7 text-slate-700 dark:text-slate-300">{toPersianDigits(resource.description)}</p>
+              <section className="min-w-0 border-t border-stone-200 pt-6 dark:border-white/10 md:col-span-2">
+                <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">
+                  <BookOpen size={20} aria-hidden="true" className="text-indigo-700 dark:text-cyan-300" />توضیحات
+                </h2>
+                <p className="whitespace-pre-line break-words text-justify text-sm leading-8 text-slate-700 dark:text-slate-300 sm:text-base sm:leading-9">{toPersianDigits(resource.description)}</p>
               </section>
             )}
           </div>
-        ) : <p role="status">در حال دریافت مشخصات…</p>}
+        ) : <LoadingDots label="در حال دریافت مشخصات…" />}
       </article>
     </div>
   )

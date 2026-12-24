@@ -79,7 +79,8 @@ beforeEach(() => {
   axiosClient.get.mockImplementation(async path => ({
     data: {
       '/categories/': [{ id: 1, title: 'کتاب' }],
-      '/authors/': [{ id: 5, name: 'احمد کسروی' }],
+      '/authors/?is_author=true': [{ id: 5, name: 'احمد کسروی' }, { id: 7, name: 'فرد مشترک' }],
+      '/authors/?is_translator=true': [{ id: 6, name: 'مترجم نمونه' }, { id: 7, name: 'فرد مشترک' }],
       '/publishers/': [{ id: 4, name: 'ناشر نمونه' }],
     }[path],
   }))
@@ -226,7 +227,23 @@ describe('توابع کمکی', () => {
   })
 })
 
+async function choose(label, name) {
+  const field = screen.getByLabelText(label)
+  await waitFor(() => expect(field).toBeEnabled())
+  fireEvent.click(field)
+  fireEvent.click(screen.getByRole('option', { name }))
+  fireEvent.blur(field)
+}
+
 describe('ساخت FormData برای ارسال multipart', () => {
+  it('sends translators separately from authors and includes optional metadata', () => {
+    const data = buildResourceFormData({ authors: ['1'], translators: ['2', '3'], page_count: '250', original_language: 'en' })
+    expect(data.getAll('translators')).toEqual(['2', '3'])
+    expect(data.getAll('authors')).toEqual(['1'])
+    expect(data.get('page_count')).toBe('250')
+    expect(data.get('original_language')).toBe('en')
+  })
+
   it('فیلدها را با کلیدهای API و نویسندگان تکراری می‌سازد', () => {
     const formData = buildResourceFormData(
       {
@@ -234,7 +251,7 @@ describe('ساخت FormData برای ارسال multipart', () => {
         authors: 'احمد کسروی، محمدعلی فروغی',
         publisher: 'امیرکبیر',
         publication_year: '1385',
-        calendar_type: 'shamsi',
+        calendar_type: 'jalali',
         language: 'fa',
         category: 'book',
         access_policy: 'members',
@@ -320,6 +337,19 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     expect(preview).toHaveAttribute('src', 'blob:mock-cover')
   })
 
+  it.each([
+    [/نویسنده/, 'احمد کسروی', 'مترجم نمونه'],
+    ['مترجمان', 'مترجم نمونه', 'احمد کسروی'],
+  ])('shows only matching and dual-role people for %s', async (label, included, excluded) => {
+    renderCreateResource()
+    const field = screen.getByLabelText(label)
+    await waitFor(() => expect(field).toBeEnabled())
+    fireEvent.click(field)
+    expect(screen.getByRole('option', { name: included })).toBeVisible()
+    expect(screen.getByRole('option', { name: 'فرد مشترک' })).toBeVisible()
+    expect(screen.queryByRole('option', { name: excluded })).toBeNull()
+  })
+
   it('فرم معتبر را به‌صورت multipart ارسال و به کاتالوگ هدایت می‌کند', async () => {
     axiosClient.post.mockResolvedValueOnce({ data: { id: 7 } })
     renderCreateResource()
@@ -327,14 +357,12 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'تاریخ مشروطه ایران' },
     })
-    const author = await screen.findByRole('option', { name: 'احمد کسروی' })
-    author.selected = true
-    fireEvent.change(screen.getByLabelText(/نویسنده/))
-    fireEvent.change(screen.getByLabelText('ناشر'), { target: { value: '4' } })
-    await screen.findByRole('option', { name: 'کتاب' })
-    fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
-      target: { name: 'category', value: '1' },
-    })
+    await choose(/نویسنده/, 'احمد کسروی')
+    fireEvent.change(screen.getByLabelText('تعداد صفحات'), { target: { value: '۳۰۰' } })
+    await choose('زبان اصلی اثر', 'انگلیسی')
+    await choose('مترجمان', 'مترجم نمونه')
+    await choose('ناشر', 'ناشر نمونه')
+    await choose(/دسته‌بندی/, 'کتاب')
     fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
       target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4 test')] },
     })
@@ -348,6 +376,9 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     expect(body).toBeInstanceOf(FormData)
     expect(body.get('title')).toBe('تاریخ مشروطه ایران')
     expect(body.getAll('authors')).toEqual(['5'])
+    expect(body.getAll('translators')).toEqual(['6'])
+    expect(body.get('page_count')).toBe('300')
+    expect(body.get('original_language')).toBe('en')
     expect(body.get('publisher')).toBe('4')
     expect(body.get('category')).toBe('1')
     expect(body.get('file_path')).toBeInstanceOf(File)
@@ -365,10 +396,7 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'تکرار' },
     })
-    await screen.findByRole('option', { name: 'کتاب' })
-    fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
-      target: { name: 'category', value: '1' },
-    })
+    await choose(/دسته‌بندی/, 'کتاب')
     fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
       target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4')] },
     })
@@ -394,10 +422,7 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'منبع تکراری' },
     })
-    await screen.findByRole('option', { name: 'کتاب' })
-    fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
-      target: { name: 'category', value: '1' },
-    })
+    await choose(/دسته‌بندی/, 'کتاب')
     fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
       target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4')] },
     })

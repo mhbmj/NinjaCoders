@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from '../App'
 import client from '../api/axiosClient'
@@ -8,7 +8,7 @@ const account = { id: 8, username: 'sara', email: 's@example.com', role: 'MEMBER
 function open(role = 'ADMIN', list = () => ({ results: [account], count: 1 })) {
   if (role) localStorage.setItem('access_token', 'test')
   const get = vi.spyOn(client, 'get').mockImplementation(async (url, config) => {
-    if (url === '/auth/me/') return { data: { id: 1, role } }
+    if (url === '/auth/me/') return { data: { id: 1, role, username: 'admin', account_status: 'active' } }
     if (url !== '/admin/users/') throw new Error(url)
     return { data: list(config.params) }
   })
@@ -35,6 +35,7 @@ it('confirms changes and reflects the saved role and status', async () => {
   open()
   fireEvent.click(await screen.findByRole('button', { name: 'ویرایش sara' }))
   expect(button('ذخیره تغییرات')).toBeDisabled()
+  expect(within(screen.getByLabelText('نقش')).queryByRole('option', { name: 'مهمان' })).toBeNull()
   change('نقش', 'RESEARCHER')
   change('وضعیت حساب', 'inactive')
   fireEvent.click(button('ذخیره تغییرات'))
@@ -42,8 +43,8 @@ it('confirms changes and reflects the saved role and status', async () => {
   fireEvent.click(button('تأیید تغییرات'))
   await screen.findByText('تغییرات ذخیره شد.')
   expect(patch).toHaveBeenCalledWith('/admin/users/8/', { role: 'RESEARCHER', account_status: 'inactive' })
-  expect(screen.getByText('پژوهشگر')).toBeVisible()
-  expect(screen.getByText('غیرفعال')).toBeVisible()
+  expect(within(button('ویرایش sara').closest('li')).getByText('پژوهشگر')).toBeVisible()
+  expect(within(button('ویرایش sara').closest('li')).getByText('غیرفعال')).toBeVisible()
 })
 
 it('keeps unsaved input and shows server field errors', async () => {
@@ -57,7 +58,29 @@ it('keeps unsaved input and shows server field errors', async () => {
   expect(screen.getByLabelText('وضعیت حساب')).toHaveValue('blocked')
   expect(patch).toHaveBeenCalledWith('/admin/users/8/', { account_status: 'blocked' })
   fireEvent.click(button('انصراف'))
-  expect(screen.getByText('فعال')).toBeVisible()
+  expect(within(button('ویرایش sara').closest('li')).getByText('فعال')).toBeVisible()
+})
+
+it('combines server filters, preserves them across pages and refreshes after a role change', async () => {
+  let updated = false
+  const get = open('ADMIN', ({ page }) => ({ results: updated ? [] : [account], next: page === 1 }))
+  vi.spyOn(client, 'patch').mockImplementation(async () => {
+    updated = true
+    return { data: { ...account, role: 'LIBRARIAN' } }
+  })
+  await screen.findByText('sara')
+  change('فیلتر نقش', 'MEMBER')
+  change('فیلتر وضعیت حساب', 'active')
+  change('جست‌وجوی کاربران', 'sara')
+  fireEvent.click(button('جست‌وجو'))
+  fireEvent.click(await screen.findByRole('button', { name: 'بعدی' }))
+  expect(get.mock.calls.at(-1)[1].params).toEqual({ page: 2, search: 'sara', role: 'MEMBER', account_status: 'active' })
+  fireEvent.click(await screen.findByRole('button', { name: 'ویرایش sara' }))
+  change('نقش', 'LIBRARIAN')
+  fireEvent.click(button('ذخیره تغییرات'))
+  fireEvent.click(button('تأیید تغییرات'))
+  expect(await screen.findByText('کاربری پیدا نشد.')).toBeVisible()
+  expect(get.mock.calls.at(-1)[1].params.page).toBe(1)
 })
 
 it('paginates and resets the page when searching', async () => {
@@ -80,4 +103,20 @@ it('retries an unavailable API without displaying fabricated accounts', async ()
   failed = false
   fireEvent.click(button('تلاش دوباره'))
   await screen.findByRole('button', { name: 'ویرایش sara' })
+})
+
+it('pins the signed-in account once across pages and prevents self edits', async () => {
+  open('ADMIN', ({ page }) => ({ results: page === 1 ? [account, { ...account, id: '1', username: 'admin', role: 'ADMIN' }] : [account], next: page === 1 }))
+  await screen.findByText('حساب شما')
+  expect(screen.getAllByRole('listitem')).toHaveLength(2)
+  expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('admin')
+  expect(screen.queryByRole('button', { name: 'ویرایش admin' })).toBeNull()
+  fireEvent.click(button('بعدی'))
+  await screen.findByText('حساب شما')
+  expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('admin')
+  change('فیلتر نقش', 'MEMBER')
+  await screen.findByText('حساب شما')
+  expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('admin')
+  fireEvent.click(button('پاک کردن فیلترها'))
+  expect(screen.getByLabelText('فیلتر نقش')).toHaveValue('')
 })

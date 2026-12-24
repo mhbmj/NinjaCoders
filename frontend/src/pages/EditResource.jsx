@@ -1,15 +1,18 @@
+import GlassSelect from '../components/GlassSelect'
+import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
 import useLookupOptions from '../hooks/useLookupOptions'
+import BookMetadataFields from '../components/BookMetadataFields'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import {
   ACCESS_POLICY_OPTIONS, LANGUAGE_OPTIONS, mapServerErrors,
-  validateCoverImage, validateDocumentFile,
+  validateCoverImage, validateDocumentFile, validatePageCount,
 } from '../utils/resourceValidation'
 
-const secondary = 'inline-flex min-h-11 items-center rounded-xl px-3 font-semibold text-blue-700 hover:bg-blue-50 dark:text-cyan-300 dark:hover:bg-slate-800'
-const primary = 'glass-btn-primary min-h-11 px-5 disabled:opacity-50'
+const secondary = 'glass-btn-secondary'
+const primary = 'glass-btn-primary'
 const policies = [...ACCESS_POLICY_OPTIONS, { value: 'inherit', label: 'ارث‌بری از مجموعه‌ها' }]
 const calendars = [{ value: 'jalali', label: 'شمسی' }, { value: 'gregorian', label: 'میلادی' }]
 
@@ -22,6 +25,9 @@ function initialValues(resource) {
     access_policy: resource.access_policy ?? '',
     isbn: toPersianDigits(resource.isbn ?? ''),
     language: resource.language ?? '',
+    original_language: resource.original_language ?? '',
+    page_count: String(resource.page_count ?? ''),
+    translators: (resource.translators ?? []).map(person => String(person.id ?? person)),
     category: String(resource.category?.id ?? resource.category ?? ''),
     publisher: String(resource.publisher?.id ?? resource.publisher ?? ''),
     authors: (resource.authors ?? []).map(author => String(author.id ?? author)),
@@ -32,8 +38,8 @@ function changesSince(original, values) {
   const changes = {}
   for (const [key, value] of Object.entries(values)) {
     if (JSON.stringify(value) === JSON.stringify(original[key])) continue
-    if (key === 'authors') changes[key] = value.map(Number)
-    else if (['publication_year', 'category', 'publisher'].includes(key)) changes[key] = value ? Number(toAsciiDigits(value)) : null
+    if (key === 'authors' || key === 'translators') changes[key] = value.map(Number)
+    else if (['page_count', 'publication_year', 'category', 'publisher'].includes(key)) changes[key] = value ? Number(toAsciiDigits(value)) : null
     else if (key === 'isbn') changes[key] = toAsciiDigits(value) || null
     else changes[key] = value.trim() || null
   }
@@ -42,7 +48,7 @@ function changesSince(original, values) {
 
 function saveResource(id, payload, files) {
   const send = id ? axiosClient.patch : axiosClient.post
-  const path = id ? '/resources/' + id + '/' : '/resources/'
+  const path = id ? '/resources/' + id + '/' : '/resources/drafts/'
   if (!files.file && !files.cover_image) return send(path, payload)
   const body = new FormData()
   for (const [key, value] of Object.entries(payload)) {
@@ -56,6 +62,29 @@ function saveResource(id, payload, files) {
   return send(path, body, { headers: { 'Content-Type': 'multipart/form-data' } })
 }
 
+const publishMessages = {
+  title: 'عنوان منبع را وارد کنید.',
+  category: 'دسته‌بندی را انتخاب کنید.',
+  language: 'زبان منبع را انتخاب کنید.',
+  access_policy: 'سیاست دسترسی را انتخاب کنید.',
+  file: 'فایل اصلی در دسترس نیست. آن را دوباره بارگذاری کنید.',
+}
+
+function resourceErrors(data) {
+  const fields = data?.errors ?? data
+  const { fieldErrors, formError } = mapServerErrors(fields)
+  const localized = {}
+  for (const [key, message] of Object.entries(fieldErrors)) {
+    if (key === 'status') continue
+    const hint = data?.code === 'resource_validation_failed' && publishMessages[key]
+    localized[key] = /[آ-ی]/.test(message) ? message : hint || 'مقدار این فیلد معتبر نیست.'
+  }
+  if (!localized.file && (fields?.file_type || fields?.file_size || fields?.file_hash)) {
+    localized.file = 'مشخصات فایل ناقص است. فایل اصلی را دوباره بارگذاری کنید.'
+  }
+  return { localized, formError }
+}
+
 function EditForm({ resource, detailPath, detailState, reload }) {
   const navigate = useNavigate()
   const [original, setOriginal] = useState(() => initialValues(resource))
@@ -66,9 +95,23 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   const [feedback, setFeedback] = useState({})
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
+  const form = useRef(null)
+  const focusInvalid = useRef(false)
+  useEffect(() => {
+    if (!busy && focusInvalid.current) {
+      focusInvalid.current = false
+      form.current?.querySelector('[aria-invalid="true"]:not(:disabled)')?.focus()
+    }
+  }, [busy, errors])
+
+  function showErrors(next) {
+    focusInvalid.current = true
+    setErrors(next)
+  }
+
   const [categories, categoryStatus] = useLookupOptions('/categories/')
   const [publishers, publisherStatus] = useLookupOptions('/publishers/')
-  const [authors, authorStatus] = useLookupOptions('/authors/')
+  const [authors, authorStatus] = useLookupOptions('/authors/?is_author=true')
   const authorOptions = new Map((resource.authors ?? []).map(author => [author.id, author.name]))
   authors.forEach(author => authorOptions.set(author.id, author.name))
   const creating = !resource.id
@@ -78,20 +121,31 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   const unsupported = !creating && !Number.isInteger(meta.version)
   const locked = unsupported || meta.status === 'archived' || feedback.conflict
 
+  function clearFieldError(name) {
+    setErrors(current => current[name] ? { ...current, [name]: '' } : current)
+  }
+
+  function setField(name, value) {
+    setValues(current => ({ ...current, [name]: value }))
+    clearFieldError(name)
+    if (!feedback.conflict) setFeedback({})
+  }
+
   function update(event) {
-    const { name, value, multiple, selectedOptions, type, files: selected } = event.target
+    const { name, value, type, files: selected } = event.target
     if (type === 'file') setFiles(current => ({ ...current, [name]: selected[0] }))
     else {
-      const next = multiple ? Array.from(selectedOptions, option => option.value) : value
-      setValues(current => ({ ...current, [name]: next }))
+      return setField(name, value)
     }
-    setErrors(current => ({ ...current, [name]: '' }))
+    clearFieldError(name)
     if (!feedback.conflict) setFeedback({})
   }
 
   async function submit(publish) {
     if (lock.current || locked || (publish && (dirty || !draft || creating))) return
     const invalid = {}
+    const pageError = validatePageCount(values.page_count)
+    if (pageError) invalid.page_count = pageError
     if (values.publication_year) {
       if (!/^[1-9]\d{3}$/.test(toAsciiDigits(values.publication_year))) invalid.publication_year = 'سال را چهاررقمی وارد کنید.'
       if (!values.calendar_type) invalid.calendar_type = 'نوع تقویم را انتخاب کنید.'
@@ -105,9 +159,9 @@ function EditForm({ resource, detailPath, detailState, reload }) {
       if (!values.access_policy) invalid.access_policy = 'سیاست دسترسی را انتخاب کنید.'
       if (!files.file && !(meta.has_file ?? (meta.file_type || meta.file_path))) invalid.file = 'فایل اصلی را انتخاب کنید.'
     }
-    setErrors(invalid)
     setFeedback({})
-    if (Object.values(invalid).some(Boolean)) return
+    if (Object.values(invalid).some(Boolean)) return showErrors(invalid)
+    setErrors({})
     lock.current = true
     setBusy(true)
     try {
@@ -117,10 +171,10 @@ function EditForm({ resource, detailPath, detailState, reload }) {
         setMeta({ ...meta, status: 'published', version: data.version })
         setFeedback({ success: 'منبع منتشر شد.' })
       } else {
-        const payload = creating ? { ...changes, status: 'draft' } : { ...changes, version: meta.version }
+        const payload = creating ? changes : { ...changes, version: meta.version }
         const { data } = await saveResource(resource.id, payload, files)
         if (creating) {
-          if (!data?.id) throw new Error('Missing resource ID')
+          if (!data?.id || data.status !== 'draft') throw new Error('Unexpected draft response')
           navigate('/dashboard/resources/' + data.id + '/edit', { replace: true, state: { managementQuery: '' } })
           return
         }
@@ -134,15 +188,15 @@ function EditForm({ resource, detailPath, detailState, reload }) {
       if (status === 409) {
         setFeedback({ conflict: true, error: 'نسخهٔ منبع تغییر کرده است. با دریافت نسخهٔ جدید، تغییرات ذخیره‌نشده کنار گذاشته می‌شوند.' })
       } else {
-        const { fieldErrors, formError } = mapServerErrors(data?.errors ?? data)
-        const localized = {}
-        for (const [key, message] of Object.entries(fieldErrors)) {
-          if (key !== 'status') localized[key] = /[آ-ی]/.test(message) ? message : 'مقدار این فیلد معتبر نیست.'
+        const { localized, formError } = resourceErrors(data)
+        if (Object.keys(localized).length) return showErrors(localized)
+        if (creating && [404, 405].includes(status)) {
+          setFeedback({ error: 'سرویس ذخیره پیش‌نویس در دسترس نیست. اطلاعات فرم حفظ شده است.' })
+          return
         }
-        setErrors(localized)
         const fallback = status === 403 ? 'اجازهٔ این عملیات را ندارید.' :
           [404, 405].includes(status) ? 'منبع یا سرویس در دسترس نیست.' : 'درخواست انجام نشد. دوباره تلاش کنید.'
-        if (!Object.keys(localized).length) setFeedback({ error: /[آ-ی]/.test(formError) ? formError : fallback })
+        setFeedback({ error: /[آ-ی]/.test(formError) ? formError : fallback })
       }
     } finally {
       lock.current = false
@@ -163,16 +217,9 @@ function EditForm({ resource, detailPath, detailState, reload }) {
       <div>
         <label htmlFor={props.id} className="text-sm font-semibold">{label}</label>
         {choices ? (
-          <select {...props} value={value} multiple={multiple} disabled={Boolean(status && status !== 'ready')}>
-            {!multiple && <option value="">انتخاب {label}</option>}
-            {!multiple && value && !choices.some(option => String(option.id ?? option.value) === value) &&
-              <option value={value}>{toPersianDigits(value)}</option>}
-            {choices.map(option => (
-              <option key={option.id ?? option.value} value={option.id ?? option.value}>
-                {option.label || option.name || option.title}
-              </option>
-            ))}
-          </select>
+          <GlassSelect {...props} options={choices} value={value} multiple={multiple} removeLabel="حذف نویسنده"
+            placeholder={'انتخاب ' + label} clearLabel={multiple ? undefined : 'انتخاب ' + label}
+            onSelect={next => setField(name, next)} disabled={Boolean(status && status !== 'ready')} />
         ) : accept ? (
           <input {...props} key={meta.version} type="file" accept={accept} />
         ) : multiline ? (
@@ -187,7 +234,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   }
 
   return (
-    <form onSubmit={event => { event.preventDefault(); if (dirty) submit(false) }}>
+    <form ref={form} onSubmit={event => { event.preventDefault(); if (dirty) submit(false) }}>
       <fieldset disabled={busy || meta.status === 'archived'} className="min-w-0 space-y-5">
         {field('title', 'عنوان')}
         <div className="grid gap-5 sm:grid-cols-2">
@@ -200,6 +247,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
           {field('authors', 'نویسندگان', { choices: Array.from(authorOptions, ([id, name]) => ({ id, name })), multiple: true, status: authorStatus })}
           {field('isbn', 'شابک', { numeric: true })}
         </div>
+        <BookMetadataFields values={values} errors={errors} setField={setField} existing={resource.translators ?? []} />
         {field('description', 'توضیحات', { multiline: true })}
         <div className="grid gap-4 rounded-2xl border border-slate-200 p-4 dark:border-white/10 sm:grid-cols-2">
           {field('file', 'فایل اصلی', { accept: '.pdf,.epub' })}
@@ -215,9 +263,9 @@ function EditForm({ resource, detailPath, detailState, reload }) {
         <div className="flex flex-wrap gap-3">
           {feedback.conflict && <button type="button" className={secondary} onClick={reload}>دریافت نسخهٔ جدید</button>}
           <button type="submit" disabled={locked || !dirty} className={primary}>
-            {draft ? 'ذخیره پیش‌نویس' : 'ذخیره تغییرات'}
+            {busy && dirty && <LoadingDots inline />} {draft ? 'ذخیره پیش‌نویس' : 'ذخیره تغییرات'}
           </button>
-          {draft && !creating && <button type="button" className={secondary + ' border border-current disabled:opacity-50'} disabled={locked || dirty} onClick={() => submit(true)}>انتشار منبع</button>}
+          {draft && !creating && <button type="button" className={secondary + ' border border-current disabled:opacity-50'} disabled={locked || dirty} onClick={() => submit(true)}>{busy && !dirty && <LoadingDots inline />} انتشار منبع</button>}
           {!busy && <Link to={detailPath} state={detailState} className={secondary}>انصراف</Link>}
         </div>
       </fieldset>
@@ -263,7 +311,7 @@ function ResourceEditor({ id, detailState }) {
         ) : resource ? (
           <EditForm reload={reload} resource={resource} detailPath={detailPath} detailState={detailState} />
         ) : (
-          <p role="status">در حال دریافت اطلاعات منبع…</p>
+          <LoadingDots label="در حال دریافت اطلاعات منبع…" />
         )}
       </section>
     </div>

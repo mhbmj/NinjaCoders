@@ -1,9 +1,17 @@
 import React from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from '../App'
 import axiosClient from '../api/axiosClient'
+
+async function choose(label, name) {
+  const field = screen.getByLabelText(label)
+  await waitFor(() => expect(field).toBeEnabled())
+  fireEvent.click(field)
+  fireEvent.click(screen.getByRole('option', { name }))
+  fireEvent.blur(field)
+}
 
 const resource = {
   id: 8, title: 'منبع آزمایشی', description: 'خلاصه فعلی',
@@ -19,7 +27,8 @@ function openPage({ role, path = '/dashboard/resources/8/edit', response = resou
       if (response instanceof Error) throw response
       return { data: response }
     }
-    if (url === '/authors/') return { data: [{ id: 1, name: 'نویسنده اول' }] }
+    if (url === '/authors/?is_translator=true') return { data: [{ id: 12, name: 'مترجم دوم' }] }
+    if (url === '/authors/?is_author=true') return { data: [{ id: 1, name: 'نویسنده اول' }] }
     if (url === '/publishers/') return { data: [{ id: 2, name: 'ناشر فعلی' }] }
     if (url === '/categories/') return { data: [{ id: 3, name: 'تاریخ' }] }
     throw new Error(`Unexpected request: ${url}`)
@@ -39,6 +48,48 @@ const draft = { ...resource, version: 3, status: 'draft', file_type: 'pdf', cale
 const click = name => fireEvent.click(screen.getByRole('button', { name }))
 const change = (name, value) => fireEvent.change(screen.getByLabelText(name), { target: { value } })
 
+const translated = { ...draft, page_count: 350, original_language: 'fr', translators: [{ id: 9, name: 'سارا' }] }
+
+it('shows translated book details with Persian labels and digits', async () => {
+  openPage({ path: '/resources/8', response: translated })
+  expect(await screen.findByText('سارا')).toBeVisible()
+  expect(screen.getByText('فرانسوی')).toBeVisible()
+  expect(screen.getByText('۳۵۰')).toBeVisible()
+})
+
+it('clears optional metadata without modifying authors', async () => {
+  const patch = vi.spyOn(axiosClient, 'patch').mockResolvedValue({ data: { version: 4 } })
+  openPage({ role: 'ADMIN', response: translated })
+  expect(await screen.findByLabelText('تعداد صفحات')).toHaveValue('۳۵۰')
+  change('تعداد صفحات', '')
+  await choose('زبان اصلی اثر', 'ترجمه‌نشده یا نامشخص')
+  click('حذف مترجم سارا')
+  click('ذخیره پیش‌نویس')
+  await screen.findByText('تغییرات ذخیره شد.')
+  expect(patch).toHaveBeenCalledWith('/resources/8/', { version: 3, translators: [], original_language: null, page_count: null })
+})
+
+it('adds another translator and normalizes mixed digits on save', async () => {
+  const patch = vi.spyOn(axiosClient, 'patch').mockResolvedValue({ data: { version: 4 } })
+  openPage({ role: 'LIBRARIAN', response: translated })
+  await screen.findByLabelText('تعداد صفحات')
+  change('تعداد صفحات', '۴٢0')
+  await choose('مترجمان', 'مترجم دوم')
+  click('ذخیره پیش‌نویس')
+  await screen.findByText('تغییرات ذخیره شد.')
+  expect(patch).toHaveBeenCalledWith('/resources/8/', { version: 3, translators: [9, 12], page_count: 420 })
+})
+
+it.each(['۰', '-1', '۱.۵', 'abc', '2147483648'])('blocks invalid page counts %s', async value => {
+  const post = vi.spyOn(axiosClient, 'post')
+  openPage({ role: 'ADMIN', path: '/dashboard/resources/new' })
+  await screen.findByLabelText('تعداد صفحات')
+  change('تعداد صفحات', value)
+  click('ذخیره پیش‌نویس')
+  expect(screen.getByLabelText('تعداد صفحات')).toHaveAttribute('aria-invalid', 'true')
+  expect(post).not.toHaveBeenCalled()
+})
+
 it('creates an incomplete draft from the panel without publishing', async () => {
   const post = vi.spyOn(axiosClient, 'post').mockResolvedValue({ data: { id: 8, status: 'draft' } })
   openPage({ role: 'ADMIN', path: '/dashboard/resources/new', response: draft })
@@ -46,7 +97,7 @@ it('creates an incomplete draft from the panel without publishing', async () => 
   change('عنوان', 'کتاب ناتمام')
   click('ذخیره پیش‌نویس')
   await screen.findByRole('heading', { name: 'ویرایش منبع' })
-  expect(post).toHaveBeenCalledWith('/resources/', { title: 'کتاب ناتمام', status: 'draft' })
+  expect(post).toHaveBeenCalledWith('/resources/drafts/', { title: 'کتاب ناتمام' })
 })
 
 it('patches only changes and publishes using the returned version', async () => {
@@ -55,8 +106,8 @@ it('patches only changes and publishes using the returned version', async () => 
   openPage({ role: 'LIBRARIAN', response: draft })
   await screen.findByLabelText('عنوان')
   change('سال انتشار', '۲۰۲۵')
-  change('نوع تقویم', 'gregorian')
-  change('سیاست دسترسی', 'members')
+  await choose('نوع تقویم', 'میلادی')
+  await choose('سیاست دسترسی', 'فقط اعضای کتابخانه')
   click('ذخیره پیش‌نویس')
   await screen.findByText('تغییرات ذخیره شد.')
   expect(patch).toHaveBeenCalledWith('/resources/8/', { publication_year: 2025, calendar_type: 'gregorian', access_policy: 'members', version: 3 })
@@ -136,10 +187,12 @@ it.each(['ADMIN', 'LIBRARIAN'])('prefills the resource form and keeps save disab
   expect(screen.getByLabelText('توضیحات')).toHaveValue('خلاصه فعلی')
   expect(screen.getByLabelText('سال انتشار')).toHaveValue('۱۴۰۴')
   expect(screen.getByLabelText('شابک')).toHaveValue('۹۷۸۱۲۳۴۵۶۷۸۹۰')
-  expect(screen.getByLabelText('زبان')).toHaveValue('fa')
-  expect(screen.getByLabelText('دسته‌بندی')).toHaveValue('3')
-  expect(screen.getByLabelText('ناشر')).toHaveValue('2')
-  expect(screen.getByRole('option', { name: 'نویسنده اول', selected: true })).toBeVisible()
+  expect(screen.getByLabelText('زبان')).toHaveValue('فارسی')
+  await waitFor(() => {
+    expect(screen.getByLabelText('دسته‌بندی')).toHaveValue('تاریخ')
+    expect(screen.getByLabelText('ناشر')).toHaveValue('ناشر فعلی')
+  })
+  expect(screen.getByRole('button', { name: 'حذف نویسنده نویسنده اول' })).toBeVisible()
   const user = userEvent.setup()
   await user.clear(title)
   await user.type(title, 'عنوان جدید')
@@ -172,4 +225,54 @@ it('shows a missing-resource message instead of an empty edit form', async () =>
   openPage({ role: 'ADMIN', response })
   expect(await screen.findByRole('alert')).toHaveTextContent('منبع پیدا نشد.')
   expect(screen.queryByRole('textbox', { name: 'عنوان' })).toBeNull()
+})
+
+it('keeps unsaved draft fields when the draft API is missing and does not create a regular resource', async () => {
+  const post = vi.spyOn(axiosClient, 'post').mockRejectedValue({ response: { status: 404 } })
+  openPage({ role: 'ADMIN', path: '/dashboard/resources/new' })
+  await screen.findByLabelText('عنوان')
+  change('عنوان', 'نسخه اولیه')
+  click('ذخیره پیش‌نویس')
+  await screen.findByText(/سرویس ذخیره پیش‌نویس/)
+  expect(screen.getByLabelText('عنوان')).toHaveValue('نسخه اولیه')
+  expect(post).toHaveBeenCalledExactlyOnceWith('/resources/drafts/', { title: 'نسخه اولیه' })
+})
+
+it('submits a file-only draft as multipart', async () => {
+  const post = vi.spyOn(axiosClient, 'post').mockResolvedValue({ data: { id: 8, status: 'draft' } })
+  openPage({ role: 'LIBRARIAN', path: '/dashboard/resources/new', response: draft })
+  const file = new File(['%PDF-1.4'], 'book.pdf', { type: 'application/pdf' })
+  fireEvent.change(await screen.findByLabelText('فایل اصلی'), { target: { files: [file] } })
+  click('ذخیره پیش‌نویس')
+  await screen.findByRole('heading', { name: 'ویرایش منبع' })
+  expect(post.mock.calls[0][0]).toBe('/resources/drafts/')
+  expect(post.mock.calls[0][1].get('file_path')).toBe(file)
+  expect(post.mock.calls[0][1].has('status')).toBe(false)
+})
+
+it('maps missing file metadata to the upload field and focuses it', async () => {
+  vi.spyOn(axiosClient, 'post').mockRejectedValue({ response: { status: 400, data: {
+    code: 'resource_validation_failed', errors: { file_hash: ['File hash is required.'], file_size: ['File size is required.'] },
+  } } })
+  openPage({ role: 'ADMIN', response: draft })
+  await screen.findByLabelText('عنوان')
+  click('انتشار منبع')
+  await screen.findByText(/مشخصات فایل ناقص/)
+  expect(screen.getByLabelText('فایل اصلی')).toHaveFocus()
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
+})
+
+it('shows field-specific Persian errors without moving focus while the user corrects them', async () => {
+  vi.spyOn(axiosClient, 'post').mockRejectedValue({ response: { status: 400, data: {
+    code: 'resource_validation_failed', errors: { title: ['Title is required.'], file_path: ['Missing file.'] },
+  } } })
+  openPage({ role: 'ADMIN', response: draft })
+  const title = await screen.findByLabelText('عنوان')
+  click('انتشار منبع')
+  await screen.findByText('عنوان منبع را وارد کنید.')
+  expect(title).toHaveFocus()
+  change('عنوان', 'کتاب')
+  expect(title).toHaveFocus()
+  expect(title).toHaveAttribute('aria-invalid', 'false')
+  expect(screen.getByLabelText('فایل اصلی')).toHaveAccessibleDescription(/دوباره بارگذاری/)
 })
