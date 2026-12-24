@@ -80,7 +80,11 @@ export default function Catalog() {
     fetchCatalog(params, controller.signal).then(data => {
       if (!controller.signal.aborted) setResponse({ params, attempt, data })
     }).catch(cause => {
-      if (!controller.signal.aborted) setResponse({ params, attempt, data: { error: cause?.response?.status || true } })
+      if (controller.signal.aborted) return
+      const data = cause?.response?.data?.code === 'filter_unavailable'
+        ? { unavailable: true }
+        : { error: cause?.response?.status || true }
+      setResponse({ params, attempt, data })
     })
     return () => controller.abort()
   }, [params, attempt])

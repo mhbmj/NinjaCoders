@@ -280,3 +280,19 @@ it('retries a transient failure with the original search', async () => {
   await screen.findByText(book.title)
   expect(list.mock.calls[0][0]).toEqual(list.mock.calls[1][0])
 })
+
+it('explains unavailable filters without presenting unrelated results', async () => {
+  openCatalog('/resources?tag=1', () => {
+    throw { response: { status: 400, data: { code: 'filter_unavailable' } } }
+  })
+  expect(await screen.findByText(/سرور هنوز از این ترکیب/)).toBeVisible()
+  expect(screen.queryByText('تلاش دوباره')).toBeNull()
+})
+
+it('uses server-side totals without fetching more pages when a calendar is present', async () => {
+  openCatalog('/resources?language=fa', () => ({
+    results: [{ ...book, file_hash: 'test', calendar_type: null }], count: 15, next: '?page=2',
+  }))
+  expect(await screen.findByText('۱۵ عنوان')).toBeVisible()
+  expect(axiosClient.get.mock.calls.filter(([url]) => url === '/resources/')).toHaveLength(1)
+})

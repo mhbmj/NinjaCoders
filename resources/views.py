@@ -3,7 +3,6 @@ from pathlib import Path
 import mimetypes
 
 from django.contrib.auth import get_user_model
-from django.db.models import Q
 from django.http import FileResponse, Http404
 
 from rest_framework import generics
@@ -12,6 +11,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 
+from .catalog import filter_catalog
 from .models import DigitalResource, Category, Author, Publisher
 from .serializers import (
     ResourceSerializer,
@@ -109,19 +109,7 @@ class ResourceListCreateView(generics.ListCreateAPIView):
                     access_policy=DigitalResource.AccessPolicy.PUBLIC
                 )
 
-        search_term = self.request.query_params.get("search", "").strip()
-
-        if search_term:
-            queryset = queryset.filter(
-                Q(title__icontains=search_term)
-                | Q(description__icontains=search_term)
-                | Q(isbn__icontains=search_term)
-                | Q(authors__name__icontains=search_term)
-                | Q(publisher__name__icontains=search_term)
-                | Q(category__name__icontains=search_term)
-            ).distinct()
-
-        return queryset.order_by("id")
+        return filter_catalog(queryset, self.request.query_params)
 
     def perform_create(self, serializer):
         serializer.save()

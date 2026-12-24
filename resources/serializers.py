@@ -81,6 +81,7 @@ class ResourceSerializer(serializers.ModelSerializer):
             "category",
             "authors",
             "publication_year",
+            "calendar_type",
             "language",
             "isbn",
             "description",

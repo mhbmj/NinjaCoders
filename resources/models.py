@@ -104,6 +104,14 @@ class DigitalResource(models.Model):
         blank=True,
     )
 
+    class Calendar(models.TextChoices):
+        JALALI = "jalali", "Jalali"
+        GREGORIAN = "gregorian", "Gregorian"
+
+    calendar_type = models.CharField(
+        max_length=10, choices=Calendar.choices, null=True, blank=True,
+    )
+
     publication_year = models.IntegerField(
         null=True,
         blank=True,
