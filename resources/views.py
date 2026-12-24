@@ -7,6 +7,7 @@ from django.http import FileResponse, Http404
 
 from rest_framework import generics
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
@@ -89,7 +90,7 @@ class ResourceListCreateView(generics.ListCreateAPIView):
         queryset = (
             DigitalResource.objects
             .select_related("category", "publisher", "created_by")
-            .prefetch_related("authors")
+            .prefetch_related("authors", "translators")
         )
 
         if not can_manage_resources(self.request.user):
@@ -128,7 +129,7 @@ class ResourceDetailView(generics.RetrieveDestroyAPIView):
         queryset = (
             DigitalResource.objects
             .select_related("category", "publisher", "created_by")
-            .prefetch_related("authors")
+            .prefetch_related("authors", "translators")
         )
 
         if not can_manage_resources(self.request.user):
@@ -178,6 +179,17 @@ class AuthorListView(generics.ListAPIView):
     queryset = Author.objects.all().order_by("id")
     serializer_class = AuthorListSerializer
     permission_classes = [AllowAny]
+
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        for role in ("is_author", "is_translator"):
+            if role in self.request.query_params:
+                value = self.request.query_params[role].lower()
+                if value not in ("true", "false"):
+                    raise ValidationError({"errors": {role: ["مقدار باید true یا false باشد."]}})
+                queryset = queryset.filter(**{role: value == "true"})
+        return queryset
 
 
 class PublisherListView(generics.ListAPIView):
