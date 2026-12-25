@@ -485,6 +485,67 @@ class ResourceAPITests(APITestCase):
                     "original_book.pdf"
                 )
 
+    # ---------------------------------------------------------
+    # New test: immediate publication during resource creation
+    # ---------------------------------------------------------
+
+    def test_librarian_can_create_resource_directly_as_published(self):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+
+                self.client.force_authenticate(
+                    user=self.librarian
+                )
+
+                uploaded_file = SimpleUploadedFile(
+                    "published_book.pdf",
+                    create_valid_pdf(),
+                    content_type="application/pdf"
+                )
+
+                response = self.client.post(
+                    self.list_url,
+                    {
+                        "title": "Immediately Published Book",
+                        "publisher": self.publisher.id,
+                        "category": self.category.id,
+                        "authors": [self.author.id],
+                        "publication_year": 2025,
+                        "language": "en",
+                        "file_path": uploaded_file,
+                        "access_policy": "public",
+                        "status": "published",
+                    },
+                    format="multipart"
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    201,
+                    response.data
+                )
+
+                resource = DigitalResource.objects.get(
+                    title="Immediately Published Book"
+                )
+
+                self.assertEqual(
+                    resource.status,
+                    DigitalResource.Status.PUBLISHED
+                )
+
+                self.assertEqual(
+                    resource.authors.count(),
+                    1
+                )
+
+                self.assertTrue(resource.file_hash)
+                self.assertEqual(len(resource.file_hash), 64)
+
+                self.assertTrue(
+                    os.path.exists(resource.file_path.path)
+                )
+
     def test_member_cannot_archive_resource(self):
         self.client.force_authenticate(user=self.member)
 
@@ -729,6 +790,77 @@ class ResourceAPITests(APITestCase):
         self.assertEqual(
             self.draft_resource.publisher_id,
             original_publisher
+        )
+
+    # ---------------------------------------------------------
+    # New test: published resource title cannot be cleared
+    # ---------------------------------------------------------
+
+    def test_patch_cannot_clear_title_of_published_resource(self):
+        self.client.force_authenticate(user=self.librarian)
+
+        resource = self.published_resource
+        original_title = resource.title
+
+        url = reverse(
+            "resource-detail",
+            kwargs={"pk": resource.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {
+                "title": "",
+            },
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("title", response.data)
+
+        resource.refresh_from_db()
+
+        self.assertEqual(resource.title, original_title)
+        self.assertEqual(
+            resource.status,
+            DigitalResource.Status.PUBLISHED
+        )
+
+    # ---------------------------------------------------------
+    # New test: published resource category cannot be removed
+    # ---------------------------------------------------------
+
+    def test_patch_cannot_remove_category_from_published_resource(self):
+        self.client.force_authenticate(user=self.librarian)
+
+        resource = self.published_resource
+        original_category_id = resource.category_id
+
+        url = reverse(
+            "resource-detail",
+            kwargs={"pk": resource.id}
+        )
+
+        response = self.client.patch(
+            url,
+            {
+                "category": None,
+            },
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("category", response.data)
+
+        resource.refresh_from_db()
+
+        self.assertEqual(
+            resource.category_id,
+            original_category_id
+        )
+        self.assertEqual(
+            resource.status,
+            DigitalResource.Status.PUBLISHED
         )
 
     def test_patch_with_stale_version_returns_conflict(self):

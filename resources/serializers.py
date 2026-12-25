@@ -83,8 +83,11 @@ class ResourceSerializer(serializers.ModelSerializer):
         allow_null=True,
     )
 
-    # Optional for backward compatibility.
-    # If supplied, it is checked to prevent stale updates.
+    status = serializers.ChoiceField(
+        choices=DigitalResource.Status.choices,
+        required=False,
+    )
+
     version = serializers.IntegerField(
         required=False,
         min_value=1,
@@ -94,7 +97,6 @@ class ResourceSerializer(serializers.ModelSerializer):
     file_hash = serializers.CharField(read_only=True)
     file_size = serializers.IntegerField(read_only=True)
     created_by = serializers.PrimaryKeyRelatedField(read_only=True)
-    status = serializers.CharField(read_only=True)
 
     class Meta:
         model = DigitalResource
@@ -129,7 +131,6 @@ class ResourceSerializer(serializers.ModelSerializer):
             "file_type",
             "file_size",
             "file_hash",
-            "status",
             "created_by",
             "created_at",
         ]
@@ -141,6 +142,12 @@ class ResourceSerializer(serializers.ModelSerializer):
                 storage.delete(name)
             except (OSError, ValueError):
                 pass
+
+    @staticmethod
+    def _get_file_name(field_file):
+        if field_file and field_file.name:
+            return field_file.name
+        return None
 
     @staticmethod
     def get_committed_cover_name(resource):
@@ -155,6 +162,50 @@ class ResourceSerializer(serializers.ModelSerializer):
 
         return None
 
+    @staticmethod
+    def _publication_errors(resource):
+        """Return field-specific errors for an incomplete resource."""
+
+        errors = {}
+
+        if not resource.title or not resource.title.strip():
+            errors["title"] = ["Title is required."]
+
+        if resource.category_id is None:
+            errors["category"] = ["Category is required."]
+
+        if not resource.language or not resource.language.strip():
+            errors["language"] = ["Language is required."]
+
+        if not resource.access_policy:
+            errors["access_policy"] = ["Access policy is required."]
+
+        if not resource.file_path or not resource.file_path.name:
+            errors["file_path"] = ["A resource file is required."]
+        else:
+            try:
+                if not resource.file_path.storage.exists(
+                    resource.file_path.name
+                ):
+                    errors["file_path"] = [
+                        "The resource file does not exist in storage."
+                    ]
+            except (OSError, ValueError):
+                errors["file_path"] = [
+                    "The resource file could not be accessed."
+                ]
+
+        if not resource.file_type:
+            errors["file_type"] = ["File type is required."]
+
+        if resource.file_size is None:
+            errors["file_size"] = ["File size is required."]
+
+        if not resource.file_hash:
+            errors["file_hash"] = ["File hash is required."]
+
+        return errors
+
     def validate_file_path(self, uploaded_file):
         if uploaded_file is not None:
             validate_resource_file(uploaded_file)
@@ -163,12 +214,69 @@ class ResourceSerializer(serializers.ModelSerializer):
     def validate_cover_image(self, uploaded_image):
         return validate_cover_image(uploaded_image)
 
+    def validate(self, attrs):
+        instance = self.instance
+
+        if instance is None:
+            requested_status = attrs.get(
+                "status",
+                DigitalResource.Status.DRAFT,
+            )
+
+            allowed_creation_statuses = {
+                DigitalResource.Status.DRAFT,
+                DigitalResource.Status.PUBLISHED,
+            }
+
+            if requested_status not in allowed_creation_statuses:
+                raise serializers.ValidationError({
+                    "status": [
+                        "A resource can only be created as draft or published."
+                    ]
+                })
+
+            return attrs
+
+        # Status changes must go through the dedicated publish endpoint.
+        if "status" in attrs:
+            raise serializers.ValidationError({
+                "status": [
+                    "Use the publish endpoint to change resource status."
+                ]
+            })
+
+        # A published resource must remain valid after every PATCH/PUT.
+        if instance.status == DigitalResource.Status.PUBLISHED:
+            title = attrs.get("title", instance.title)
+            category = attrs.get("category", instance.category)
+
+            errors = {}
+
+            if not title or not title.strip():
+                errors["title"] = [
+                    "A published resource must have a title."
+                ]
+
+            if category is None:
+                errors["category"] = [
+                    "A published resource must have a category."
+                ]
+
+            if errors:
+                raise serializers.ValidationError(errors)
+
+        return attrs
+
     def create(self, validated_data):
         authors = validated_data.pop("authors", [])
         translators = validated_data.pop("translators", [])
         uploaded_file = validated_data.pop("file_path", None)
 
-        # The server controls the initial version.
+        requested_status = validated_data.pop(
+            "status",
+            DigitalResource.Status.DRAFT,
+        )
+
         validated_data.pop("version", None)
 
         resource = DigitalResource(
@@ -206,12 +314,30 @@ class ResourceSerializer(serializers.ModelSerializer):
                 resource.authors.set(authors)
                 resource.translators.set(translators)
 
+                if requested_status == DigitalResource.Status.PUBLISHED:
+                    errors = self._publication_errors(resource)
+
+                    if errors:
+                        raise serializers.ValidationError({
+                            "detail": "Resource cannot be published.",
+                            "code": "resource_validation_failed",
+                            "errors": errors,
+                        })
+
+                    resource.status = DigitalResource.Status.PUBLISHED
+                    resource.save(update_fields=["status"])
+
         except DjangoValidationError as exc:
-            self._cleanup_file(file_storage, saved_file_name)
+            file_name = (
+                saved_file_name
+                or self._get_file_name(resource.file_path)
+            )
+            self._cleanup_file(file_storage, file_name)
 
             cover_name = (
                 saved_cover_name
                 or self.get_committed_cover_name(resource)
+                or self._get_file_name(resource.cover_image)
             )
             self._cleanup_file(cover_storage, cover_name)
 
@@ -220,11 +346,16 @@ class ResourceSerializer(serializers.ModelSerializer):
             }) from exc
 
         except IntegrityError as exc:
-            self._cleanup_file(file_storage, saved_file_name)
+            file_name = (
+                saved_file_name
+                or self._get_file_name(resource.file_path)
+            )
+            self._cleanup_file(file_storage, file_name)
 
             cover_name = (
                 saved_cover_name
                 or self.get_committed_cover_name(resource)
+                or self._get_file_name(resource.cover_image)
             )
             self._cleanup_file(cover_storage, cover_name)
 
@@ -241,11 +372,16 @@ class ResourceSerializer(serializers.ModelSerializer):
             raise
 
         except Exception:
-            self._cleanup_file(file_storage, saved_file_name)
+            file_name = (
+                saved_file_name
+                or self._get_file_name(resource.file_path)
+            )
+            self._cleanup_file(file_storage, file_name)
 
             cover_name = (
                 saved_cover_name
                 or self.get_committed_cover_name(resource)
+                or self._get_file_name(resource.cover_image)
             )
             self._cleanup_file(cover_storage, cover_name)
 
@@ -256,8 +392,6 @@ class ResourceSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         expected_version = validated_data.pop("version", None)
 
-        # Version checking is optional for compatibility with existing
-        # clients. When provided, stale updates are rejected.
         if (
             expected_version is not None
             and expected_version != instance.version
@@ -366,11 +500,18 @@ class ResourceSerializer(serializers.ModelSerializer):
                     )
 
         except DjangoValidationError as exc:
-            self._cleanup_file(file_storage, saved_file_name)
+            file_name = (
+                saved_file_name
+                or self._get_file_name(instance.file_path)
+            )
+
+            if file_name and file_name != old_file_name:
+                self._cleanup_file(file_storage, file_name)
 
             cover_name = (
                 saved_cover_name
                 or self.get_committed_cover_name(instance)
+                or self._get_file_name(instance.cover_image)
             )
 
             if cover_name and cover_name != old_cover_name:
@@ -381,11 +522,18 @@ class ResourceSerializer(serializers.ModelSerializer):
             }) from exc
 
         except IntegrityError as exc:
-            self._cleanup_file(file_storage, saved_file_name)
+            file_name = (
+                saved_file_name
+                or self._get_file_name(instance.file_path)
+            )
+
+            if file_name and file_name != old_file_name:
+                self._cleanup_file(file_storage, file_name)
 
             cover_name = (
                 saved_cover_name
                 or self.get_committed_cover_name(instance)
+                or self._get_file_name(instance.cover_image)
             )
 
             if cover_name and cover_name != old_cover_name:
@@ -404,11 +552,18 @@ class ResourceSerializer(serializers.ModelSerializer):
             raise
 
         except Exception:
-            self._cleanup_file(file_storage, saved_file_name)
+            file_name = (
+                saved_file_name
+                or self._get_file_name(instance.file_path)
+            )
+
+            if file_name and file_name != old_file_name:
+                self._cleanup_file(file_storage, file_name)
 
             cover_name = (
                 saved_cover_name
                 or self.get_committed_cover_name(instance)
+                or self._get_file_name(instance.cover_image)
             )
 
             if cover_name and cover_name != old_cover_name:

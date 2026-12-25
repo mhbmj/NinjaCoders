@@ -64,7 +64,6 @@ def get_accessible_resource_queryset(user, queryset=None):
     if queryset is None:
         queryset = DigitalResource.objects.all()
 
-    # Superusers are resource managers too.
     if (
         user.is_authenticated
         and getattr(user, "is_superuser", False)
@@ -123,7 +122,7 @@ class DraftCreateView(generics.CreateAPIView):
     permission_classes = [CanManageResources]
 
     def perform_create(self, serializer):
-        serializer.save()
+        serializer.save(status=DigitalResource.Status.DRAFT)
 
 
 class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -226,7 +225,6 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            # Backward-compatible: version is checked when supplied.
             expected_version = request.data.get("version")
 
             if expected_version is not None:
@@ -311,7 +309,6 @@ def publish_resource(request, pk):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Version remains optional for older clients.
         expected_version = request.data.get("version")
 
         if expected_version is not None:
