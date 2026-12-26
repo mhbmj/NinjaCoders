@@ -45,8 +45,8 @@ class Category(models.Model):
 class Author(models.Model):
     id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=150)
-    is_author = models.BooleanField("نویسنده", default=True)
-    is_translator = models.BooleanField("مترجم", default=False)
+    is_author = models.BooleanField(default=True)
+    is_translator = models.BooleanField(default=False)
     biography = models.TextField(null=True, blank=True)
 
     class Meta:
@@ -83,8 +83,24 @@ class DigitalResource(models.Model):
         MEMBERS = "members", "Members"
         CONFIDENTIAL = "confidential", "Confidential"
 
+    class Calendar(models.TextChoices):
+        JALALI = "jalali", "Jalali"
+        GREGORIAN = "gregorian", "Gregorian"
+
+    class OriginalLanguage(models.TextChoices):
+        PERSIAN = "fa", "Persian"
+        ENGLISH = "en", "English"
+        ARABIC = "ar", "Arabic"
+        FRENCH = "fr", "French"
+        GERMAN = "de", "German"
+        OTHER = "other", "Other"
+
     id = models.AutoField(primary_key=True)
-    title = models.CharField(max_length=255)
+
+    title = models.CharField(
+        max_length=255,
+        blank=True,
+    )
 
     publisher = models.ForeignKey(
         Publisher,
@@ -98,6 +114,8 @@ class DigitalResource(models.Model):
         Category,
         on_delete=models.PROTECT,
         related_name="resources",
+        null=True,
+        blank=True,
     )
 
     authors = models.ManyToManyField(
@@ -108,23 +126,30 @@ class DigitalResource(models.Model):
     )
 
     translators = models.ManyToManyField(
-        Author, through="ResourceTranslator", related_name="translations", blank=True,
-    )
-    page_count = models.PositiveIntegerField(
-        "تعداد صفحات", blank=True, null=True, validators=[MinValueValidator(1)],
-    )
-    original_language = models.CharField(
-        "زبان اصلی", max_length=10, blank=True, null=True,
-        choices=[("fa", "فارسی"), ("en", "انگلیسی"), ("ar", "عربی"),
-                 ("fr", "فرانسوی"), ("de", "آلمانی"), ("other", "سایر زبان‌ها")],
+        Author,
+        through="ResourceTranslator",
+        related_name="translations",
+        blank=True,
     )
 
-    class Calendar(models.TextChoices):
-        JALALI = "jalali", "Jalali"
-        GREGORIAN = "gregorian", "Gregorian"
+    page_count = models.PositiveIntegerField(
+        blank=True,
+        null=True,
+        validators=[MinValueValidator(1)],
+    )
+
+    original_language = models.CharField(
+        max_length=10,
+        blank=True,
+        null=True,
+        choices=OriginalLanguage.choices,
+    )
 
     calendar_type = models.CharField(
-        max_length=10, choices=Calendar.choices, null=True, blank=True,
+        max_length=10,
+        choices=Calendar.choices,
+        null=True,
+        blank=True,
     )
 
     publication_year = models.IntegerField(
@@ -132,13 +157,28 @@ class DigitalResource(models.Model):
         blank=True,
     )
 
-    language = models.CharField(max_length=10, default="fa")
-    isbn = models.CharField(max_length=20, null=True, blank=True)
-    description = models.TextField(null=True, blank=True)
+    language = models.CharField(
+        max_length=10,
+        default="fa",
+        blank=True,
+    )
+
+    isbn = models.CharField(
+        max_length=20,
+        null=True,
+        blank=True,
+    )
+
+    description = models.TextField(
+        null=True,
+        blank=True,
+    )
 
     file_path = models.FileField(
         upload_to=resource_upload_to,
         max_length=500,
+        null=True,
+        blank=True,
     )
 
     cover_image = models.ImageField(
@@ -151,10 +191,21 @@ class DigitalResource(models.Model):
     file_type = models.CharField(
         max_length=10,
         choices=FileType.choices,
+        null=True,
+        blank=True,
     )
 
-    file_size = models.PositiveBigIntegerField()
-    file_hash = models.CharField(max_length=64, unique=True)
+    file_size = models.PositiveBigIntegerField(
+        null=True,
+        blank=True,
+    )
+
+    file_hash = models.CharField(
+        max_length=64,
+        unique=True,
+        null=True,
+        blank=True,
+    )
 
     status = models.CharField(
         max_length=20,
@@ -165,6 +216,8 @@ class DigitalResource(models.Model):
     access_policy = models.CharField(
         max_length=20,
         choices=AccessPolicy.choices,
+        null=True,
+        blank=True,
     )
 
     created_by = models.ForeignKey(
@@ -175,17 +228,22 @@ class DigitalResource(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
 
+    version = models.PositiveIntegerField(default=1)
+
     class Meta:
         db_table = "digital_resources"
         constraints = [
             models.CheckConstraint(
-                condition=models.Q(page_count__isnull=True) | models.Q(page_count__gt=0),
+                condition=(
+                    models.Q(page_count__isnull=True)
+                    | models.Q(page_count__gt=0)
+                ),
                 name="digital_resources_positive_page_count",
             ),
         ]
 
     def __str__(self):
-        return self.title
+        return self.title or f"Draft Resource #{self.pk}"
 
 
 class ResourceAuthor(models.Model):
@@ -210,13 +268,24 @@ class ResourceAuthor(models.Model):
 
 class ResourceTranslator(models.Model):
     id = models.AutoField(primary_key=True)
-    resource = models.ForeignKey(DigitalResource, on_delete=models.CASCADE)
-    author = models.ForeignKey(Author, on_delete=models.CASCADE)
+
+    resource = models.ForeignKey(
+        DigitalResource,
+        on_delete=models.CASCADE,
+    )
+
+    author = models.ForeignKey(
+        Author,
+        on_delete=models.CASCADE,
+    )
 
     class Meta:
         db_table = "resource_translators"
         constraints = [
-            models.UniqueConstraint(fields=["resource", "author"], name="unique_resource_translator"),
+            models.UniqueConstraint(
+                fields=["resource", "author"],
+                name="unique_resource_translator",
+            ),
         ]
 
     def __str__(self):
