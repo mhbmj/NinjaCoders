@@ -20,6 +20,10 @@ from access.services import (
     can_access,
 )
 
+from django.urls import reverse
+from django.utils.cache import add_never_cache_headers
+
+from .downloads import download_access
 from .catalog import filter_catalog
 from .models import DigitalResource, Category, Author, Publisher
 from .serializers import (
@@ -153,6 +157,17 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             self.request.user,
             queryset,
         )
+
+    def retrieve(self, request, *args, **kwargs):
+        resource = self.get_object()
+        data = self.get_serializer(resource).data
+        decision = download_access(request.user, resource)
+        data["access"] = {"download": decision}
+        if decision["allowed"]:
+            data["download_link_url"] = reverse("resource-download-link", args=[resource.pk])
+        response = Response(data)
+        add_never_cache_headers(response)
+        return response
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
