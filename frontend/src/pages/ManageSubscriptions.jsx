@@ -1,3 +1,4 @@
+import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
 import { Search, X, CreditCard, UsersRound, SearchX, RefreshCw, ArrowRightLeft } from 'lucide-react'
@@ -218,13 +219,13 @@ function Account({ user, back }) {
           {current?.status !== 'scheduled' && (result.plans?.length ? (
             <div>
               <label htmlFor="plan" className="mb-2 block text-sm font-bold">طرح اشتراک</label>
-              <select id="plan" className="glass-field" value={planId} disabled={Boolean(operation)}
-                onChange={event => { setPlanId(event.target.value); setError(''); setSuccess('') }}>
-                <option value="">انتخاب طرح</option>
-                {result.plans.map(item => (
-                  <option key={item.id} value={item.id}>{toPersianDigits(item.title)} · {toPersianDigits(item.duration_days)} روز</option>
-                ))}
-              </select>
+              <GlassSelect id="plan" value={planId} placeholder="انتخاب طرح"
+                disabled={Boolean(operation)}
+                options={result.plans.map(item => ({
+                  id: item.id,
+                  label: `${toPersianDigits(item.title)} · ${toPersianDigits(item.duration_days)} روز`,
+                }))}
+                onSelect={id => { setPlanId(id); setError(''); setSuccess('') }} />
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-3">
