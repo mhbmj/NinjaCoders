@@ -65,7 +65,7 @@ it('clears optional metadata without modifying authors', async () => {
   await choose('زبان اصلی اثر', 'ترجمه‌نشده یا نامشخص')
   click('حذف مترجم سارا')
   click('ذخیره پیش‌نویس')
-  await screen.findByText('تغییرات ذخیره شد.')
+  await screen.findByRole('heading', { name: resource.title })
   expect(patch).toHaveBeenCalledWith('/resources/8/', { version: 3, translators: [], original_language: null, page_count: null })
 })
 
@@ -76,7 +76,7 @@ it('adds another translator and normalizes mixed digits on save', async () => {
   change('تعداد صفحات', '۴٢0')
   await choose('مترجمان', 'مترجم دوم')
   click('ذخیره پیش‌نویس')
-  await screen.findByText('تغییرات ذخیره شد.')
+  await screen.findByRole('heading', { name: resource.title })
   expect(patch).toHaveBeenCalledWith('/resources/8/', { version: 3, translators: [9, 12], page_count: 420 })
 })
 
@@ -101,17 +101,25 @@ it('creates an incomplete draft from the panel without publishing', async () => 
 })
 
 it('patches only changes and publishes using the returned version', async () => {
-  const patch = vi.spyOn(axiosClient, 'patch').mockResolvedValue({ data: { version: 4 } })
+  const saved = { ...draft }
+  const patch = vi.spyOn(axiosClient, 'patch').mockImplementation(async (_, changes) => {
+    Object.assign(saved, changes, { version: 4 })
+    return { data: { version: 4 } }
+  })
   const post = vi.spyOn(axiosClient, 'post').mockResolvedValue({ data: { status: 'published' } })
-  openPage({ role: 'LIBRARIAN', response: draft })
+  openPage({ role: 'LIBRARIAN', response: saved })
   await screen.findByLabelText('عنوان')
   change('سال انتشار', '۲۰۲۵')
   await choose('نوع تقویم', 'میلادی')
   await choose('سیاست دسترسی', 'فقط اعضای کتابخانه')
   click('ذخیره پیش‌نویس')
-  await screen.findByText('تغییرات ذخیره شد.')
+  await screen.findByRole('heading', { name: resource.title })
   expect(patch).toHaveBeenCalledWith('/resources/8/', { publication_year: 2025, calendar_type: 'gregorian', access_policy: 'members', version: 3 })
   expect(post).not.toHaveBeenCalled()
+  expect(window.location.pathname).toBe('/resources/8')
+  expect(screen.getByText('۲۰۲۵')).toBeVisible()
+  fireEvent.click(screen.getByRole('link', { name: 'ویرایش منبع' }))
+  await screen.findByLabelText('عنوان')
   click('انتشار منبع')
   await screen.findByText('منبع منتشر شد.')
   expect(post).toHaveBeenCalledWith('/resources/8/publish/', { version: 4 })
@@ -165,7 +173,7 @@ it('replaces only the selected file and prevents duplicate submissions', async (
   expect(body.has('cover_image')).toBe(false)
   expect(body.get('version')).toBe('3')
   finish({ data: { version: 4 } })
-  await screen.findByText('تغییرات ذخیره شد.')
+  await screen.findByRole('heading', { name: resource.title })
 })
 
 it('shows duplicate file errors in Persian and preserves the selected file', async () => {
