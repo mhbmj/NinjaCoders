@@ -1,6 +1,10 @@
 
-import os
 import tempfile
+from io import BytesIO
+from pathlib import Path
+from unittest.mock import patch
+
+from PIL import Image
 
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
@@ -20,6 +24,21 @@ User = get_user_model()
 
 def create_valid_pdf():
     return b"%PDF-1.4\n" + (b"PDF test content\n" * 30)
+
+
+def create_valid_png():
+    image = Image.new("RGB", (20, 20), color="blue")
+    output = BytesIO()
+    image.save(output, format="PNG")
+    return output.getvalue()
+
+
+def get_stored_files(root):
+    return {
+        str(path.relative_to(root)).replace("\\", "/")
+        for path in Path(root).rglob("*")
+        if path.is_file()
+    }
 
 
 class ResourceAuditLogTests(APITestCase):
@@ -275,3 +294,256 @@ class ResourceAuditLogTests(APITestCase):
         ).count()
 
         self.assertEqual(event_count, 0)
+
+    @patch(
+        "resources.views.record_action",
+        side_effect=RuntimeError("Simulated audit failure"),
+    )
+    def test_direct_publish_audit_failure_removes_new_pdf(
+        self,
+        mocked_record_action,
+    ):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                uploaded_file = SimpleUploadedFile(
+                    "failed_direct_publish.pdf",
+                    create_valid_pdf(),
+                    content_type="application/pdf",
+                )
+
+                with self.assertRaises(RuntimeError):
+                    self.client.post(
+                        reverse("resource-list-create"),
+                        {
+                            "title": "Failed Direct Publish",
+                            "publisher": self.publisher.pk,
+                            "category": self.category.pk,
+                            "publication_year": 2025,
+                            "language": "en",
+                            "file_path": uploaded_file,
+                            "access_policy": "public",
+                            "status": "published",
+                        },
+                        format="multipart",
+                    )
+
+                self.assertFalse(
+                    DigitalResource.objects.filter(
+                        title="Failed Direct Publish",
+                    ).exists()
+                )
+
+                self.assertEqual(
+                    get_stored_files(media_root),
+                    set(),
+                )
+
+                self.assertEqual(
+                    AuditLog.objects.filter(
+                        action_type="resource.publish",
+                    ).count(),
+                    0,
+                )
+
+                mocked_record_action.assert_called_once()
+
+    @patch(
+        "resources.views.record_action",
+        side_effect=RuntimeError("Simulated audit failure"),
+    )
+    def test_policy_change_audit_failure_preserves_old_file(
+        self,
+        mocked_record_action,
+    ):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                self.attach_valid_file(self.resource)
+
+                self.resource.refresh_from_db()
+
+                old_file_name = self.resource.file_path.name
+                old_policy = self.resource.access_policy
+                old_version = self.resource.version
+
+                old_files = get_stored_files(media_root)
+
+                self.assertIn(old_file_name, old_files)
+
+                available_policies = [
+                    value
+                    for value, label in DigitalResource.AccessPolicy.choices
+                    if value != old_policy
+                ]
+
+                self.assertTrue(available_policies)
+
+                new_file = SimpleUploadedFile(
+                    "replacement_after_audit_failure.pdf",
+                    create_valid_pdf() + b"replacement",
+                    content_type="application/pdf",
+                )
+
+                url = reverse(
+                    "resource-detail",
+                    kwargs={"pk": self.resource.pk},
+                )
+
+                with self.assertRaises(RuntimeError):
+                    self.client.patch(
+                        url,
+                        {
+                            "access_policy": available_policies[0],
+                            "file_path": new_file,
+                        },
+                        format="multipart",
+                    )
+
+                self.resource.refresh_from_db()
+
+                self.assertEqual(
+                    self.resource.access_policy,
+                    old_policy,
+                )
+
+                self.assertEqual(
+                    self.resource.version,
+                    old_version,
+                )
+
+                self.assertEqual(
+                    self.resource.file_path.name,
+                    old_file_name,
+                )
+
+                self.assertTrue(
+                    self.resource.file_path.storage.exists(
+                        old_file_name
+                    )
+                )
+
+                self.assertEqual(
+                    get_stored_files(media_root),
+                    old_files,
+                )
+
+                self.assertEqual(
+                    AuditLog.objects.filter(
+                        action_type="resource.access_policy_change",
+                        target_id=self.resource.pk,
+                    ).count(),
+                    0,
+                )
+
+                mocked_record_action.assert_called_once()
+
+    @patch(
+        "resources.views.record_action",
+        side_effect=RuntimeError("Simulated audit failure"),
+    )
+    def test_policy_change_audit_failure_preserves_old_cover(
+        self,
+        mocked_record_action,
+    ):
+        with tempfile.TemporaryDirectory() as media_root:
+            with override_settings(MEDIA_ROOT=media_root):
+                # Prepare an existing PDF and an existing cover.
+                self.attach_valid_file(self.resource)
+
+                self.resource.cover_image.save(
+                    "original_cover.png",
+                    ContentFile(create_valid_png()),
+                    save=True,
+                )
+
+                self.resource.refresh_from_db()
+
+                old_policy = self.resource.access_policy
+                old_version = self.resource.version
+                old_file_name = self.resource.file_path.name
+                old_cover_name = self.resource.cover_image.name
+
+                old_files = get_stored_files(media_root)
+
+                self.assertIn(old_file_name, old_files)
+                self.assertIn(old_cover_name, old_files)
+
+                available_policies = [
+                    value
+                    for value, label in DigitalResource.AccessPolicy.choices
+                    if value != old_policy
+                ]
+
+                self.assertTrue(available_policies)
+
+                new_cover = SimpleUploadedFile(
+                    "replacement_cover.png",
+                    create_valid_png(),
+                    content_type="image/png",
+                )
+
+                url = reverse(
+                    "resource-detail",
+                    kwargs={"pk": self.resource.pk},
+                )
+
+                with self.assertRaises(RuntimeError):
+                    self.client.patch(
+                        url,
+                        {
+                            "access_policy": available_policies[0],
+                            "cover_image": new_cover,
+                        },
+                        format="multipart",
+                    )
+
+                self.resource.refresh_from_db()
+
+                # Database values must remain unchanged.
+                self.assertEqual(
+                    self.resource.access_policy,
+                    old_policy,
+                )
+
+                self.assertEqual(
+                    self.resource.version,
+                    old_version,
+                )
+
+                self.assertEqual(
+                    self.resource.file_path.name,
+                    old_file_name,
+                )
+
+                self.assertEqual(
+                    self.resource.cover_image.name,
+                    old_cover_name,
+                )
+
+                # Both original files must still exist.
+                self.assertTrue(
+                    self.resource.file_path.storage.exists(
+                        old_file_name
+                    )
+                )
+
+                self.assertTrue(
+                    self.resource.cover_image.storage.exists(
+                        old_cover_name
+                    )
+                )
+
+                # The replacement cover must have been removed.
+                self.assertEqual(
+                    get_stored_files(media_root),
+                    old_files,
+                )
+
+                self.assertEqual(
+                    AuditLog.objects.filter(
+                        action_type="resource.access_policy_change",
+                        target_id=self.resource.pk,
+                    ).count(),
+                    0,
+                )
+
+                mocked_record_action.assert_called_once()

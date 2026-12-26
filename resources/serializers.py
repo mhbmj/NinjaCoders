@@ -135,6 +135,10 @@ class ResourceSerializer(serializers.ModelSerializer):
             "created_at",
         ]
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._uploaded_files_to_cleanup = []
+
     @staticmethod
     def _cleanup_file(storage, name):
         if storage and name:
@@ -142,6 +146,28 @@ class ResourceSerializer(serializers.ModelSerializer):
                 storage.delete(name)
             except (OSError, ValueError):
                 pass
+
+    def _remember_uploaded_file(self, storage, name):
+        if not storage or not name:
+            return
+
+        item = (storage, name)
+
+        if item not in self._uploaded_files_to_cleanup:
+            self._uploaded_files_to_cleanup.append(item)
+
+    def cleanup_uploaded_files(self):
+        """
+        Delete files created by this serializer operation.
+
+        Called by the view if the outer database transaction fails,
+        including when audit logging raises an exception.
+        """
+        files = self._uploaded_files_to_cleanup
+        self._uploaded_files_to_cleanup = []
+
+        for storage, name in files:
+            self._cleanup_file(storage, name)
 
     @staticmethod
     def _get_file_name(field_file):
@@ -237,7 +263,6 @@ class ResourceSerializer(serializers.ModelSerializer):
 
             return attrs
 
-        # Status changes must go through the dedicated publish endpoint.
         if "status" in attrs:
             raise serializers.ValidationError({
                 "status": [
@@ -245,7 +270,6 @@ class ResourceSerializer(serializers.ModelSerializer):
                 ]
             })
 
-        # A published resource must remain valid after every PATCH/PUT.
         if instance.status == DigitalResource.Status.PUBLISHED:
             title = attrs.get("title", instance.title)
             category = attrs.get("category", instance.category)
@@ -386,6 +410,18 @@ class ResourceSerializer(serializers.ModelSerializer):
             self._cleanup_file(cover_storage, cover_name)
 
             raise
+
+        # Remember the newly stored files until the outer view transaction
+        # has successfully completed, including its audit logging.
+        self._remember_uploaded_file(
+            file_storage,
+            saved_file_name or self._get_file_name(resource.file_path),
+        )
+
+        self._remember_uploaded_file(
+            cover_storage,
+            saved_cover_name or self.get_committed_cover_name(resource),
+        )
 
         return resource
 
@@ -570,5 +606,22 @@ class ResourceSerializer(serializers.ModelSerializer):
                 self._cleanup_file(cover_storage, cover_name)
 
             raise
+
+        # Only the new files are tracked. Old files are deleted by on_commit
+        # after the outer transaction, including audit logging, succeeds.
+        if saved_file_name and saved_file_name != old_file_name:
+            self._remember_uploaded_file(
+                file_storage,
+                saved_file_name,
+            )
+
+        if (
+            saved_cover_name
+            and saved_cover_name != old_cover_name
+        ):
+            self._remember_uploaded_file(
+                cover_storage,
+                saved_cover_name,
+            )
 
         return instance

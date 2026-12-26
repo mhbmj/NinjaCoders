@@ -113,15 +113,22 @@ class ResourceListCreateView(generics.ListCreateAPIView):
         )
 
     def perform_create(self, serializer):
-        with transaction.atomic():
-            resource = serializer.save()
+        try:
+            with transaction.atomic():
+                resource = serializer.save()
 
-            if resource.status == DigitalResource.Status.PUBLISHED:
-                record_action(
-                    self.request.user,
-                    "resource.publish",
-                    resource,
-                )
+                if resource.status == DigitalResource.Status.PUBLISHED:
+                    record_action(
+                        self.request.user,
+                        "resource.publish",
+                        resource,
+                    )
+
+        except Exception:
+            # The database transaction has rolled back by this point.
+            # Remove files that were saved by the serializer.
+            serializer.cleanup_uploaded_files()
+            raise
 
 
 class DraftCreateView(generics.CreateAPIView):
@@ -165,65 +172,72 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
+        serializer = None
 
-        with transaction.atomic():
-            try:
-                instance = (
-                    DigitalResource.objects
-                    .select_for_update()
-                    .get(pk=self.kwargs["pk"])
-                )
-            except DigitalResource.DoesNotExist:
-                raise Http404("Resource not found.")
-
-            if not get_accessible_resource_queryset(
-                request.user,
-                DigitalResource.objects.filter(pk=instance.pk),
-            ).exists():
-                raise Http404("Resource not found.")
-
-            if instance.status == DigitalResource.Status.ARCHIVED:
-                return Response(
-                    {
-                        "detail": "Archived resources cannot be edited.",
-                        "code": "resource_archived",
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            previous_access_policy = instance.access_policy
-
-            serializer = self.get_serializer(
-                instance,
-                data=request.data,
-                partial=partial,
-            )
-
-            serializer.is_valid(raise_exception=True)
-
-            try:
-                self.perform_update(serializer)
-            except ValidationError as exc:
-                if (
-                    isinstance(exc.detail, dict)
-                    and str(exc.detail.get("code")) == "version_conflict"
-                ):
-                    return Response(
-                        exc.detail,
-                        status=status.HTTP_409_CONFLICT,
+        try:
+            with transaction.atomic():
+                try:
+                    instance = (
+                        DigitalResource.objects
+                        .select_for_update()
+                        .get(pk=self.kwargs["pk"])
                     )
-                raise
+                except DigitalResource.DoesNotExist:
+                    raise Http404("Resource not found.")
 
-            updated_resource = serializer.instance
-
-            if updated_resource.access_policy != previous_access_policy:
-                record_action(
+                if not get_accessible_resource_queryset(
                     request.user,
-                    "resource.access_policy_change",
-                    updated_resource,
+                    DigitalResource.objects.filter(pk=instance.pk),
+                ).exists():
+                    raise Http404("Resource not found.")
+
+                if instance.status == DigitalResource.Status.ARCHIVED:
+                    return Response(
+                        {
+                            "detail": "Archived resources cannot be edited.",
+                            "code": "resource_archived",
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                previous_access_policy = instance.access_policy
+
+                serializer = self.get_serializer(
+                    instance,
+                    data=request.data,
+                    partial=partial,
                 )
 
-        return Response(serializer.data)
+                serializer.is_valid(raise_exception=True)
+
+                try:
+                    self.perform_update(serializer)
+                except ValidationError as exc:
+                    if (
+                        isinstance(exc.detail, dict)
+                        and str(exc.detail.get("code")) == "version_conflict"
+                    ):
+                        return Response(
+                            exc.detail,
+                            status=status.HTTP_409_CONFLICT,
+                        )
+                    raise
+
+                updated_resource = serializer.instance
+
+                if updated_resource.access_policy != previous_access_policy:
+                    record_action(
+                        request.user,
+                        "resource.access_policy_change",
+                        updated_resource,
+                    )
+
+            return Response(serializer.data)
+
+        except Exception:
+            if serializer is not None:
+                serializer.cleanup_uploaded_files()
+            raise
 
     def destroy(self, request, *args, **kwargs):
         with transaction.atomic():
