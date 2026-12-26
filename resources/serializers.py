@@ -2,7 +2,6 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 
-from audit.models import record_action
 from rest_framework import serializers
 
 from .models import (
@@ -327,7 +326,6 @@ class ResourceSerializer(serializers.ModelSerializer):
 
                     resource.status = DigitalResource.Status.PUBLISHED
                     resource.save(update_fields=["status"])
-                    record_action(resource.created_by, "resource.published", resource)
 
         except DjangoValidationError as exc:
             file_name = (
