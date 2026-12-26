@@ -19,6 +19,7 @@ from access.services import (
     accessible_resources,
     can_access,
 )
+from audit.models import record_action
 
 from .catalog import filter_catalog
 from .models import DigitalResource, Category, Author, Publisher
@@ -112,7 +113,15 @@ class ResourceListCreateView(generics.ListCreateAPIView):
         )
 
     def perform_create(self, serializer):
-        serializer.save()
+        with transaction.atomic():
+            resource = serializer.save()
+
+            if resource.status == DigitalResource.Status.PUBLISHED:
+                record_action(
+                    self.request.user,
+                    "resource.publish",
+                    resource,
+                )
 
 
 class DraftCreateView(generics.CreateAPIView):
@@ -182,6 +191,8 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+            previous_access_policy = instance.access_policy
+
             serializer = self.get_serializer(
                 instance,
                 data=request.data,
@@ -202,6 +213,15 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                         status=status.HTTP_409_CONFLICT,
                     )
                 raise
+
+            updated_resource = serializer.instance
+
+            if updated_resource.access_policy != previous_access_policy:
+                record_action(
+                    request.user,
+                    "resource.access_policy_change",
+                    updated_resource,
+                )
 
         return Response(serializer.data)
 
@@ -265,6 +285,12 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             instance.version += 1
             instance.save(
                 update_fields=["status", "version"]
+            )
+
+            record_action(
+                request.user,
+                "resource.archive",
+                instance,
             )
 
         return Response(
@@ -397,6 +423,12 @@ def publish_resource(request, pk):
         resource.version += 1
         resource.save(
             update_fields=["status", "version"]
+        )
+
+        record_action(
+            request.user,
+            "resource.publish",
+            resource,
         )
 
     return Response(
