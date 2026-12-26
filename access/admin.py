@@ -1,10 +1,28 @@
 from django.contrib import admin
 
+from audit.admin import AuditedDeletionMixin
+from audit.models import record_action
+
 from .models import CustomPermission
 
 
 @admin.register(CustomPermission)
-class CustomPermissionAdmin(admin.ModelAdmin):
+class CustomPermissionAdmin(AuditedDeletionMixin, admin.ModelAdmin):
+    delete_action = "permission.delete"
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if not change:
+            action = "permission.grant"
+        elif not form.changed_data:
+            return
+        elif ("is_active" in form.changed_data and not obj.is_active
+              or "revoked_at" in form.changed_data and obj.revoked_at is not None):
+            action = "permission.revoke"
+        else:
+            action = "permission.change"
+        record_action(request.user, action, obj)
+
     list_display = (
         "id",
         "user",
