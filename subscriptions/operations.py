@@ -7,6 +7,8 @@ from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 from rest_framework.renderers import JSONRenderer
 
+from audit.models import record_action
+
 from .models import SubscriptionOperation, SubscriptionPlan, UserSubscription
 
 User = get_user_model()
@@ -144,6 +146,7 @@ def cancel_subscription(admin, subscription_id):
             raise SubscriptionError(409, "already_expired", "این اشتراک منقضی شده است.")
         subscription.status = Status.CANCELED
         subscription.save(update_fields=["status"])
+        record_action(admin, "subscription.cancel", subscription)
     return subscription
 
 
@@ -176,6 +179,7 @@ def run_idempotent(*, key, operation, request_hash, admin, action):
                 return _replay(existing, operation, request_hash)
 
             status_code, body, subscription = action()
+            record_action(admin, f"subscription.{operation}", subscription)
             body = json.loads(JSONRenderer().render(body))
             SubscriptionOperation.objects.create(
                 key=key,
