@@ -2,6 +2,7 @@
 from django.contrib import admin
 from django.urls import include, path, re_path
 
+from resources.downloads import download_file
 from resources.views import (
     CategoryListView,
     AuthorListView,
@@ -13,6 +14,7 @@ from resources.views import (
 urlpatterns = [
     path("admin/", admin.site.urls),
 
+    path("api/files/download/", download_file, name="private-file-download"),
     path("api/auth/", include("accounts.urls")),
 
     path("api/resources/", include("resources.urls")),
