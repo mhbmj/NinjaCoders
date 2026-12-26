@@ -13,6 +13,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 
+from audit.models import record_action
 from access.services import (
     VIEW_METADATA,
     PREVIEW,
@@ -206,7 +207,10 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             serializer.is_valid(raise_exception=True)
 
             try:
+                previous_policy = instance.access_policy
                 self.perform_update(serializer)
+                if instance.access_policy != previous_policy:
+                    record_action(request.user, "resource.access_policy_changed", instance)
             except ValidationError as exc:
                 if (
                     isinstance(exc.detail, dict)
@@ -281,6 +285,7 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             instance.save(
                 update_fields=["status", "version"]
             )
+            record_action(request.user, "resource.archived", instance)
 
         return Response(
             {
@@ -413,6 +418,7 @@ def publish_resource(request, pk):
         resource.save(
             update_fields=["status", "version"]
         )
+        record_action(request.user, "resource.published", resource)
 
     return Response(
         ResourceSerializer(

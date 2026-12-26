@@ -12,6 +12,7 @@ from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
+from audit.models import AuditLog
 from rest_framework.test import APITestCase
 
 from .models import DigitalResource, Category, Publisher, Author
@@ -222,6 +223,34 @@ class DuplicateResourceTests(TestCase):
 
 
 class ResourceAPITests(APITestCase):
+    def assert_event(self, resource, action):
+        event = AuditLog.objects.get(
+            target_entity=resource._meta.db_table, target_id=resource.pk
+        )
+        self.assertEqual(event.actor, self.librarian)
+        self.assertEqual(event.action_type, action)
+
+    def test_only_successful_policy_changes_are_logged(self):
+        self.client.force_authenticate(user=self.librarian)
+        resource = self.published_resource
+        url = reverse("resource-detail", kwargs={"pk": resource.pk})
+        policy = DigitalResource.AccessPolicy
+        original = resource.access_policy
+        changed = policy.MEMBERS if original == policy.PUBLIC else policy.PUBLIC
+        version = resource.version
+        for value, expected, code in [
+            (original, version, 200),
+            (changed, version, 409),
+            (changed, version + 1, 200),
+        ]:
+            response = self.client.patch(
+                url, {"access_policy": value, "version": expected}, format="json"
+            )
+            self.assertEqual(response.status_code, code, response.data)
+            if expected == version:
+                self.assertFalse(AuditLog.objects.exists())
+        self.assert_event(resource, "resource.access_policy_changed")
+
 
     def setUp(self):
         self.member = User.objects.create_user(
@@ -545,6 +574,7 @@ class ResourceAPITests(APITestCase):
                 self.assertTrue(
                     os.path.exists(resource.file_path.path)
                 )
+                self.assert_event(resource, "resource.published")
 
     def test_member_cannot_archive_resource(self):
         self.client.force_authenticate(user=self.member)
@@ -602,6 +632,7 @@ class ResourceAPITests(APITestCase):
                 self.assertTrue(
                     resource.file_path.storage.exists(stored_file_name)
                 )
+                self.assert_event(resource, "resource.archived")
 
     def test_already_archived_resource_cannot_be_archived_again(self):
         archived_resource = self.create_resource(
@@ -1076,6 +1107,7 @@ class ResourceAPITests(APITestCase):
                     resource.status,
                     DigitalResource.Status.PUBLISHED
                 )
+                self.assert_event(resource, "resource.published")
 
     def test_member_cannot_publish_resource(self):
         self.client.force_authenticate(user=self.member)
