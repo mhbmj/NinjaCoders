@@ -1,4 +1,5 @@
 import React from 'react'
+import ResourceCover from './ResourceCover'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, BookOpen, Calendar, User } from 'lucide-react'
 import { toPersianDigits } from '../utils/digits'
@@ -13,18 +14,17 @@ export default function ResourceGrid({ resources, catalogQuery = '', sidebar = f
         >
           {/* Cover area */}
           <div className="relative flex h-60 items-center justify-center overflow-hidden border-b border-slate-100 bg-white px-5 py-4 sm:h-52 sm:p-3">
-            {item.cover_image ? (
-              <img
-                src={item.cover_image}
-                alt={item.title}
-                className="h-full w-full object-contain"
-              />
-            ) : (
-              <div className="text-slate-400 dark:text-slate-500 flex flex-col items-center gap-2">
-                <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600" />
-                <span className="text-xs">بدون تصویر جلد</span>
-              </div>
-            )}
+            <ResourceCover
+              src={item.cover_image}
+              alt={item.title}
+              className="h-full w-full object-contain"
+              fallback={
+                <div className="text-slate-400 dark:text-slate-500 flex flex-col items-center gap-2">
+                  <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600" />
+                  <span className="text-xs">بدون تصویر جلد</span>
+                </div>
+              }
+            />
             {/* Format pill */}
             <span className="absolute top-3 left-3 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md text-blue-700 dark:text-cyan-300 border border-slate-200 dark:border-white/15 text-[10px] uppercase font-bold px-2.5 py-0.5 rounded-full shadow-sm">
               {item.file_type || 'نامشخص'}

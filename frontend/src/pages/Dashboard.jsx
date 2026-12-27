@@ -1,4 +1,5 @@
 import LibraryArtwork from '../components/LibraryArtwork'
+import ResourceCover from '../components/ResourceCover'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -64,7 +65,7 @@ export default function Dashboard() {
                 <Link to={'/resources/' + row.id} state={{ managementQuery: '' }}
                   className="flex items-center gap-3 rounded-xl px-1 py-3 hover:bg-indigo-50 dark:hover:bg-white/5 sm:px-3">
                   <span className="grid h-14 w-11 shrink-0 place-items-center rounded-lg border border-stone-100 bg-white text-slate-500">
-                    {row.cover_image ? <img src={row.cover_image} alt="" className="h-14 w-11 object-contain p-1" /> : <BookOpen size={20} />}
+                    <ResourceCover src={row.cover_image} className="h-14 w-11 object-contain p-1" fallback={<BookOpen size={20} />} />
                   </span>
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold sm:text-base">{toPersianDigits(row.title || 'بدون عنوان')}</span>
                   {labels[row.status] && <span className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold ${statusColors[row.status]}`}>{labels[row.status]}</span>}

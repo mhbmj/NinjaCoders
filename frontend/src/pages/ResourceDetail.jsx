@@ -1,4 +1,5 @@
 import ResourceAccess from '../components/ResourceAccess'
+import ResourceCover from '../components/ResourceCover'
 import useLookupOptions from '../hooks/useLookupOptions'
 import LoadingDots from '../components/LoadingDots'
 import { toPersianDigits } from '../utils/digits'
@@ -60,7 +61,6 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
     return () => controller.abort()
   }, [id])
 
-  const [failedCover, setFailedCover] = useState(null)
   const authors = resource?.authors?.map(person => person?.name).filter(Boolean).join('، ')
   const translators = resource?.translators?.map(person => person?.name).filter(Boolean).join('، ')
   const details = resource ? [
@@ -89,19 +89,17 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
         {message ? <p role="alert">{message}</p> : resource ? (
           <div className="grid gap-7 md:grid-cols-[minmax(0,1fr)_34%] md:gap-x-10">
             <div className="mx-auto grid aspect-square w-full max-w-72 place-items-center self-center rounded-2xl border border-stone-100 bg-white p-3 md:col-start-2 md:row-start-1 md:max-w-none">
-              {resource.cover_image && failedCover !== resource.cover_image ? (
-                <img
-                  src={resource.cover_image}
-                  alt={'جلد ' + (resource.title || 'بدون عنوان')}
-                  onError={() => setFailedCover(resource.cover_image)}
-                  className="h-full min-h-0 w-full object-contain"
-                />
-              ) : (
-                <div className="flex flex-col items-center gap-3 text-sm text-slate-500">
-                  <BookOpen size={52} aria-hidden="true" />
-                  بدون تصویر جلد
-                </div>
-              )}
+              <ResourceCover
+                src={resource.cover_image}
+                alt={'جلد ' + (resource.title || 'بدون عنوان')}
+                className="h-full min-h-0 w-full object-contain"
+                fallback={
+                  <div className="flex flex-col items-center gap-3 text-sm text-slate-500">
+                    <BookOpen size={52} aria-hidden="true" />
+                    بدون تصویر جلد
+                  </div>
+                }
+              />
             </div>
             <div className="min-w-0 self-center md:col-start-1 md:row-start-1">
               <header className="flex flex-wrap items-center gap-2">

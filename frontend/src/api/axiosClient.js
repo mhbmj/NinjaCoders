@@ -51,6 +51,7 @@ axiosClient.interceptors.request.use(
 axiosClient.interceptors.response.use(
   (response) => response,
   async (error) => {
+    if (axios.isCancel(error)) throw error
     if (error.response) {
       const { status } = error.response
 
