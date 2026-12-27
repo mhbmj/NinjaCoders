@@ -5,7 +5,8 @@ import LoadingDots from '../components/LoadingDots'
 import { toPersianDigits } from '../utils/digits'
 import React, { useState, useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { ArrowRight, BookOpen, Pencil } from 'lucide-react'
+import { ArrowRight, BookOpen } from 'lucide-react'
+import ActionIcon from '../components/ActionIcon'
 import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
 import ArchiveResourceButton from '../components/ArchiveResourceButton'
@@ -31,6 +32,7 @@ function relatedName(value, path) {
 
 export default function ResourceDetail() {
   const { id } = useParams()
+  React.useLayoutEffect(() => { if (window.scrollY) window.scrollTo(0, 0) }, [id])
   const { isAuthenticated, isLibrarian, loading, user } = useAuth()
   if (loading) return <LoadingDots label="در حال دریافت مشخصات…" />
   return <ResourceView key={`${id}:${isAuthenticated}:${user?.id}`} id={id}
@@ -77,6 +79,7 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
   return (
     <div className="mx-auto max-w-5xl px-4 py-4 text-slate-900 dark:text-slate-100 sm:px-6 sm:py-6">
       <Link
+        state={state?.catalogKey ? { catalogKey: state.catalogKey } : undefined}
         to={fromManagement
           ? { pathname: '/dashboard/resources', search: managementQuery }
           : { pathname: '/resources', search: catalogQuery || '' }}
@@ -85,35 +88,29 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
         <ArrowRight size={18} aria-hidden="true" />
         {fromManagement ? 'بازگشت به مدیریت منابع' : 'بازگشت به کاتالوگ'}
       </Link>
-      <article className="glass-card p-5 sm:p-8 lg:p-10">
+      <article className="glass-card p-3 sm:p-8 lg:p-10">
         {message ? <p role="alert">{message}</p> : resource ? (
-          <div className="grid gap-7 md:grid-cols-[minmax(0,1fr)_34%] md:gap-x-10">
-            <div className="mx-auto grid aspect-square w-full max-w-72 place-items-center self-center rounded-2xl border border-stone-100 bg-white p-3 md:col-start-2 md:row-start-1 md:max-w-none">
+          <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-3 sm:gap-6 md:grid-cols-[minmax(0,1fr)_34%] md:gap-x-10">
+            <div className="col-start-2 row-start-1 grid aspect-[3/4] w-full place-items-center self-start rounded-xl border border-stone-100 bg-white p-1 md:row-span-3 md:aspect-square md:self-center md:p-3">
               <ResourceCover
                 src={resource.cover_image}
                 alt={'جلد ' + (resource.title || 'بدون عنوان')}
                 className="h-full min-h-0 w-full object-contain"
                 fallback={
-                  <div className="flex flex-col items-center gap-3 text-sm text-slate-500">
-                    <BookOpen size={52} aria-hidden="true" />
+                  <div className="flex flex-col items-center gap-1 text-center text-xs text-slate-500">
+                    <BookOpen className="size-7 md:size-12" aria-hidden="true" />
                     بدون تصویر جلد
                   </div>
                 }
               />
             </div>
-            <div className="min-w-0 self-center md:col-start-1 md:row-start-1">
-              <header className="flex flex-wrap items-center gap-2">
-                <h1 className="min-w-0 flex-auto break-words text-2xl font-black leading-relaxed text-slate-950 dark:text-white sm:text-3xl sm:leading-relaxed">
+            <div className="contents">
+              <header className="col-start-1 row-start-1 flex min-w-0 flex-wrap content-center items-center gap-2">
+                <h1 className="min-w-0 flex-auto break-words text-lg font-black leading-relaxed text-slate-950 dark:text-white sm:text-3xl sm:leading-relaxed">
                   {toPersianDigits(resource.title || 'بدون عنوان')}
                 </h1>
-                {isAuthenticated && isLibrarian && (
-                  <Link
-                    to={`/dashboard/resources/${id}/edit`}
-                    state={state}
-                    className="glass-btn-secondary px-3"
-                  >
-                    <Pencil size={16} aria-hidden="true" />ویرایش منبع
-                  </Link>
+                {isAuthenticated && isLibrarian && resource.status !== 'archived' && (
+                  <ActionIcon action="edit" label="ویرایش منبع" to={`/dashboard/resources/${id}/edit`} state={state} />
                 )}
                 {isAuthenticated && isLibrarian && (
                   resource.status === 'archived' ? (
@@ -126,7 +123,11 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
                 )}
               </header>
 
-              <dl className="mt-4 space-y-2 break-words text-sm leading-7 sm:text-base">
+              <div className="col-span-2 min-w-0 md:col-span-1 md:col-start-1">
+                <ResourceAccess resource={resource} signedIn={isAuthenticated} />
+              </div>
+              <div className="col-span-2 min-w-0 md:col-span-1 md:col-start-1">
+              <dl className="space-y-2 break-words text-sm leading-7 sm:text-base">
                 <div className="flex gap-3">
                   <dt className="shrink-0 text-slate-600 dark:text-slate-400">نویسندگان</dt>
                   <dd className="min-w-0 font-bold">{authors || 'نامشخص'}</dd>
@@ -144,10 +145,10 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
                   </div>
                 ))}
               </dl>
-              <ResourceAccess resource={resource} signedIn={isAuthenticated} />
+              </div>
             </div>
             {resource.description && (
-              <section className="min-w-0 border-t border-stone-200 pt-6 dark:border-white/10 md:col-span-2">
+              <section className="col-span-2 min-w-0 border-t border-stone-200 pt-6 dark:border-white/10 md:col-span-2">
                 <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">
                   <BookOpen size={20} aria-hidden="true" className="text-indigo-700 dark:text-cyan-300" />توضیحات
                 </h2>

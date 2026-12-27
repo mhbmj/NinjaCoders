@@ -22,7 +22,12 @@ export default function useLookupOptions(path, targetId) {
       setOptions(items)
       setStatus('ready')
     }
-    load().catch(() => { if (!controller.signal.aborted) setStatus('error') })
+    load().catch(error => {
+      if (!controller.signal.aborted) {
+        const pending = ['/tags/', '/collections/'].includes(path) && error.response?.status === 404
+        setStatus(pending ? 'unavailable' : 'error')
+      }
+    })
     return () => controller.abort()
   }, [path, targetId])
 
