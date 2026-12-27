@@ -66,8 +66,8 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
   const authors = resource?.authors?.map(person => person?.name).filter(Boolean).join('، ')
   const translators = resource?.translators?.map(person => person?.name).filter(Boolean).join('، ')
   const details = resource ? [
-    ['ناشر', relatedName(resource.publisher, '/publishers/')],
-    ['دسته‌بندی', relatedName(resource.category, '/categories/')],
+    ['ناشر', resource.publisher_name || relatedName(resource.publisher, '/publishers/')],
+    ['دسته‌بندی', resource.category_name || relatedName(resource.category, '/categories/')],
     ['سال انتشار', resource.publication_year],
     ['زبان', languageName(resource.language)],
     ...(resource.original_language ? [['زبان اصلی اثر', languageName(resource.original_language)]] : []),

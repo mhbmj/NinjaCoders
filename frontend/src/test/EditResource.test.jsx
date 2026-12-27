@@ -29,6 +29,8 @@ function openPage({ role, path = '/dashboard/resources/8/edit', response = resou
     }
     if (url === '/authors/?is_translator=true') return { data: [{ id: 12, name: 'مترجم دوم' }] }
     if (url === '/authors/?is_author=true') return { data: [{ id: 1, name: 'نویسنده اول' }] }
+    if (url === '/collections/') return { data: [{ id: 20, title: 'داستان' }] }
+    if (url === '/tags/') return { data: [{ id: 10, title: 'هنر' }] }
     if (url === '/publishers/') return { data: [{ id: 2, name: 'ناشر فعلی' }] }
     if (url === '/categories/') return { data: [{ id: 3, name: 'تاریخ' }] }
     throw new Error(`Unexpected request: ${url}`)
@@ -286,4 +288,15 @@ it('shows field-specific Persian errors without moving focus while the user corr
   expect(title).toHaveFocus()
   expect(title).toHaveAttribute('aria-invalid', 'false')
   expect(screen.getByLabelText('فایل اصلی')).toHaveAccessibleDescription(/دوباره بارگذاری/)
+})
+
+it('saves collection IDs and clears removed tags without changing other metadata', async () => {
+  const patch = vi.spyOn(axiosClient, 'patch').mockResolvedValue({ data: { version: 4 } })
+  openPage({ role: 'LIBRARIAN', response: { ...draft, tags: [10] } })
+  await screen.findByRole('button', { name: 'حذف از برچسب‌ها هنر' })
+  click('حذف از برچسب‌ها هنر')
+  await choose('مجموعه‌ها', 'داستان')
+  click('ذخیره پیش‌نویس')
+  await screen.findByRole('heading', { name: resource.title })
+  expect(patch).toHaveBeenCalledWith('/resources/8/', { version: 3, tags: [], collections: [20] })
 })

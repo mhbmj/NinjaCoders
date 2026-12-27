@@ -1,6 +1,7 @@
 import SectionHeading from '../components/ResourceSectionHeading'
 import ActionIcon from '../components/ActionIcon'
 import ConfirmDialog from '../components/ConfirmDialog'
+import ResourceGroups from '../components/ResourceGroups'
 import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
@@ -47,6 +48,8 @@ const INITIAL_VALUES = {
   description: '',
   authors: [],
   translators: [],
+  tags: [],
+  collections: [],
   page_count: '',
   original_language: '',
   publisher: '',
@@ -518,6 +521,7 @@ const CreateResource = () => {
 
           <section className="glass-card p-4 sm:p-7">
             <SectionHeading icon={ShieldCheck} title="دسترسی و انتشار" />
+            <ResourceGroups values={values} errors={fieldErrors} setField={setField} />
             <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div>

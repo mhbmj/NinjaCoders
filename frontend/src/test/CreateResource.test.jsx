@@ -82,6 +82,8 @@ beforeEach(() => {
       '/categories/': [{ id: 1, title: 'کتاب' }],
       '/authors/?is_author=true': [{ id: 5, name: 'احمد کسروی' }, { id: 7, name: 'فرد مشترک' }],
       '/authors/?is_translator=true': [{ id: 6, name: 'مترجم نمونه' }, { id: 7, name: 'فرد مشترک' }],
+      '/collections/': [{ id: 21, title: 'داستان‌ها' }],
+      '/tags/': [{ id: 13, title: 'هنر' }],
       '/publishers/': [{ id: 4, name: 'ناشر نمونه' }],
     }[path],
   }))
@@ -392,6 +394,8 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText('تعداد صفحات'), { target: { value: '۳۰۰' } })
     await choose('زبان اصلی اثر', 'انگلیسی')
     await choose('مترجمان', 'مترجم نمونه')
+    await choose('مجموعه‌ها', 'داستان‌ها')
+    await choose('برچسب‌ها', 'هنر')
     await choose('ناشر', 'ناشر نمونه')
     await choose(/دسته‌بندی/, 'کتاب')
     fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
@@ -408,6 +412,8 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     expect(body.get('title')).toBe('تاریخ مشروطه ایران')
     expect(body.getAll('authors')).toEqual(['5'])
     expect(body.getAll('translators')).toEqual(['6'])
+    expect(body.getAll('tags')).toEqual(['13'])
+    expect(body.getAll('collections')).toEqual(['21'])
     expect(body.get('page_count')).toBe('300')
     expect(body.get('original_language')).toBe('en')
     expect(body.get('publisher')).toBe('4')

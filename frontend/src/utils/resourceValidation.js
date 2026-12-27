@@ -47,6 +47,7 @@ export const CATEGORY_OPTIONS = [
 ]
 
 export const ACCESS_POLICY_OPTIONS = [
+  { value: 'inherit', label: 'ارث‌بری از مجموعه‌ها' },
   { value: 'public', label: 'عمومی — قابل مشاهده برای همه' },
   { value: 'members', label: 'فقط اعضای کتابخانه' },
   { value: 'confidential', label: 'محرمانه — نیازمند مجوز صریح' },
@@ -202,6 +203,9 @@ export const validateResourceForm = (values = {}, files = {}) => {
   const pageError = validatePageCount(values.page_count)
   if (pageError) errors.page_count = pageError
   if (!values.category) errors.category = 'انتخاب دسته‌بندی الزامی است.'
+  if (values.status !== 'draft' && values.access_policy === 'inherit' && !values.collections?.length) {
+    errors.collections = 'برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید.'
+  }
   if (!values.access_policy) errors.access_policy = 'انتخاب سیاست دسترسی الزامی است.'
 
   if (values.publication_year) {
@@ -260,6 +264,8 @@ export const buildResourceFormData = (values = {}, files = {}) => {
   appendIfPresent('language', values.language)
   appendIfPresent('original_language', values.original_language)
   appendIfPresent('page_count', values.page_count)
+  values.tags?.forEach(id => formData.append('tags', id))
+  values.collections?.forEach(id => formData.append('collections', id))
   values.translators?.forEach(id => formData.append('translators', id))
   appendIfPresent('category', values.category)
   appendIfPresent('access_policy', values.access_policy)
@@ -283,6 +289,8 @@ const SERVER_FIELD_KEYS = [
   'page_count',
   'original_language',
   'translators',
+  'tags',
+  'collections',
   'title',
   'authors',
   'publisher',
