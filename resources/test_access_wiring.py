@@ -66,6 +66,7 @@ class ResourceAccessWiringTests(APITestCase):
             "researcher_permitted": WITH_CONFIDENTIAL,
             "permitted_on_draft": MEMBER_VISIBLE,
             "download_only_permission": MEMBER_VISIBLE,
+            "preview_only": MEMBER_VISIBLE,
             "librarian": ALL_RESOURCES,
             "admin": ALL_RESOURCES,
             "superuser": ALL_RESOURCES,
@@ -133,6 +134,9 @@ class ResourceAccessWiringTests(APITestCase):
         self.grant(download_only, ("confidential", "published"), "download")
         users["download_only_permission"] = download_only
 
+        users["preview_only"] = make_user("preview_only")
+        self.grant(users["preview_only"], ("confidential", "published"), "preview")
+
         users["librarian"] = self.librarian
         users["admin"] = make_user("boss", role="ADMIN")
         users["superuser"] = User.objects.create_superuser("root", "root@example.com", PASSWORD)
@@ -169,8 +173,14 @@ class ResourceAccessWiringTests(APITestCase):
                     res = self.client.get(reverse("resource-detail", kwargs={"pk": resource.pk}))
                     self.assertEqual(res.status_code, 200 if key in keys else 404)
 
-    def test_cover_follows_the_same_rules_as_metadata(self):
-        for name, keys in self.expected.items():
+    def test_cover_requires_preview_independently_of_metadata(self):
+        expected_covers = {
+            **self.expected,
+            "member_permitted": MEMBER_VISIBLE,
+            "researcher_permitted": MEMBER_VISIBLE,
+            "preview_only": WITH_CONFIDENTIAL,
+        }
+        for name, keys in expected_covers.items():
             self.login(name)
             for key, resource in self.resources.items():
                 with self.subTest(user=name, resource=key):
@@ -178,6 +188,32 @@ class ResourceAccessWiringTests(APITestCase):
                     self.assertEqual(res.status_code, 200 if key in keys else 404)
                     if res.status_code == 200:
                         b"".join(res.streaming_content)
+
+    def test_revoked_or_expired_preview_hides_cover_but_keeps_metadata(self):
+        key = ("confidential", "published")
+        resource = self.resources[key]
+        grant = self.grant(self.users["member_permitted"], key, "preview")
+        self.login("member_permitted")
+        cover = self.cover_url(resource)
+        detail = reverse("resource-detail", args=[resource.pk])
+
+        response = self.client.get(cover)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(b"".join(response.streaming_content), b"fake-image-bytes")
+        self.assertIn("no-store", response["Cache-Control"])
+
+        now = timezone.now()
+        grant.revoked_at = now
+        grant.save()
+        self.assertEqual(self.client.get(cover).status_code, 404)
+        self.assertEqual(self.client.get(detail).status_code, 200)
+
+        grant.revoked_at = None
+        grant.start_date = now - timedelta(days=2)
+        grant.end_date = now - timedelta(days=1)
+        grant.save()
+        self.assertEqual(self.client.get(cover).status_code, 404)
+        self.assertEqual(self.client.get(detail).status_code, 200)
 
     def test_search_never_reveals_hidden_resources(self):
         for name, keys in self.expected.items():
