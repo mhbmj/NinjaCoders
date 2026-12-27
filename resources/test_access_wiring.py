@@ -156,6 +156,18 @@ class ResourceAccessWiringTests(APITestCase):
     def cover_url(self, resource):
         return reverse("resource-cover", kwargs={"path": Path(resource.cover_image.name).name})
 
+    def test_status_filter_respects_visibility_search_and_pagination(self):
+        url = reverse("resource-list-create")
+        self.login("librarian")
+        result = self.client.get(url, {"status": "draft", "page_size": 1, "page": 2})
+        self.assertEqual(result.data["count"], 3)
+        self.assertEqual(result.data["results"][0]["status"], "draft")
+        result = self.client.get(url, {"status": "draft", "search": "public"})
+        self.assertEqual(result.data["count"], 1)
+        self.assertEqual(self.client.get(url, {"status": "other"}).status_code, 400)
+        self.login("guest")
+        self.assertEqual(self.client.get(url, {"status": "draft"}).data["count"], 0)
+
     def test_list_returns_only_accessible_resources(self):
         for name, keys in self.expected.items():
             with self.subTest(user=name):
