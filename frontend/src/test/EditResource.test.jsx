@@ -251,6 +251,27 @@ it('keeps unsaved draft fields when the draft API is missing and does not create
   expect(post).toHaveBeenCalledExactlyOnceWith('/resources/drafts/', { title: 'نسخه اولیه' })
 })
 
+it('allows replacing and clearing draft uploads independently before saving', async () => {
+  const user = userEvent.setup()
+  openPage({ role: 'LIBRARIAN', path: '/dashboard/resources/new' })
+  const documentInput = await screen.findByLabelText('فایل اصلی')
+  const coverInput = screen.getByLabelText('تصویر جلد')
+  const save = screen.getByRole('button', { name: 'ذخیره پیش‌نویس' })
+  await user.upload(documentInput, new File(['a'], 'first.pdf', { type: 'application/pdf' }))
+  await user.upload(documentInput, new File(['b'], 'second.pdf', { type: 'application/pdf' }))
+  await user.upload(coverInput, new File(['c'], 'cover.png', { type: 'image/png' }))
+  expect(screen.queryByText('first.pdf')).not.toBeInTheDocument()
+  expect(screen.getByText('second.pdf')).toBeInTheDocument()
+  click('حذف فایل اصلی')
+  expect(documentInput.files).toHaveLength(0)
+  expect(documentInput).toHaveFocus()
+  expect(screen.getByText('cover.png')).toBeInTheDocument()
+  expect(save).toBeEnabled()
+  click('حذف تصویر جلد')
+  expect(coverInput.files).toHaveLength(0)
+  expect(save).toBeDisabled()
+})
+
 it('submits a file-only draft as multipart', async () => {
   const post = vi.spyOn(axiosClient, 'post').mockResolvedValue({ data: { id: 8, status: 'draft' } })
   openPage({ role: 'LIBRARIAN', path: '/dashboard/resources/new', response: draft })
