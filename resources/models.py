@@ -81,6 +81,7 @@ class DigitalResource(models.Model):
     class AccessPolicy(models.TextChoices):
         PUBLIC = "public", "Public"
         MEMBERS = "members", "Members"
+        INHERIT = "inherit", "Inherit from collections"
         CONFIDENTIAL = "confidential", "Confidential"
 
     class Calendar(models.TextChoices):
@@ -117,6 +118,20 @@ class DigitalResource(models.Model):
         null=True,
         blank=True,
     )
+
+    tags = models.ManyToManyField("Tag", through="ResourceTag", related_name="resources", blank=True)
+    collections = models.ManyToManyField(
+        "Collection", through="CollectionResource", related_name="resources", blank=True,
+    )
+
+    @property
+    def effective_access_policy(self):
+        if self.access_policy != self.AccessPolicy.INHERIT:
+            return self.access_policy
+        groups = list(self.collections.all())
+        if not groups or any(group.is_confidential for group in groups):
+            return self.AccessPolicy.CONFIDENTIAL
+        return self.AccessPolicy.MEMBERS
 
     authors = models.ManyToManyField(
         Author,
@@ -290,3 +305,53 @@ class ResourceTranslator(models.Model):
 
     def __str__(self):
         return f"{self.resource.title} - {self.author.name}"
+
+
+class Tag(models.Model):
+    title = models.CharField(max_length=50)
+    slug = models.SlugField(unique=True, allow_unicode=True)
+
+    class Meta:
+        db_table = "tags"
+        ordering = ["title", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class Collection(models.Model):
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    is_confidential = models.BooleanField(default=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "collections"
+        ordering = ["title", "id"]
+
+    def __str__(self):
+        return self.title
+
+
+class ResourceTag(models.Model):
+    resource = models.ForeignKey(DigitalResource, on_delete=models.CASCADE)
+    tag = models.ForeignKey(Tag, on_delete=models.CASCADE)
+
+    class Meta:
+        db_table = "resource_tags"
+        constraints = [
+            models.UniqueConstraint(fields=["resource", "tag"], name="unique_resource_tag"),
+        ]
+
+
+class CollectionResource(models.Model):
+    collection = models.ForeignKey(Collection, on_delete=models.CASCADE)
+    resource = models.ForeignKey(DigitalResource, on_delete=models.CASCADE)
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "collection_resources"
+        constraints = [
+            models.UniqueConstraint(fields=["collection", "resource"], name="unique_collection_resource"),
+        ]

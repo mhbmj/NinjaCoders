@@ -1,4 +1,6 @@
 
+from copy import copy
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 
@@ -7,6 +9,8 @@ from rest_framework import serializers
 
 from .models import (
     DigitalResource,
+    Collection,
+    Tag,
     Author,
     Category,
     Publisher,
@@ -49,6 +53,30 @@ class PublisherListSerializer(serializers.ModelSerializer):
 
 
 class ResourceSerializer(serializers.ModelSerializer):
+    publisher_name = serializers.CharField(source="publisher.name", read_only=True, default=None)
+    category_name = serializers.CharField(source="category.name", read_only=True, default=None)
+    effective_access_policy = serializers.ReadOnlyField()
+    tags = serializers.PrimaryKeyRelatedField(queryset=Tag.objects.all(), many=True, required=False)
+    collections = serializers.PrimaryKeyRelatedField(queryset=Collection.objects.all(), many=True, required=False)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        if not (getattr(user, "is_superuser", False) or getattr(user, "role", None) in ("ADMIN", "LIBRARIAN")):
+            data["collections"] = [c.pk for c in instance.collections.all() if not c.is_confidential]
+        return data
+
+    def to_internal_value(self, data):
+        # A multipart PATCH uses one empty value to clear a multi-select.
+        if hasattr(data, "getlist"):
+            # Keep large uploads as file handles instead of deep-copying them.
+            data = copy(data)
+            for key in ("tags", "collections", "authors", "translators"):
+                if data.getlist(key) == [""]:
+                    data.setlist(key, [])
+        return super().to_internal_value(data)
+
     authors = AuthorDetailsField(
         queryset=Author.objects.filter(is_author=True),
         many=True,
@@ -105,6 +133,11 @@ class ResourceSerializer(serializers.ModelSerializer):
             "id",
             "title",
             "publisher",
+            "publisher_name",
+            "category_name",
+            "effective_access_policy",
+            "tags",
+            "collections",
             "category",
             "authors",
             "translators",
@@ -217,6 +250,14 @@ class ResourceSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         instance = self.instance
+        policy = attrs.get("access_policy", getattr(instance, "access_policy", None))
+        status = getattr(instance, "status", attrs.get("status"))
+        if status == "published" and policy == "inherit":
+            groups = attrs.get("collections")
+            if not (groups if groups is not None else instance and instance.collections.exists()):
+                raise serializers.ValidationError({
+                    "collections": ["برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."]
+                })
 
         if instance is None:
             requested_status = attrs.get(
@@ -269,6 +310,8 @@ class ResourceSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        tags = validated_data.pop("tags", [])
+        collections = validated_data.pop("collections", [])
         authors = validated_data.pop("authors", [])
         translators = validated_data.pop("translators", [])
         uploaded_file = validated_data.pop("file_path", None)
@@ -314,6 +357,8 @@ class ResourceSerializer(serializers.ModelSerializer):
 
                 resource.authors.set(authors)
                 resource.translators.set(translators)
+                resource.tags.set(tags)
+                resource.collections.set(collections)
 
                 if requested_status == DigitalResource.Status.PUBLISHED:
                     errors = self._publication_errors(resource)
@@ -392,6 +437,8 @@ class ResourceSerializer(serializers.ModelSerializer):
         return resource
 
     def update(self, instance, validated_data):
+        tags = validated_data.pop("tags", None)
+        collections = validated_data.pop("collections", None)
         expected_version = validated_data.pop("version", None)
 
         if (
@@ -473,6 +520,11 @@ class ResourceSerializer(serializers.ModelSerializer):
 
                 if translators is not serializers.empty:
                     instance.translators.set(translators)
+
+                if tags is not None:
+                    instance.tags.set(tags)
+                if collections is not None:
+                    instance.collections.set(collections)
 
                 instance.version += 1
                 instance.save()

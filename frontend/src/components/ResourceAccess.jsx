@@ -67,7 +67,7 @@ function DownloadButton({ resource, children }) {
 }
 
 export default function ResourceAccess({ resource, signedIn }) {
-  const policy = resource.access_policy
+  const policy = resource.effective_access_policy || resource.access_policy
   if (resource.status === 'draft' || resource.status === 'archived') return null
 
   // Proposed detail response: access[operation] = { allowed, reason }.

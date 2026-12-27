@@ -1,5 +1,6 @@
 import SectionHeading from '../components/ResourceSectionHeading'
 import { BookOpen, Building2, FileText, ShieldCheck } from 'lucide-react'
+import ResourceGroups from '../components/ResourceGroups'
 import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
@@ -15,11 +16,12 @@ import {
 
 const secondary = 'glass-btn-secondary'
 const primary = 'glass-btn-primary'
-const policies = [...ACCESS_POLICY_OPTIONS, { value: 'inherit', label: 'ارث‌بری از مجموعه‌ها' }]
 const calendars = [{ value: 'jalali', label: 'شمسی' }, { value: 'gregorian', label: 'میلادی' }]
 
 function initialValues(resource) {
   return {
+    tags: (resource.tags ?? []).map(String),
+    collections: (resource.collections ?? []).map(String),
     title: resource.title ?? '',
     description: resource.description ?? '',
     publication_year: toPersianDigits(resource.publication_year ?? ''),
@@ -40,7 +42,7 @@ function changesSince(original, values) {
   const changes = {}
   for (const [key, value] of Object.entries(values)) {
     if (JSON.stringify(value) === JSON.stringify(original[key])) continue
-    if (key === 'authors' || key === 'translators') changes[key] = value.map(Number)
+    if (['authors', 'translators', 'tags', 'collections'].includes(key)) changes[key] = value.map(Number)
     else if (['page_count', 'publication_year', 'category', 'publisher'].includes(key)) changes[key] = value ? Number(toAsciiDigits(value)) : null
     else if (key === 'isbn') changes[key] = toAsciiDigits(value) || null
     else changes[key] = value.trim() || null
@@ -155,6 +157,9 @@ function EditForm({ resource, detailPath, detailState, reload }) {
     if (files.file) invalid.file = validateDocumentFile(files.file)
     if (files.cover_image) invalid.cover_image = validateCoverImage(files.cover_image)
     if (publish || meta.status === 'published') {
+      if (values.access_policy === 'inherit' && !values.collections.length) {
+        invalid.collections = 'برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید.'
+      }
       if (!values.title.trim()) invalid.title = 'عنوان منبع الزامی است.'
       if (!values.category) invalid.category = 'دسته‌بندی را انتخاب کنید.'
       if (!values.language) invalid.language = 'زبان را انتخاب کنید.'
@@ -259,7 +264,8 @@ function EditForm({ resource, detailPath, detailState, reload }) {
         </section>
         <section className="border-t border-slate-200 pt-5 dark:border-white/10">
           <SectionHeading icon={ShieldCheck} title="دسترسی و انتشار" />
-          {field('access_policy', 'سیاست دسترسی', { choices: policies })}
+          <ResourceGroups values={values} errors={errors} setField={setField} />
+          {field('access_policy', 'سیاست دسترسی', { choices: ACCESS_POLICY_OPTIONS })}
         </section>
         <section className="min-w-0 border-t border-slate-200 pt-5 dark:border-white/10">
           <SectionHeading icon={FileText} title="فایل و جلد" />

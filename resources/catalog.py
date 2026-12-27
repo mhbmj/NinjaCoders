@@ -90,7 +90,7 @@ def normalized(field):
     return expr
 
 
-def search(queryset, term, relations):
+def search(queryset, term):
     term = term.lower()
     for old, new in SUBSTITUTIONS:
         term = term.replace(old, new)
@@ -103,12 +103,11 @@ def search(queryset, term, relations):
     match = Q(catalog_title__contains=term) | Q(catalog_publisher__contains=term)
     match |= Q(isbn__icontains=term)
     # Subqueries keep a book with multiple matching contributors in one row.
-    for relation, field in (("authors", "name"), ("translators", "name"), ("tags", "title")):
-        if relation in relations:
-            hits = DigitalResource.objects.alias(
-                catalog_name=normalized(f"{relation}__{field}")
-            ).filter(catalog_name__contains=term)
-            match |= Q(pk__in=hits.values("pk"))
+    for field in ("authors__name", "translators__name", "tags__title", "tags__slug"):
+        hits = DigitalResource.objects.alias(
+            catalog_name=normalized(field)
+        ).filter(catalog_name__contains=term)
+        match |= Q(pk__in=hits.values("pk"))
     return queryset.filter(match).alias(
         relevance=Case(
             When(catalog_title=term, then=0),
@@ -119,22 +118,24 @@ def search(queryset, term, relations):
     )
 
 
-def filter_catalog(queryset, params):
+def filter_catalog(queryset, params, *, manager=False):
     query = parse_query(params)
-    relations = {f.name for f in DigitalResource._meta.get_fields() if f.many_to_many}
     if "status" in query:
         queryset = queryset.filter(status=query["status"])
     if "category" in query:
         queryset = queryset.filter(category_id__in=category_tree(query["category"]))
-    for key in ("language", "access_policy", "file_type"):
+    if "access_policy" in query:
+        queryset = queryset.filter(effective_policy__in=query["access_policy"])
+    for key in ("language", "file_type"):
         if key in query:
             queryset = queryset.filter(**{key + "__in": query[key]})
     for key, relation in (("tag", "tags"), ("collection", "collections")):
         if key not in query:
             continue
-        if relation not in relations:
-            raise ValidationError({"code": "filter_unavailable", "errors": {key: ["این فیلتر هنوز فعال نیست."]}})
-        hits = DigitalResource.objects.filter(**{relation + "__pk__in": query[key]})
+        criteria = {relation + "__pk__in": query[key]}
+        if key == "collection" and not manager:
+            criteria["collections__is_confidential"] = False
+        hits = DigitalResource.objects.filter(**criteria)
         queryset = queryset.filter(pk__in=hits.values("pk"))
 
     if "calendar_type" in query:
@@ -145,7 +146,7 @@ def filter_catalog(queryset, params):
         queryset = queryset.filter(publication_year__lte=query["year_to"])
 
     term = query.get("search", "")
-    queryset = search(queryset, term, relations)
+    queryset = search(queryset, term)
     sort = query.get("sort")
     if sort == "publication_date":
         # Order by start of year. Jalali Y begins in March of Gregorian Y+621,
