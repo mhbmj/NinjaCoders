@@ -24,34 +24,50 @@ def calculate_file_hash(uploaded_file):
     return sha256.hexdigest()
 
 
-def save_resource_file(resource, uploaded_file):
+def save_resource_file(
+    resource,
+    uploaded_file,
+    exclude_resource_id=None,
+):
     """
-    Validate the uploaded file, prevent duplicate uploads,
-    calculate its hash, and attach it to the resource.
+    Validate an uploaded file, prevent duplicate uploads,
+    calculate its SHA-256 hash, and attach it to a resource.
+
+    exclude_resource_id allows the current resource to keep
+    its own file hash when replacing its file.
     """
 
     validate_resource_file(uploaded_file)
 
     file_hash = calculate_file_hash(uploaded_file)
 
-    # Check whether this file already exists.
-    if DigitalResource.objects.filter(file_hash=file_hash).exists():
+    existing_resources = DigitalResource.objects.filter(
+        file_hash=file_hash
+    )
+
+    if exclude_resource_id is not None:
+        existing_resources = existing_resources.exclude(
+            pk=exclude_resource_id
+        )
+
+    if existing_resources.exists():
         raise ValidationError(
             "This file has already been uploaded."
         )
 
-    # Store file metadata.
     resource.file_hash = file_hash
     resource.file_size = uploaded_file.size
 
-    # Attach the file. Django generates its UUID filename
-    # through the upload_to function in models.py.
     uploaded_file.seek(0)
+
+    extension = uploaded_file.name.rsplit(".", 1)[-1].lower()
+
+    resource.file_type = extension
 
     resource.file_path.save(
         uploaded_file.name,
         uploaded_file,
-        save=False
+        save=False,
     )
 
     return resource.file_path.name

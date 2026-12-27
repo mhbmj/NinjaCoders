@@ -1,5 +1,6 @@
+import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Search, RotateCcw, SearchX, CheckCircle2 } from 'lucide-react'
 import client from '../api/axiosClient'
@@ -55,17 +56,14 @@ function Editor({ account, cancel, saved }) {
           {fields.map(([key, label, options]) => (
             <div key={key}>
               <label htmlFor={key} className="mb-2 block font-semibold">{label}</label>
-              <select id={key} className={'glass-field ' + (errors[key] ? 'glass-field-invalid' : '')}
-                value={values[key] ?? ''} aria-invalid={Boolean(errors[key])}
-                onChange={event => {
-                  setValues({ ...values, [key]: event.target.value })
+              <GlassSelect id={key} className={'glass-field ' + (errors[key] ? 'glass-field-invalid' : '')}
+                value={values[key] !== 'GUEST' && options[values[key]] ? values[key] : ''}
+                placeholder={options[values[key]] || 'نامشخص'} aria-invalid={Boolean(errors[key])}
+                options={Object.entries(options).filter(([id]) => id !== 'GUEST').map(([id, label]) => ({ id, label }))}
+                onSelect={value => {
+                  setValues({ ...values, [key]: value })
                   setErrors({ ...errors, [key]: '', general: '' })
-                }}>
-                {!options[values[key]] && <option value={values[key] ?? ''} disabled>نامشخص</option>}
-                {Object.entries(options).map(([value, name]) => value === 'GUEST'
-                  ? account.role === 'GUEST' && <option key={value} value={value} disabled>{name}</option>
-                  : <option key={value} value={value}>{name}</option>)}
-              </select>
+                }} />
               {errors[key] && <p role="alert" className={alert}>{errors[key]}</p>}
             </div>
           ))}
@@ -166,8 +164,10 @@ export default function ManageUsers() {
   const search = params.get('search') || ''
   const role = Object.hasOwn(roles, params.get('role')) ? params.get('role') : ''
   const statusFilter = Object.hasOwn(states, params.get('account_status')) ? params.get('account_status') : ''
-  function filter(form) {
-    const values = new FormData(form)
+  const searchForm = useRef(null)
+  function filter(overrides = {}) {
+    const values = new FormData(searchForm.current)
+    for (const [key, value] of Object.entries({ role, account_status: statusFilter, ...overrides })) values.set(key, value)
     values.set('search', values.get('search').trim())
     setParams(Object.fromEntries([...values].filter(([, value]) => value)))
   }
@@ -176,20 +176,20 @@ export default function ManageUsers() {
     <section className="min-w-0 space-y-5">
       <h1 className="text-2xl font-black">مدیریت کاربران</h1>
       <div className="glass-card overflow-hidden">
-        <form key={'filters-' + params.toString()} className="grid grid-cols-2 items-center gap-3 px-4 py-5 sm:px-6 md:grid-cols-[minmax(0,1fr)_9rem_9rem]" role="search" onSubmit={event => {
+        <form ref={searchForm} key={'filters-' + params.toString()} className="grid grid-cols-2 items-center gap-3 px-4 py-5 sm:px-6 md:grid-cols-[minmax(0,1fr)_9rem_9rem]" role="search" onSubmit={event => {
           event.preventDefault()
-          filter(event.currentTarget)
+          filter()
         }}>
           <div className="relative col-span-2 min-w-0 md:col-span-1">
             <input name="search" aria-label="جست‌وجوی کاربران" placeholder="جست‌وجوی نام کاربری یا ایمیل" defaultValue={search} className="glass-field pr-11" />
             <button aria-label="جست‌وجو" className="absolute inset-y-0 right-0 grid w-11 place-items-center text-indigo-700 dark:text-cyan-300"><Search size={19} /></button>
           </div>
           {fields.map(([key, label, options]) => (
-            <select key={key} name={key} aria-label={'فیلتر ' + label} className="glass-field min-w-0 !px-2 dark:[color-scheme:dark]"
-              onChange={event => filter(event.currentTarget.form)} defaultValue={key === 'role' ? role : statusFilter}>
-              <option value="">{key === 'role' ? 'همهٔ نقش‌ها' : 'همهٔ وضعیت‌ها'}</option>
-              {Object.entries(options).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-            </select>
+            <GlassSelect key={key} id={'filter-' + key} aria-label={'فیلتر ' + label}
+              options={Object.entries(options).map(([id, label]) => ({ id, label }))}
+              clearLabel={key === 'role' ? 'همهٔ نقش‌ها' : 'همهٔ وضعیت‌ها'}
+              value={key === 'role' ? role : statusFilter}
+              onSelect={value => filter({ [key]: value })} />
           ))}
           {(search || role || statusFilter) && <button type="button" onClick={() => setParams({})}
             className="col-span-full flex w-fit items-center gap-2 text-sm font-bold text-indigo-700 dark:text-cyan-300">

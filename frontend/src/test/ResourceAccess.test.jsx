@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { it, expect, vi } from 'vitest'
 import ResourceDetail from '../pages/ResourceDetail'
@@ -7,7 +7,7 @@ import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
 
 vi.mock('../context/AuthContext', () => ({ useAuth: vi.fn() }))
-vi.mock('../api/axiosClient', () => ({ default: { get: vi.fn() } }))
+vi.mock('../api/axiosClient', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 
 function open(data = {}, signedIn = true, status) {
   useAuth.mockReturnValue({ isAuthenticated: signedIn, loading: false })
@@ -40,14 +40,28 @@ it('checks read and download independently', async () => {
 })
 
 it.each(['javascript:alert(1)', '//other.example/file', '', undefined])('disables invalid download links %s', async url => {
-  open({ access: { download: { allowed: true } }, download_url: url })
+  open({ access: { download: { allowed: true } }, download_link_url: url })
   expect(await screen.findByText('دانلود')).toBeDisabled()
 })
 
-it('displays the permitted download and subscription guidance for reading', async () => {
-  open({ access: { download: { allowed: true }, online_read: { allowed: false, reason: 'subscription_required' } }, download_url: '/file/8' })
-  expect(await screen.findByRole('link', { name: 'دانلود' })).toHaveAttribute('href', expect.stringContaining('/file/8'))
-  expect(screen.getByText('مشاهده طرح‌های اشتراک')).toBeVisible()
+it('requests a fresh link and retrieves the file with the authenticated client', async () => {
+  open({ access: { download: { allowed: true }, online_read: { allowed: false, reason: 'subscription_required' } },
+    download_link_url: '/api/resources/8/download-link/' })
+  axiosClient.post.mockResolvedValueOnce({ data: { download_url: '/api/files/download/?token=ticket' } })
+  axiosClient.get.mockResolvedValueOnce({ data: new Blob(['book']) })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:book')
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: 'دانلود' }))
+    await waitFor(() => expect(click).toHaveBeenCalledOnce())
+    expect(axiosClient.get).toHaveBeenCalledWith('/files/download/', expect.objectContaining({
+      responseType: 'blob', params: { token: 'ticket' },
+    }))
+    expect(screen.getByText('مشاهده طرح‌های اشتراک')).toBeVisible()
+  } finally {
+    click.mockRestore()
+    create.mockRestore()
+  }
 })
 
 it.each(['draft', 'archived'])('hides actions for %s', async status => {

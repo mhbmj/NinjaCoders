@@ -34,8 +34,13 @@ const button = name => screen.getByRole('button', { name })
 const click = async name => fireEvent.click(await screen.findByRole('button', { name }))
 async function choose() {
   await click('انتخاب sara')
-  await screen.findByRole('option', { name: /ماهانه/ })
-  fireEvent.change(screen.getByLabelText('طرح اشتراک'), { target: { value: '2' } })
+  const field = await screen.findByRole('combobox', { name: 'طرح اشتراک' })
+  expect(field).toHaveAttribute('placeholder', 'انتخاب طرح')
+  fireEvent.click(field)
+  expect(screen.queryByRole('option', { name: 'انتخاب طرح' })).toBeNull()
+  fireEvent.change(field, { target: { value: 'ماه' } })
+  fireEvent.click(screen.getByRole('option', { name: /ماهانه/ }))
+  expect(field).toHaveValue('ماهانه · ۳۰ روز')
 }
 
 it.each([null, 'LIBRARIAN', 'MEMBER', 'RESEARCHER'])('blocks %s before admin requests', async role => {

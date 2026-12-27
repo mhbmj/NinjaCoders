@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics
@@ -6,6 +7,8 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+from audit.models import record_action
 
 from .admin_serializers import AdminUserSerializer, AdminUserUpdateSerializer
 from .permissions import IsAdminUser
@@ -69,8 +72,9 @@ class AdminUserListView(generics.ListAPIView):
 class AdminUserDetailView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
+    @transaction.atomic
     def patch(self, request, pk):
-        user = get_object_or_404(User, pk=pk)
+        user = get_object_or_404(User.objects.select_for_update(), pk=pk)
 
         if user.pk == request.user.pk:
             return Response(
@@ -100,5 +104,9 @@ class AdminUserDetailView(APIView):
                 status=400,
             )
 
+        changes = [field for field, value in serializer.validated_data.items()
+                   if getattr(user, field) != value]
         serializer.save()
+        for field in changes:
+            record_action(request.user, f"user.{field}.change", user)
         return Response(AdminUserSerializer(user).data)

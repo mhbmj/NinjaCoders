@@ -3,6 +3,8 @@ from django.urls import reverse
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from audit.models import AuditLog
+
 User = get_user_model()
 PASSWORD = "Zq7!rT4mWx"
 
@@ -47,6 +49,16 @@ class AdminUserUpdateTests(APITestCase):
         self.assertEqual(res.status_code, 200)
         self.target.refresh_from_db()
         self.assertEqual(self.target.account_status, "blocked")
+
+    def test_audit_records_only_actual_changes_without_request_data(self):
+        data = {"role": "LIBRARIAN", "account_status": "blocked", "password": PASSWORD}
+        self.assertEqual(self.patch(data).status_code, 200)
+        self.assertEqual(self.patch(data).status_code, 200)
+        self.assertEqual(self.patch({"role": "invalid"}).status_code, 400)
+        logs = AuditLog.objects.filter(actor=self.admin, target_id=self.target.pk)
+        self.assertCountEqual(logs.values_list("action_type", flat=True),
+                              ["user.role.change", "user.account_status.change"])
+        self.assertNotIn(PASSWORD, str(list(logs.values())))
 
     def test_invalid_role_returns_errors_key(self):
         res = self.patch({"role": "KING"})

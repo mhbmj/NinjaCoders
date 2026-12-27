@@ -87,7 +87,7 @@ function resourceErrors(data) {
 
 function EditForm({ resource, detailPath, detailState, reload }) {
   const navigate = useNavigate()
-  const [original, setOriginal] = useState(() => initialValues(resource))
+  const [original] = useState(() => initialValues(resource))
   const [values, setValues] = useState(original)
   const [files, setFiles] = useState({})
   const [meta, setMeta] = useState(resource)
@@ -178,10 +178,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
           navigate('/dashboard/resources/' + data.id + '/edit', { replace: true, state: { managementQuery: '' } })
           return
         }
-        setMeta({ ...meta, ...data, version: data?.version, has_file: data?.has_file ?? (files.file ? true : meta.has_file) })
-        setOriginal(values)
-        setFiles({})
-        setFeedback({ success: 'تغییرات ذخیره شد.' })
+        navigate(detailPath, { replace: true, state: detailState })
       }
     } catch (error) {
       const { data, status } = error.response ?? {}

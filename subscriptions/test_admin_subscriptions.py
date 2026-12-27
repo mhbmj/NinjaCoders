@@ -8,6 +8,8 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from audit.models import AuditLog
+
 from .models import SubscriptionOperation, SubscriptionPlan, UserSubscription
 
 User = get_user_model()
@@ -82,6 +84,18 @@ class AdminSubscriptionBase(APITestCase):
 
 
 class ActivationTests(AdminSubscriptionBase):
+    def test_lifecycle_and_replays_leave_exactly_three_audit_events(self):
+        pk = self.activate().data["id"]
+        self.assertEqual(self.activate().data["id"], pk)
+        self.assertEqual(self.renew(pk).status_code, 200)
+        self.assertEqual(self.renew(pk).status_code, 200)
+        self.assertEqual(self.cancel(pk).status_code, 200)
+        self.assertEqual(self.cancel(pk).status_code, 409)
+        events = AuditLog.objects.filter(actor=self.admin, target_id=pk).order_by("pk")
+        self.assertEqual(list(events.values_list("action_type", flat=True)), [
+            "subscription.activate", "subscription.renew", "subscription.cancel",
+        ])
+
     def test_admin_can_activate_subscription(self):
         res = self.activate()
         self.assertEqual(res.status_code, 201)

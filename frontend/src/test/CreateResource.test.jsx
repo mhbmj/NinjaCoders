@@ -251,7 +251,7 @@ describe('ساخت FormData برای ارسال multipart', () => {
         authors: 'احمد کسروی، محمدعلی فروغی',
         publisher: 'امیرکبیر',
         publication_year: '1385',
-        calendar_type: 'shamsi',
+        calendar_type: 'jalali',
         language: 'fa',
         category: 'book',
         access_policy: 'members',

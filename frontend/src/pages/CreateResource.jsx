@@ -49,7 +49,7 @@ const INITIAL_VALUES = {
   original_language: '',
   publisher: '',
   publication_year: '',
-  calendar_type: 'shamsi',
+  calendar_type: 'jalali',
   language: 'fa',
   category: '',
   isbn: '',
