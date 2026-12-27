@@ -1,3 +1,4 @@
+
 import mimetypes
 from pathlib import Path
 
@@ -49,15 +50,6 @@ def can_manage_resources(user):
                 User.Role.LIBRARIAN,
             ]
         )
-    )
-
-
-def can_access_members_resources(user):
-    return (
-        user.is_authenticated
-        and user.is_active
-        and user.account_status == User.AccountStatus.ACTIVE
-        and user.role in [User.Role.MEMBER, User.Role.RESEARCHER]
     )
 
 
@@ -124,7 +116,20 @@ class ResourceListCreateView(generics.ListCreateAPIView):
         )
 
     def perform_create(self, serializer):
-        serializer.save()
+        try:
+            with transaction.atomic():
+                resource = serializer.save()
+
+                if resource.status == DigitalResource.Status.PUBLISHED:
+                    record_action(
+                        self.request.user,
+                        "resource.published",
+                        resource,
+                    )
+
+        except Exception:
+            serializer.cleanup_uploaded_files()
+            raise
 
 
 class DraftCreateView(generics.CreateAPIView):
@@ -187,62 +192,75 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
+        serializer = None
 
-        with transaction.atomic():
-            try:
-                instance = (
-                    DigitalResource.objects
-                    .select_for_update()
-                    .get(pk=self.kwargs["pk"])
-                )
-            except DigitalResource.DoesNotExist:
-                raise Http404("Resource not found.")
+        try:
+            with transaction.atomic():
+                try:
+                    instance = (
+                        DigitalResource.objects
+                        .select_for_update()
+                        .get(pk=self.kwargs["pk"])
+                    )
+                except DigitalResource.DoesNotExist:
+                    raise Http404("Resource not found.")
 
-            if not get_accessible_resource_queryset(
-                request.user,
-                DigitalResource.objects.filter(pk=instance.pk),
-            ).exists():
-                raise Http404("Resource not found.")
+                if not get_accessible_resource_queryset(
+                    request.user,
+                    DigitalResource.objects.filter(pk=instance.pk),
+                ).exists():
+                    raise Http404("Resource not found.")
 
-            if instance.status == DigitalResource.Status.ARCHIVED:
-                return Response(
-                    {
-                        "detail": "Archived resources cannot be edited.",
-                        "code": "resource_archived",
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+                if instance.status == DigitalResource.Status.ARCHIVED:
+                    return Response(
+                        {
+                            "detail": "Archived resources cannot be edited.",
+                            "code": "resource_archived",
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
 
-            serializer = self.get_serializer(
-                instance,
-                data=request.data,
-                partial=partial,
-            )
-
-            serializer.is_valid(raise_exception=True)
-
-            try:
                 previous_policy = instance.access_policy
-                self.perform_update(serializer)
 
-                if instance.access_policy != previous_policy:
+                serializer = self.get_serializer(
+                    instance,
+                    data=request.data,
+                    partial=partial,
+                )
+
+                serializer.is_valid(raise_exception=True)
+
+                try:
+                    self.perform_update(serializer)
+
+                except ValidationError as exc:
+                    if (
+                        isinstance(exc.detail, dict)
+                        and str(exc.detail.get("code")) == "version_conflict"
+                    ):
+                        return Response(
+                            exc.detail,
+                            status=status.HTTP_409_CONFLICT,
+                        )
+
+                    raise
+
+                updated_resource = serializer.instance
+
+                if updated_resource.access_policy != previous_policy:
                     record_action(
                         request.user,
                         "resource.access_policy_changed",
-                        instance,
+                        updated_resource,
                     )
 
-            except ValidationError as exc:
-                if (
-                    isinstance(exc.detail, dict)
-                    and str(exc.detail.get("code")) == "version_conflict"
-                ):
-                    return Response(
-                        exc.detail,
-                        status=status.HTTP_409_CONFLICT,
-                    )
-                raise
+        except Exception:
+            if serializer is not None:
+                serializer.cleanup_uploaded_files()
 
+            raise
+
+        # Response serialization must stay outside the cleanup try/except.
         return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
@@ -303,10 +321,16 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
             instance.status = DigitalResource.Status.ARCHIVED
             instance.version += 1
+
             instance.save(
                 update_fields=["status", "version"]
             )
-            record_action(request.user, "resource.archived", instance)
+
+            record_action(
+                request.user,
+                "resource.archived",
+                instance,
+            )
 
         return Response(
             {
@@ -439,16 +463,24 @@ def publish_resource(request, pk):
 
         resource.status = DigitalResource.Status.PUBLISHED
         resource.version += 1
+
         resource.save(
             update_fields=["status", "version"]
         )
-        record_action(request.user, "resource.published", resource)
 
-    return Response(
-        ResourceSerializer(
+        record_action(
+            request.user,
+            "resource.published",
+            resource,
+        )
+
+        response_data = ResourceSerializer(
             resource,
             context={"request": request},
-        ).data,
+        ).data
+
+    return Response(
+        response_data,
         status=status.HTTP_200_OK,
     )
 
