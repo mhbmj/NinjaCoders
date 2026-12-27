@@ -54,13 +54,13 @@ it('keeps filters off the homepage and sends a simple search to the catalog', as
   render(<App />)
   expect(await screen.findByText('اثر 3')).toBeVisible()
   expect(screen.queryByText('اثر 4')).toBeNull()
-  expect(screen.queryByRole('button', { name: 'جست‌وجوی پیشرفته' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'فیلترها' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'کاتالوگ منابع', hidden: true })).toBeNull()
   expect(screen.getByRole('link', { name: 'مشاهدهٔ همهٔ منابع' })).toHaveAttribute('href', '/resources')
   const term = 'هنر & علم'
   fireEvent.change(screen.getByLabelText('جست‌وجو در منابع'), { target: { value: '  ' + term + '  ' } })
   fireEvent.click(screen.getByRole('button', { name: 'جست‌وجو' }))
-  expect(await screen.findByRole('button', { name: 'جست‌وجوی پیشرفته' })).toBeVisible()
+  expect(await screen.findByRole('button', { name: 'فیلترها' })).toBeVisible()
   expect(window.location.pathname).toBe('/resources')
   expect(screen.getByLabelText('جست‌وجو در منابع')).toHaveValue(term)
   expect(get.mock.calls.at(-1)[1].params).toEqual({ search: term, page: 1 })
@@ -197,4 +197,28 @@ it('opens the login page from the application entry route with the shared header
   } finally {
     window.history.replaceState({}, '', '/')
   }
+})
+
+it('keeps all results selected when slow suggestions arrive', async () => {
+  vi.spyOn(axiosClient, 'get').mockImplementation(async (_, config) => ({
+    data: { results: config.params.search ? [{ id: 8, title: 'اثر تازه' }] : [] },
+  }))
+  render(<App />)
+  const field = screen.getByRole('combobox')
+  fireEvent.change(field, { target: { value: 'اثر' } })
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  const all = screen.getByRole('option', { name: /همهٔ نتایج/ })
+  await screen.findByRole('option', { name: /اثر تازه/ })
+  expect(all).toHaveAttribute('aria-selected', 'true')
+  expect(field).toHaveAttribute('aria-activedescendant', all.id)
+  fireEvent.submit(screen.getByRole('search'))
+  expect(window.location.pathname).toBe('/resources')
+  expect(new URLSearchParams(window.location.search).get('search')).toBe('اثر')
+})
+
+it('offers a way out of an unknown route', () => {
+  window.history.replaceState({}, '', '/missing')
+  render(<App />)
+  expect(screen.getByRole('heading', { name: /۴۰۴/ })).toBeVisible()
+  expect(screen.getByRole('link', { name: 'بازگشت به کاتالوگ' })).toHaveAttribute('href', '/resources')
 })

@@ -143,7 +143,7 @@ function FilterForm({ sidebar, filters, lookups, close, apply }) {
               </button>
               <div id={'options-' + name} hidden={!isOpen} className="pb-3">
                 {unavailable && <p role="status" className="py-2 text-xs text-slate-600 dark:text-slate-300">
-                  {lookup.status === 'loading' ? 'در حال دریافت…' : 'فعلاً گزینه‌ای در دسترس نیست.'}
+                  {lookup.status === 'loading' ? 'در حال دریافت…' : lookup.status === 'unavailable' ? 'این فیلتر در حال توسعه است.' : 'فعلاً گزینه‌ای در دسترس نیست.'}
                 </p>}
                 <div role={multiple ? 'group' : 'radiogroup'} aria-label={labels[name]} className={isDate ? 'flex gap-4' : 'lg:max-h-80 lg:overflow-y-auto'}>
                   {options.map(([id, title]) => (
@@ -170,6 +170,11 @@ function FilterForm({ sidebar, filters, lookups, close, apply }) {
           )
         })}
       </div>
+      {!sidebar && <div className="shrink-0 border-t p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] dark:border-white/10">
+        <button type="button" className="glass-btn-primary w-full" disabled={Boolean(error)} onClick={close}>
+          نمایش نتایج
+        </button>
+      </div>}
     </div>
   )
 }

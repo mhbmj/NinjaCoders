@@ -16,6 +16,7 @@ import {
 import CreateResource from '../pages/CreateResource'
 import ProtectedRoute from '../components/ProtectedRoute'
 import { useAuth } from '../context/AuthContext'
+import toast from 'react-hot-toast'
 import axiosClient from '../api/axiosClient'
 
 const navigateMock = vi.fn()
@@ -297,6 +298,9 @@ describe('نگاشت خطاهای سرور', () => {
 describe('صفحه ثبت منبع (CreateResource)', () => {
   it('عنوان صفحه و فیلدهای اصلی را رندر می‌کند', () => {
     renderCreateResource()
+    for (const name of ['اطلاعات اصلی', 'پدیدآورندگان و مشخصات نشر', 'دسترسی و انتشار']) {
+      expect(screen.getByRole('heading', { name })).toBeVisible()
+    }
     expect(screen.getByRole('heading', { name: 'ثبت منبع دیجیتال جدید' })).toBeInTheDocument()
     expect(screen.getByLabelText(/عنوان منبع/)).toBeInTheDocument()
     expect(screen.getByLabelText(/نویسنده/)).toBeInTheDocument()
@@ -327,6 +331,27 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     ).toBeInTheDocument()
   })
 
+  it('keeps entered data on cancel and clears it only after confirmation', async () => {
+    renderCreateResource()
+    const title = screen.getByLabelText(/عنوان منبع/)
+    fireEvent.change(title, { target: { value: 'کتاب جدید' } })
+    fireEvent.change(screen.getByTestId('resource-file-input'), {
+      target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4')] },
+    })
+    const reset = screen.getByRole('button', { name: 'پاک‌کردن فرم' })
+    fireEvent.click(reset)
+    expect(await screen.findByRole('dialog', { name: 'پاک‌کردن فرم' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'انصراف' }))
+    expect(title).toHaveValue('کتاب جدید')
+    expect(screen.getByText('book.pdf')).toBeVisible()
+    fireEvent.click(reset)
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید پاک‌کردن' }))
+    expect(title).toHaveValue('')
+    expect(screen.queryByText('book.pdf')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(axiosClient.post).not.toHaveBeenCalled()
+  })
+
   it('پیش‌نمایش جلد را پس از انتخاب تصویر نشان می‌دهد', async () => {
     renderCreateResource()
     fireEvent.change(screen.getByLabelText('انتخاب تصویر جلد'), {
@@ -335,6 +360,12 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
 
     const preview = await screen.findByAltText('پیش‌نمایش جلد')
     expect(preview).toHaveAttribute('src', 'blob:mock-cover')
+    const remove = screen.getByRole('button', { name: 'حذف تصویر جلد' })
+    expect(remove.textContent).toBe('')
+    fireEvent.click(remove)
+    expect(screen.queryByAltText('پیش‌نمایش جلد')).toBeNull()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-cover')
+    expect(axiosClient.post).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -385,6 +416,20 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     expect(body.get('file_type')).toBe('pdf')
 
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/resources', { replace: true }))
+  })
+
+  it('opens the saved draft without announcing publication', async () => {
+    axiosClient.post.mockResolvedValueOnce({ data: { id: 8, status: 'draft' } })
+    renderCreateResource()
+    fireEvent.change(screen.getByLabelText(/عنوان منبع/), { target: { value: 'کتاب جدید' } })
+    await choose(/دسته‌بندی/, 'کتاب')
+    await choose('وضعیت انتشار', 'ذخیره به‌عنوان پیش‌نویس')
+    fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
+      target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4 test')] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /ثبت منبع|ذخیره پیش‌نویس/ }))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/dashboard/resources/8/edit', expect.anything()))
+    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('پیش‌نویس'))
   })
 
   it('خطای فیلد از سرور را زیر همان ورودی نمایش می‌دهد', async () => {

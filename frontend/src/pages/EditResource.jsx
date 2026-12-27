@@ -1,3 +1,5 @@
+import SectionHeading from '../components/ResourceSectionHeading'
+import { BookOpen, Building2, FileText, ShieldCheck } from 'lucide-react'
 import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
@@ -211,7 +213,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
     }
     const value = values[name]
     return (
-      <div>
+      <div className="min-w-0">
         <label htmlFor={props.id} className="text-sm font-semibold">{label}</label>
         {choices ? (
           <GlassSelect {...props} options={choices} value={value} multiple={multiple} removeLabel="حذف نویسنده"
@@ -233,24 +235,40 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   return (
     <form ref={form} onSubmit={event => { event.preventDefault(); if (dirty) submit(false) }}>
       <fieldset disabled={busy || meta.status === 'archived'} className="min-w-0 space-y-5">
-        {field('title', 'عنوان')}
-        <div className="grid gap-5 sm:grid-cols-2">
-          {field('publication_year', 'سال انتشار', { numeric: true })}
-          {field('calendar_type', 'نوع تقویم', { choices: calendars })}
-          {field('language', 'زبان', { choices: LANGUAGE_OPTIONS })}
+        <section className="space-y-5">
+          <SectionHeading icon={BookOpen} title="اطلاعات اصلی" />
+          {field('title', 'عنوان')}
+          <div className="grid gap-5 sm:grid-cols-2">
+            {field('category', 'دسته‌بندی', { choices: categories, status: categoryStatus })}
+            {field('language', 'زبان', { choices: LANGUAGE_OPTIONS })}
+          </div>
+          {field('description', 'توضیحات', { multiline: true })}
+        </section>
+        <section className="space-y-5 border-t border-slate-200 pt-5 dark:border-white/10">
+          <SectionHeading icon={Building2} title="پدیدآورندگان و مشخصات نشر" />
+          <div className="grid gap-5 sm:grid-cols-2">
+            {field('authors', 'نویسندگان', { choices: Array.from(authorOptions, ([id, name]) => ({ id, name })), multiple: true, status: authorStatus })}
+            {field('publisher', 'ناشر', { choices: publishers, status: publisherStatus })}
+          </div>
+          <BookMetadataFields values={values} errors={errors} setField={setField} existing={resource.translators ?? []} />
+          <div className="grid gap-5 sm:grid-cols-3">
+            {field('publication_year', 'سال انتشار', { numeric: true })}
+            {field('calendar_type', 'نوع تقویم', { choices: calendars })}
+            {field('isbn', 'شابک', { numeric: true })}
+          </div>
+        </section>
+        <section className="border-t border-slate-200 pt-5 dark:border-white/10">
+          <SectionHeading icon={ShieldCheck} title="دسترسی و انتشار" />
           {field('access_policy', 'سیاست دسترسی', { choices: policies })}
-          {field('category', 'دسته‌بندی', { choices: categories, status: categoryStatus })}
-          {field('publisher', 'ناشر', { choices: publishers, status: publisherStatus })}
-          {field('authors', 'نویسندگان', { choices: Array.from(authorOptions, ([id, name]) => ({ id, name })), multiple: true, status: authorStatus })}
-          {field('isbn', 'شابک', { numeric: true })}
-        </div>
-        <BookMetadataFields values={values} errors={errors} setField={setField} existing={resource.translators ?? []} />
-        {field('description', 'توضیحات', { multiline: true })}
-        <div className="grid gap-4 rounded-2xl border border-slate-200 p-4 dark:border-white/10 sm:grid-cols-2">
-          {field('file', 'فایل اصلی', { accept: '.pdf,.epub' })}
-          {field('cover_image', 'تصویر جلد', { accept: '.jpg,.jpeg,.png,.webp' })}
-          {!creating && <p className="text-sm sm:col-span-2">اگر فایل جدیدی انتخاب نکنید، فایل و جلد فعلی حفظ می‌شوند.</p>}
-        </div>
+        </section>
+        <section className="min-w-0 border-t border-slate-200 pt-5 dark:border-white/10">
+          <SectionHeading icon={FileText} title="فایل و جلد" />
+          <div className="grid gap-4 sm:grid-cols-2">
+            {field('file', 'فایل اصلی', { accept: '.pdf,.epub' })}
+            {field('cover_image', 'تصویر جلد', { accept: '.jpg,.jpeg,.png,.webp' })}
+          </div>
+          {!creating && <p className="mt-3 text-sm">اگر فایل جدیدی انتخاب نکنید، فایل و جلد فعلی حفظ می‌شوند.</p>}
+        </section>
         {creating && <p className="text-sm">می‌توانید پیش‌نویس ناقص را ذخیره و بعداً تکمیل کنید.</p>}
         {meta.status === 'archived' ? <p>منبع بایگانی شده است.</p> :
           unsupported ? <p>برای ویرایش، دریافت نسخهٔ منبع از سرور لازم است.</p> :

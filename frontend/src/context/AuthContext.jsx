@@ -35,7 +35,7 @@ export const AuthProvider = ({ children }) => {
   // عملیات ورود
   const login = async (username, password) => {
     try {
-      const res = await axiosClient.post('/auth/login/', { username, password })
+      const res = await axiosClient.post('/auth/login/', { username, password }, { inlineError: true })
       const { access, refresh, user: userData } = res.data
 
       localStorage.setItem('access_token', access)
@@ -46,6 +46,7 @@ export const AuthProvider = ({ children }) => {
       } else {
         // در صورتی که پاسخ صرفاً توکن‌ها را برگرداند
         const meRes = await axiosClient.get('/auth/me/', {
+          inlineError: true,
           headers: { Authorization: `Bearer ${access}` },
         })
         localStorage.setItem('user_info', JSON.stringify(meRes.data))
@@ -56,12 +57,12 @@ export const AuthProvider = ({ children }) => {
       toast.success('با موفقیت وارد شدید!')
       return { success: true }
     } catch (error) {
-      const message =
-        error.response?.data?.detail ||
-        error.response?.data?.message ||
-        'نام کاربری یا رمز عبور اشتباه است.'
-      toast.error(message)
-      return { success: false, error: message }
+      const status = error.response?.status
+      const message = !status ? 'ارتباط با سرور برقرار نشد. دوباره تلاش کنید.'
+        : status === 429 ? 'تعداد تلاش‌ها زیاد است. کمی بعد دوباره امتحان کنید.'
+        : status >= 500 ? 'سرویس ورود موقتاً در دسترس نیست.'
+        : 'نام کاربری، ایمیل یا رمز عبور نادرست است.'
+      return { success: false, message }
     }
   }
 
