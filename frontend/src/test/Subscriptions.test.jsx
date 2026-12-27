@@ -31,7 +31,8 @@ afterEach(() => {
 it('shows only active plans to guests and keeps account data private', async () => {
   const get = openPage()
   expect(await screen.findByText('سه ماهه')).toBeVisible()
-  expect(screen.getByText('۴۰۰٬۰۰۰')).toBeVisible()
+  expect(screen.getByText('۴۰۰٬۰۰۰ ریال')).toBeVisible()
+  expect(screen.getByText(/مدیر کتابخانه/)).toBeVisible()
   expect(screen.getByText('۹۰ روز')).toBeVisible()
   expect(screen.getByText('۳۰ دانلود')).toBeVisible()
   expect(screen.queryByText('طرح قدیمی')).toBeNull()
