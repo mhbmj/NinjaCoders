@@ -61,6 +61,9 @@ it('clears optional metadata without modifying authors', async () => {
   const patch = vi.spyOn(axiosClient, 'patch').mockResolvedValue({ data: { version: 4 } })
   openPage({ role: 'ADMIN', response: translated })
   expect(await screen.findByLabelText('تعداد صفحات')).toHaveValue('۳۵۰')
+  for (const name of ['اطلاعات اصلی', 'پدیدآورندگان و مشخصات نشر', 'دسترسی و انتشار', 'فایل و جلد']) {
+    expect(screen.getByRole('heading', { name })).toBeVisible()
+  }
   change('تعداد صفحات', '')
   await choose('زبان اصلی اثر', 'ترجمه‌نشده یا نامشخص')
   click('حذف مترجم سارا')
