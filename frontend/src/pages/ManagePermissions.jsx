@@ -43,12 +43,15 @@ function useList(url) {
       if (!Array.isArray(rows)) throw new Error('Invalid list')
       if (!signal.aborted) setResult({ rows, next: Boolean(data.next) })
     }).catch(error => {
-      if (!signal.aborted) setResult({ error: message(error) })
+      if (!signal.aborted) setResult(error.response?.status === 404 && query.page === 1
+        ? { unavailable: true } : { error: message(error) })
     })
     return () => controller.abort()
   }, [url, query])
   const { page } = query
-  const controls = !result ? <LoadingDots label="در حال دریافت…" /> : result.error ? (
+  const controls = !result ? <LoadingDots label="در حال دریافت…" /> : result.unavailable ? (
+    <p role="status">این فهرست در حال توسعه است.</p>
+  ) : result.error ? (
     <div role="alert" className={warning}>{result.error} <button type="button" className={button} onClick={() => load(page)}>تلاش مجدد</button></div>
   ) : (page > 1 || result.next) && (
     <div className="flex items-center gap-2">
@@ -57,7 +60,7 @@ function useList(url) {
       <button type="button" className={button} disabled={!result.next} onClick={() => load(page + 1)}>بعدی</button>
     </div>
   )
-  return { rows: result?.rows, controls, load }
+  return { rows: result?.rows, controls, load, unavailable: result?.unavailable }
 }
 
 function PermissionSelect({ name, error, clear, children, ...props }) {
@@ -74,9 +77,9 @@ function PermissionSelect({ name, error, clear, children, ...props }) {
 
 function Options({ kind, error, clear }) {
   const [label, url] = choices[kind]
-  const { rows, controls } = useList(url)
+  const { rows, controls, unavailable } = useList(url)
   return <>
-    <PermissionSelect aria-label={'انتخاب ' + label} name={kind + '_id'} error={error} clear={clear}>
+    <PermissionSelect disabled={unavailable} aria-label={'انتخاب ' + label} name={kind + '_id'} error={error} clear={clear}>
       <option value="">{rows?.length === 0 ? 'موردی پیدا نشد' : 'انتخاب ' + label}</option>
       {rows?.map(item => <option key={item.id} value={item.id}>
         {item.username || item.title || item.name || label} (#{item.id})
@@ -150,7 +153,7 @@ function grantErrors(data, body) {
 }
 
 export default function ManagePermissions() {
-  const { rows, controls, load } = useList(endpoint)
+  const { rows, controls, load, unavailable } = useList(endpoint)
   const [confirm, setConfirm] = useState(null)
   const [feedback, setFeedback] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -221,6 +224,13 @@ export default function ManagePermissions() {
     setErrors({})
     save(null, { ...body, start_date: (dates.start_date ?? now).toISOString(), end_date: dates.end_date?.toISOString() ?? null })
   }
+
+  if (unavailable) return (
+    <section className="glass-card space-y-4 p-5">
+      <h1 className="text-2xl font-black">مجوزهای دسترسی</h1>
+      <p role="status">مدیریت مجوزها در حال توسعه است. اعطا و لغو مجوز پس از راه‌اندازی سرویس فعال می‌شود.</p>
+    </section>
+  )
 
   return <div className="space-y-5">
     <section className="glass-card space-y-5 p-5 sm:p-7">

@@ -24,7 +24,7 @@ function PanelMenu() {
   return (
     <aside className={`glass-card shrink-0 p-2 lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto ${collapsed ? 'lg:w-[4.25rem]' : 'lg:w-64'}`}>
       <button type="button" aria-controls="panel-links" aria-expanded={mobileOpen}
-        aria-label={mobileOpen ? 'بستن منوی پنل' : 'باز کردن منوی پنل'}
+        aria-label={currentLabel + (mobileOpen ? '، بستن منوی پنل' : '، باز کردن منوی پنل')}
         onClick={() => setMobileOpen(!mobileOpen)}
         className="flex min-h-11 w-full items-center justify-between px-3 text-sm font-bold lg:hidden">
         <span className="flex items-center gap-2"><PanelRight size={18} />{currentLabel}</span>

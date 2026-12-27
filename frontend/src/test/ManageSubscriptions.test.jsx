@@ -33,7 +33,7 @@ afterEach(() => {
 const button = name => screen.getByRole('button', { name })
 const click = async name => fireEvent.click(await screen.findByRole('button', { name }))
 async function choose() {
-  await click('انتخاب sara')
+  await click(/sara.*مدیریت/)
   const field = await screen.findByRole('combobox', { name: 'طرح اشتراک' })
   expect(field).toHaveAttribute('placeholder', 'انتخاب طرح')
   fireEvent.click(field)
@@ -51,7 +51,7 @@ it.each([null, 'LIBRARIAN', 'MEMBER', 'RESEARCHER'])('blocks %s before admin req
 
 it('shows scheduled subscriptions without offering another activation or renewal', async () => {
   open({ history: [{ ...active, status: 'scheduled' }] })
-  await click('انتخاب sara')
+  await click(/sara.*مدیریت/)
   expect(await screen.findByText('زمان‌بندی‌شده')).toBeVisible()
   expect(screen.queryByRole('button', { name: /فعال‌سازی اشتراک|تمدید اشتراک/ })).toBeNull()
 })
@@ -112,7 +112,7 @@ it('locks a pending request and translates invalid plans', async () => {
 
 it('rejects a subscription returned for another account', async () => {
   const { post } = open({ history: [{ ...active, user: { id: 12 } }] })
-  await click('انتخاب sara')
+  await click(/sara.*مدیریت/)
   await screen.findByRole('alert')
   expect(screen.queryByRole('button', { name: 'لغو اشتراک' })).toBeNull()
   expect(post).not.toHaveBeenCalled()
@@ -122,7 +122,7 @@ it('allows cancellation when the plan catalog is unavailable', async () => {
   const { get, post } = open({ history: [active] })
   const original = get.getMockImplementation()
   get.mockImplementation((url, config) => url === '/subscription-plans/' ? Promise.reject(new Error()) : original(url, config))
-  await click('انتخاب sara')
+  await click(/sara.*مدیریت/)
   await screen.findByText('طرح‌ها دریافت نشدند.')
   await click('لغو اشتراک')
   await click('تأیید لغو')
@@ -142,7 +142,7 @@ it('searches live, keeps the query after returning and clears it', async () => {
   fireEvent.change(input, { target: { value: ' sara ' } })
   const lastSearch = () => get.mock.calls.filter(([url]) => url === '/admin/users/').at(-1)?.[1].params.search
   await waitFor(() => expect(lastSearch()).toBe('sara'))
-  await click('انتخاب sara')
+  await click(/sara.*مدیریت/)
   await click('تغییر کاربر')
   expect(screen.getByLabelText('جست‌وجوی کاربران')).toHaveValue('sara')
   await click('پاک کردن جست‌وجو')
@@ -158,5 +158,5 @@ it('pins the signed-in account above search results without duplicating it', asy
   fireEvent.change(screen.getByLabelText('جست‌وجوی کاربران'), { target: { value: 'admin' } })
   await screen.findByText('حساب شما')
   expect(screen.getAllByRole('listitem')).toHaveLength(1)
-  expect(button('انتخاب admin')).toBeVisible()
+  expect(button(/admin.*مدیریت/)).toBeVisible()
 })

@@ -252,3 +252,9 @@ it('validates group and collection without requiring user or resource', async ()
   expect(screen.getByLabelText('انتخاب مجموعه')).toHaveAccessibleDescription('لطفاً مجموعه را انتخاب کنید.')
   expect(post).not.toHaveBeenCalled()
 })
+
+it('does not offer write operations when permissions are unavailable', async () => {
+  setup(Object.assign(new Error(), { response: { status: 404 } }))
+  expect(await screen.findByText(/مدیریت مجوزها در حال توسعه/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'اعطای مجوز' })).toBeNull()
+})

@@ -1,7 +1,8 @@
 import LoadingDots from '../components/LoadingDots'
 import ConfirmDialog from '../components/ConfirmDialog'
 import React, { useEffect, useRef, useState } from 'react'
-import { FolderOpen, Tags, LockKeyhole, Plus, Pencil, Trash2 } from 'lucide-react'
+import { FolderOpen, Tags, LockKeyhole, Plus } from 'lucide-react'
+import ActionIcon from '../components/ActionIcon'
 import client from '../api/axiosClient'
 import useLookupOptions from '../hooks/useLookupOptions'
 import { toPersianDigits } from '../utils/digits'
@@ -140,9 +141,10 @@ function Manager({ type, busy, setBusy }) {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
+    let page = 1
     async function load() {
       const rows = []
-      for (let page = 1; ; page++) {
+      for (; ; page++) {
         const { data } = await client.get(type.path, { params: { page }, signal })
         if (signal.aborted) return
         const batch = Array.isArray(data) ? data : data.results
@@ -152,7 +154,10 @@ function Manager({ type, busy, setBusy }) {
       }
       setList({ rows })
     }
-    load().catch(reason => { if (!signal.aborted) setList({ error: errorText(reason) }) })
+    load().catch(reason => {
+      if (!signal.aborted) setList(reason.response?.status === 404 && page === 1
+        ? { unavailable: true } : { error: errorText(reason) })
+    })
     return () => controller.abort()
   }, [type, revision])
 
@@ -191,6 +196,9 @@ function Manager({ type, busy, setBusy }) {
     }
   }
 
+  if (list?.unavailable) return (
+    <p role="status" className="glass-card p-5">مدیریت {type.plural} در حال توسعه است. پس از راه‌اندازی سرویس می‌توانید این بخش را ویرایش کنید.</p>
+  )
   if (editor) return <Editor {...{ type, item: editor, close, saved, busy, run, error }} />
 
   return (
@@ -230,14 +238,14 @@ function Manager({ type, busy, setBusy }) {
                 </ConfirmDialog>
               )}
                 <div className="flex gap-2">
-                  <button className={outline} aria-label={'ویرایش ' + row.title} disabled={busy || !!remove}
+                  <ActionIcon action="edit" label={'ویرایش ' + row.title} disabled={busy || !!remove}
                     onClick={() => run(async () => {
                       const { data } = await client.get(type.path + row.id + '/')
                       if (data?.id !== row.id) throw new Error('Invalid detail')
                       setEditor(data)
-                    })}><Pencil size={16} />ویرایش</button>
-                  <button className={outline + ' ' + danger} aria-label={'حذف ' + row.title} disabled={busy}
-                    onClick={() => { close(); setRemove(row.id) }}><Trash2 size={16} /></button>
+                    })} />
+                  <ActionIcon action="delete" label={'حذف ' + row.title} disabled={busy}
+                    onClick={() => { close(); setRemove(row.id) }} />
                 </div>
             </li>
           ))}

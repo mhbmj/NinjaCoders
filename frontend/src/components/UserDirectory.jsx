@@ -1,5 +1,6 @@
 import React from 'react'
-import { ChevronLeft, LockKeyhole, Pencil } from 'lucide-react'
+import { ChevronLeft, LockKeyhole } from 'lucide-react'
+import ActionIcon from './ActionIcon'
 import { useAuth } from '../context/AuthContext'
 import { roles, states } from '../utils/accountLabels'
 
@@ -43,7 +44,7 @@ export default function UserDirectory({ accounts, select, edit, editing, childre
       {rows.map(account => {
         const self = isSelf(account)
         const Row = select ? 'button' : 'div'
-        const pick = select ? { onClick: () => select(account), 'aria-label': 'انتخاب ' + account.username } : {}
+        const pick = select ? { onClick: () => select(account) } : {}
         return (
           <li key={account.id} className={self ? 'bg-indigo-50/70 dark:bg-indigo-400/10' : ''}>
             <Row {...pick} className={columns + ' grid group w-full px-4 py-4 text-right transition-colors hover:bg-indigo-50/80 focus-visible:-outline-offset-2 dark:hover:bg-white/5 sm:px-6'}>
@@ -65,10 +66,8 @@ export default function UserDirectory({ accounts, select, edit, editing, childre
                     <LockKeyhole size={15} />فقط مشاهده
                   </span>
                 ) : (
-                  <button aria-label={'ویرایش ' + account.username} className="glass-btn-secondary"
-                    disabled={editing !== null} onClick={() => edit(account.id)}>
-                    <Pencil size={15} />ویرایش
-                  </button>
+                  <ActionIcon action="edit" label={'ویرایش ' + account.username}
+                    disabled={editing !== null} onClick={() => edit(account.id)} />
                 )}
               </span>
             </Row>

@@ -67,10 +67,10 @@ it('starts collapsed on mobile and resets the menu after navigation', async () =
   vi.stubGlobal('matchMedia', () => ({ matches: true }))
   openPage({ role: 'LIBRARIAN', path: '/dashboard', loadResources: () => firstPage })
   const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'باز کردن منوی پنل' }))
+  await user.click(await screen.findByRole('button', { name: 'پیشخوان، باز کردن منوی پنل' }))
   await user.click(screen.getByRole('link', { name: 'مدیریت منابع' }))
   expect(await screen.findByRole('heading', { name: 'مدیریت منابع' })).toBeVisible()
-  expect(screen.getByRole('button', { name: 'باز کردن منوی پنل' })).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.getByRole('button', { name: 'مدیریت منابع، باز کردن منوی پنل' })).toHaveAttribute('aria-expanded', 'false')
 })
 
 it('navigates to the next page and back without mixing rows', async () => {
@@ -171,6 +171,7 @@ it('archives from the detail page and displays the archived status', async () =>
   await userEvent.setup().click(screen.getByText('تأیید بایگانی'))
   expect(await main.findByText('بایگانی‌شده')).toBeVisible()
   expect(main.queryByRole('button', { name: 'بایگانی کتاب ناتمام' })).toBeNull()
+  expect(main.queryByRole('link', { name: 'ویرایش منبع' })).toBeNull()
 })
 
 it.each([
@@ -199,4 +200,19 @@ it.each([404, 200])('returns to page one after a missing management page (%s)', 
   await userEvent.setup().click(await screen.findByText('بازگشت به صفحه اول فهرست'))
   expect(await screen.findByText('کتاب ناتمام')).toBeVisible()
   expect(window.location.search).toBe('')
+})
+
+it('filters before pagination and offers direct editing for editable rows', async () => {
+  const get = openPage({ role: 'ADMIN', path: '/dashboard/resources?page=2', loadResources: () => firstPage })
+  const user = userEvent.setup()
+  await user.type(await screen.findByRole('searchbox'), 'کتاب')
+  await user.selectOptions(screen.getByLabelText('وضعیت انتشار'), 'draft')
+  const link = await screen.findByRole('link', { name: 'ویرایش کتاب ناتمام' })
+  expect(link).toHaveAttribute('href', '/dashboard/resources/1/edit')
+  expect(screen.queryByRole('link', { name: 'ویرایش کتاب قدیمی' })).toBeNull()
+  expect(get).toHaveBeenLastCalledWith('/resources/', expect.objectContaining({
+    params: { page: 1, search: 'کتاب', status: 'draft' },
+  }))
+  await user.click(screen.getByText('صفحهٔ بعد'))
+  expect(new URLSearchParams(window.location.search).get('status')).toBe('draft')
 })
