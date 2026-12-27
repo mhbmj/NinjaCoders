@@ -16,6 +16,7 @@ from rest_framework.response import Response
 
 from audit.models import record_action
 from access.services import (
+    PREVIEW,
     VIEW_METADATA,
     accessible_resources,
     can_access,
@@ -61,10 +62,9 @@ def can_access_members_resources(user):
 
 
 def can_access_resource_cover(user, resource):
-    """
-    Apply the same access policy to cover images as resource metadata.
-    """
-    return can_access(user, resource, VIEW_METADATA)
+    return can_access(user, resource, PREVIEW)
+
+
 class CanManageResources(BasePermission):
     def has_permission(self, request, view):
         return can_manage_resources(request.user)
@@ -529,7 +529,9 @@ def serve_resource_cover(request, path):
         resource.cover_image.name
     )
 
-    return FileResponse(
+    response = FileResponse(
         image_file,
         content_type=content_type or "application/octet-stream",
     )
+    add_never_cache_headers(response)
+    return response
