@@ -107,6 +107,8 @@ class ResourceListCreateView(generics.ListCreateAPIView):
             .prefetch_related(
                 "authors",
                 "translators",
+                "collections",
+                "tags",
             )
         )
 
@@ -118,6 +120,7 @@ class ResourceListCreateView(generics.ListCreateAPIView):
         return filter_catalog(
             queryset,
             self.request.query_params,
+            manager=can_manage_resources(self.request.user),
         )
 
     def perform_create(self, serializer):
@@ -155,6 +158,8 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             .prefetch_related(
                 "authors",
                 "translators",
+                "collections",
+                "tags",
             )
         )
 
@@ -391,6 +396,9 @@ def publish_resource(request, pk):
 
         if not resource.language or not resource.language.strip():
             errors["language"] = ["Language is required."]
+
+        if resource.access_policy == "inherit" and not resource.collections.exists():
+            errors["collections"] = ["برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."]
 
         if not resource.access_policy:
             errors["access_policy"] = ["Access policy is required."]

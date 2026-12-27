@@ -1,6 +1,6 @@
 from collections import namedtuple
 
-from django.db.models import Q
+from django.db.models import Case, Exists, F, OuterRef, Q, Value, When
 from django.utils import timezone
 
 from subscriptions.models import UserSubscription
@@ -105,7 +105,7 @@ def check_access(user, resource, operation):
     if authenticated and not _account_is_active(user):
         return _deny("account_inactive")
 
-    policy = resource.access_policy
+    policy = resource.effective_access_policy if resource.access_policy == "inherit" else resource.access_policy
 
     if authenticated and _is_manager(user):
         # مدیر و کتابدار مشخصات و پیش‌نمایش همه‌ی منابع را برای مدیریت می‌بینند.
@@ -151,6 +151,18 @@ def can_access(user, resource, operation):
     return check_access(user, resource, operation).allowed
 
 
+def with_effective_policy(queryset):
+    from resources.models import CollectionResource
+
+    groups = CollectionResource.objects.filter(resource_id=OuterRef("pk"))
+    return queryset.alias(effective_policy=Case(
+        When(~Q(access_policy="inherit"), then=F("access_policy")),
+        When(Exists(groups.filter(collection__is_confidential=True)), then=Value(POLICY_CONFIDENTIAL)),
+        When(Exists(groups), then=Value(POLICY_MEMBERS)),
+        default=Value(POLICY_CONFIDENTIAL),
+    ))
+
+
 def accessible_resources(user, queryset, operation):
     """
     همان قاعده‌ی can_access، ولی روی یک queryset از DigitalResource.
@@ -161,6 +173,7 @@ def accessible_resources(user, queryset, operation):
 
     authenticated = _is_authenticated(user)
 
+    queryset = with_effective_policy(queryset)
     if authenticated and not _account_is_active(user):
         return queryset.none()
 
@@ -169,23 +182,23 @@ def accessible_resources(user, queryset, operation):
             return queryset
         permitted = _valid_permissions(user, operation).values("resource_id")
         return queryset.filter(
-            ~Q(access_policy=POLICY_CONFIDENTIAL) | Q(pk__in=permitted)
+            ~Q(effective_policy=POLICY_CONFIDENTIAL) | Q(pk__in=permitted)
         )
 
     published = queryset.filter(status=STATUS_PUBLISHED)
 
     if not authenticated:
         if operation in LIGHT_OPERATIONS:
-            return published.filter(access_policy=POLICY_PUBLIC)
+            return published.filter(effective_policy=POLICY_PUBLIC)
         return published.none()
 
     permitted = _valid_permissions(user, operation).values("resource_id")
 
-    conditions = Q(access_policy=POLICY_PUBLIC)
-    conditions |= Q(access_policy=POLICY_CONFIDENTIAL, pk__in=permitted)
+    conditions = Q(effective_policy=POLICY_PUBLIC)
+    conditions |= Q(effective_policy=POLICY_CONFIDENTIAL, pk__in=permitted)
     if operation in LIGHT_OPERATIONS or _has_active_subscription(user):
-        conditions |= Q(access_policy=POLICY_MEMBERS)
+        conditions |= Q(effective_policy=POLICY_MEMBERS)
     else:
-        conditions |= Q(access_policy=POLICY_MEMBERS, pk__in=permitted)
+        conditions |= Q(effective_policy=POLICY_MEMBERS, pk__in=permitted)
 
     return published.filter(conditions)
