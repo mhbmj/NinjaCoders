@@ -1,10 +1,11 @@
-
 import mimetypes
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.http import FileResponse, Http404
+from django.urls import reverse
+from django.utils.cache import add_never_cache_headers
 
 from rest_framework import generics, status
 from rest_framework.decorators import api_view, permission_classes
@@ -16,13 +17,9 @@ from rest_framework.response import Response
 from audit.models import record_action
 from access.services import (
     VIEW_METADATA,
-    PREVIEW,
     accessible_resources,
     can_access,
 )
-
-from django.urls import reverse
-from django.utils.cache import add_never_cache_headers
 
 from .downloads import download_access
 from .catalog import filter_catalog
@@ -54,6 +51,20 @@ def can_manage_resources(user):
     )
 
 
+def can_access_members_resources(user):
+    return (
+        user.is_authenticated
+        and user.is_active
+        and user.account_status == User.AccountStatus.ACTIVE
+        and user.role in [User.Role.MEMBER, User.Role.RESEARCHER]
+    )
+
+
+def can_access_resource_cover(user, resource):
+    """
+    Apply the same access policy to cover images as resource metadata.
+    """
+    return can_access(user, resource, VIEW_METADATA)
 class CanManageResources(BasePermission):
     def has_permission(self, request, view):
         return can_manage_resources(request.user)
@@ -68,13 +79,6 @@ class ResourcePagination(PageNumberPagination):
 def get_accessible_resource_queryset(user, queryset=None):
     if queryset is None:
         queryset = DigitalResource.objects.all()
-
-    if (
-        user.is_authenticated
-        and getattr(user, "is_superuser", False)
-        and user.is_active
-    ):
-        return queryset
 
     return accessible_resources(
         user,
@@ -162,10 +166,16 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
     def retrieve(self, request, *args, **kwargs):
         resource = self.get_object()
         data = self.get_serializer(resource).data
+
         decision = download_access(request.user, resource)
         data["access"] = {"download": decision}
+
         if decision["allowed"]:
-            data["download_link_url"] = reverse("resource-download-link", args=[resource.pk])
+            data["download_link_url"] = reverse(
+                "resource-download-link",
+                args=[resource.pk],
+            )
+
         response = Response(data)
         add_never_cache_headers(response)
         return response
@@ -209,8 +219,14 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             try:
                 previous_policy = instance.access_policy
                 self.perform_update(serializer)
+
                 if instance.access_policy != previous_policy:
-                    record_action(request.user, "resource.access_policy_changed", instance)
+                    record_action(
+                        request.user,
+                        "resource.access_policy_changed",
+                        instance,
+                    )
+
             except ValidationError as exc:
                 if (
                     isinstance(exc.detail, dict)
@@ -501,11 +517,7 @@ def serve_resource_cover(request, path):
     if resource is None:
         raise Http404("Cover image not found.")
 
-    if not can_access(
-        request.user,
-        resource,
-        PREVIEW,
-    ):
+    if not can_access_resource_cover(request.user, resource):
         raise Http404("Cover image not found.")
 
     try:

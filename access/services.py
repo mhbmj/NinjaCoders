@@ -44,6 +44,8 @@ def _account_is_active(user):
 
 
 def _is_manager(user):
+    if getattr(user, "is_superuser", False):
+        return True
     return getattr(user, "role", None) in MANAGER_ROLES
 
 
