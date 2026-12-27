@@ -1,4 +1,3 @@
-
 from pathlib import Path
 import mimetypes
 
@@ -11,6 +10,8 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
+
+from access.services import VIEW_METADATA, accessible_resources, can_access
 
 from .models import DigitalResource, Category, Author, Publisher
 from .serializers import (
@@ -48,21 +49,10 @@ def can_access_members_resources(user):
 def can_access_resource_cover(user, resource):
     """
     Apply the same access policy to cover images as resource metadata.
+    The decision comes from the shared access rules (access.services).
     """
 
-    if can_manage_resources(user):
-        return True
-
-    if resource.status != DigitalResource.Status.PUBLISHED:
-        return False
-
-    if resource.access_policy == DigitalResource.AccessPolicy.PUBLIC:
-        return True
-
-    if resource.access_policy == DigitalResource.AccessPolicy.MEMBERS:
-        return can_access_members_resources(user)
-
-    return False
+    return can_access(user, resource, VIEW_METADATA)
 
 
 class CanManageResources(BasePermission):
@@ -92,22 +82,10 @@ class ResourceListCreateView(generics.ListCreateAPIView):
             .prefetch_related("authors")
         )
 
-        if not can_manage_resources(self.request.user):
-            queryset = queryset.filter(
-                status=DigitalResource.Status.PUBLISHED
-            )
-
-            if can_access_members_resources(self.request.user):
-                queryset = queryset.filter(
-                    access_policy__in=[
-                        DigitalResource.AccessPolicy.PUBLIC,
-                        DigitalResource.AccessPolicy.MEMBERS,
-                    ]
-                )
-            else:
-                queryset = queryset.filter(
-                    access_policy=DigitalResource.AccessPolicy.PUBLIC
-                )
+        # Listing, counting and searching only see resources the user may view.
+        queryset = accessible_resources(
+            self.request.user, queryset, VIEW_METADATA
+        )
 
         search_term = self.request.query_params.get("search", "").strip()
 
@@ -143,24 +121,9 @@ class ResourceDetailView(generics.RetrieveDestroyAPIView):
             .prefetch_related("authors")
         )
 
-        if not can_manage_resources(self.request.user):
-            queryset = queryset.filter(
-                status=DigitalResource.Status.PUBLISHED
-            )
-
-            if can_access_members_resources(self.request.user):
-                queryset = queryset.filter(
-                    access_policy__in=[
-                        DigitalResource.AccessPolicy.PUBLIC,
-                        DigitalResource.AccessPolicy.MEMBERS,
-                    ]
-                )
-            else:
-                queryset = queryset.filter(
-                    access_policy=DigitalResource.AccessPolicy.PUBLIC
-                )
-
-        return queryset
+        return accessible_resources(
+            self.request.user, queryset, VIEW_METADATA
+        )
 
     def delete(self, request, *args, **kwargs):
         instance = self.get_object()
