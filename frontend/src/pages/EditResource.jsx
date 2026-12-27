@@ -1,6 +1,7 @@
 import SectionHeading from '../components/ResourceSectionHeading'
 import { BookOpen, Building2, FileText, ShieldCheck } from 'lucide-react'
 import ResourceGroups from '../components/ResourceGroups'
+import ResourceFilePicker from '../components/ResourceFilePicker'
 import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
@@ -135,13 +136,10 @@ function EditForm({ resource, detailPath, detailState, reload }) {
     if (!feedback.conflict) setFeedback({})
   }
 
-  function update(event) {
-    const { name, value, type, files: selected } = event.target
-    if (type === 'file') setFiles(current => ({ ...current, [name]: selected[0] }))
-    else {
-      return setField(name, value)
-    }
-    clearFieldError(name)
+  function selectFile(name, file) {
+    const validate = name === 'file' ? validateDocumentFile : validateCoverImage
+    setFiles(current => ({ ...current, [name]: file }))
+    setErrors(current => ({ ...current, [name]: file ? validate(file) : '' }))
     if (!feedback.conflict) setFeedback({})
   }
 
@@ -209,9 +207,9 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   }
 
   function field(name, label, options = {}) {
-    const { choices, status, multiple, accept, multiline, numeric } = options
+    const { choices, status, multiple, multiline, numeric } = options
     const props = {
-      id: 'resource-' + name, name, onChange: update,
+      id: 'resource-' + name, name, onChange: event => setField(name, event.target.value),
       className: 'glass-field mt-2 ' + (errors[name] ? 'glass-field-invalid' : ''),
       'aria-invalid': Boolean(errors[name]),
       'aria-describedby': errors[name] ? name + '-error' : undefined,
@@ -224,8 +222,6 @@ function EditForm({ resource, detailPath, detailState, reload }) {
           <GlassSelect {...props} options={choices} value={value} multiple={multiple} removeLabel="حذف نویسنده"
             placeholder={'انتخاب ' + label} clearLabel={multiple ? undefined : 'انتخاب ' + label}
             onSelect={next => setField(name, next)} disabled={Boolean(status && status !== 'ready')} />
-        ) : accept ? (
-          <input {...props} key={meta.version} type="file" accept={accept} />
         ) : multiline ? (
           <textarea {...props} rows={4} value={value} />
         ) : (
@@ -270,8 +266,10 @@ function EditForm({ resource, detailPath, detailState, reload }) {
         <section className="min-w-0 border-t border-slate-200 pt-5 dark:border-white/10">
           <SectionHeading icon={FileText} title="فایل و جلد" />
           <div className="grid gap-4 sm:grid-cols-2">
-            {field('file', 'فایل اصلی', { accept: '.pdf,.epub' })}
-            {field('cover_image', 'تصویر جلد', { accept: '.jpg,.jpeg,.png,.webp' })}
+            {['file', 'cover_image'].map(name => (
+              <ResourceFilePicker key={name} name={name} file={files[name]} error={errors[name]}
+                onSelect={file => selectFile(name, file)} />
+            ))}
           </div>
           {!creating && <p className="mt-3 text-sm">اگر فایل جدیدی انتخاب نکنید، فایل و جلد فعلی حفظ می‌شوند.</p>}
         </section>
