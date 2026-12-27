@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, BookOpen, Search, X } from 'lucide-react'
 import { fetchCatalog } from '../api/catalog'
 import LoadingDots from './LoadingDots'
+import ResourceCover from './ResourceCover'
 
 export default function HeaderSearch({ onActivate }) {
   const navigate = useNavigate()
@@ -84,7 +85,7 @@ export default function HeaderSearch({ onActivate }) {
               <div key={book.id} role="option" id={'suggestion-' + i} aria-selected={index === i} onClick={() => choose(book)}
                 className="flex cursor-pointer items-center gap-3 rounded-xl p-2 hover:bg-slate-100 aria-selected:bg-indigo-50 dark:hover:bg-white/10 dark:aria-selected:bg-cyan-400/10">
                 <span className="grid h-14 w-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-white text-indigo-600 ring-1 ring-slate-200">
-                  {book.cover_image ? <img className="h-14 w-11 object-contain" src={book.cover_image} alt="" /> : <BookOpen size={21} />}
+                  <ResourceCover className="h-14 w-11 object-contain" src={book.cover_image} fallback={<BookOpen size={21} />} />
                 </span>
                 <span className="min-w-0">
                   <strong className="block truncate">{book.title || 'بدون عنوان'}</strong>

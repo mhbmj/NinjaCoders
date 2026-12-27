@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       proxy: {
+        '/media/resource_covers/': { target: api.origin, changeOrigin: true },
         '/api/': {
           target: api.origin,
           changeOrigin: true,
