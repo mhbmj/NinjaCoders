@@ -81,12 +81,12 @@ export default function ResourceAccess({ resource, signedIn }) {
   const unavailable = items.filter(item => !item.href && !['subscription_required', 'permission_required'].includes(item.reason))
 
   return (
-    <section aria-label="دسترسی به منبع" className="mt-5 space-y-3 text-sm leading-6 text-slate-700 dark:text-slate-200">
+    <section aria-label="دسترسی به منبع" className="space-y-2 sm:space-y-3 text-sm leading-6 text-slate-700 dark:text-slate-200">
       <h2 className="flex items-center gap-2 font-bold">
         <LockKeyhole size={16} aria-hidden="true" />
         {policies[policy] || 'دسترسی به منبع'}
       </h2>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-2 gap-2">
         {items.map(({ key, href, Icon, label }) => {
           const content = <><Icon size={17} aria-hidden="true" />{label}</>
           if (href && key === 'download') return <DownloadButton key={key} resource={resource}>{content}</DownloadButton>

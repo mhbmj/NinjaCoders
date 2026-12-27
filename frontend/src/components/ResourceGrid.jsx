@@ -1,46 +1,46 @@
 import React from 'react'
+import ResourceCover from './ResourceCover'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, BookOpen, Calendar, User } from 'lucide-react'
 import { toPersianDigits } from '../utils/digits'
 
-export default function ResourceGrid({ resources, catalogQuery = '', sidebar = false }) {
+export default function ResourceGrid({ resources, catalogQuery = '', sidebar = false, catalogKey, onOpen }) {
   return (
-    <div className={`grid grid-cols-1 gap-6 sm:grid-cols-2 md:grid-cols-3 ${sidebar ? "" : "lg:grid-cols-4"}`}>
+    <div className={`grid grid-cols-1 gap-3 sm:gap-6 sm:grid-cols-2 md:grid-cols-3 ${sidebar ? "" : "lg:grid-cols-4"}`}>
       {resources.map((item) => (
-        <Link to={`/resources/${item.id}`} state={{ catalogQuery }}
+        <Link to={`/resources/${item.id}`} state={{ catalogQuery, catalogKey }} onClick={onOpen}
           key={item.id}
-          className="glass-card resource-card group overflow-hidden !rounded-2xl focus-visible:outline-indigo-600 dark:focus-visible:outline-cyan-300 flex flex-col justify-between"
+          className="glass-card resource-card group overflow-hidden !rounded-2xl focus-visible:outline-indigo-600 dark:focus-visible:outline-cyan-300 flex flex-row sm:flex-col justify-between"
         >
           {/* Cover area */}
-          <div className="relative flex h-60 items-center justify-center overflow-hidden border-b border-slate-100 bg-white px-5 py-4 sm:h-52 sm:p-3">
-            {item.cover_image ? (
-              <img
-                src={item.cover_image}
-                alt={item.title}
-                className="h-full w-full object-contain"
-              />
-            ) : (
-              <div className="text-slate-400 dark:text-slate-500 flex flex-col items-center gap-2">
-                <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600" />
-                <span className="text-xs">بدون تصویر جلد</span>
-              </div>
-            )}
+          <div className="relative flex w-[30%] shrink-0 items-center justify-center overflow-hidden border-slate-100 bg-white p-2 sm:h-52 sm:w-full sm:border-b sm:p-3">
+            <ResourceCover
+              src={item.cover_image}
+              alt={item.title}
+              className="h-28 w-full object-contain sm:h-full"
+              fallback={
+                <div className="text-slate-400 dark:text-slate-500 flex flex-col items-center gap-2">
+                  <BookOpen className="w-12 h-12 text-slate-300 dark:text-slate-600" />
+                  <span className="text-xs">بدون تصویر جلد</span>
+                </div>
+              }
+            />
             {/* Format pill */}
-            <span className="absolute top-3 left-3 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md text-blue-700 dark:text-cyan-300 border border-slate-200 dark:border-white/15 text-[10px] uppercase font-bold px-2.5 py-0.5 rounded-full shadow-sm">
+            <span className="absolute left-1 top-1 sm:top-3 sm:left-3 bg-white/95 dark:bg-slate-900/90 backdrop-blur-md text-blue-700 dark:text-cyan-300 border border-slate-200 dark:border-white/15 text-[10px] uppercase font-bold px-2.5 py-0.5 rounded-full shadow-sm">
               {item.file_type || 'نامشخص'}
             </span>
           </div>
 
           {/* Meta details */}
-          <div className="p-5 flex-1 flex flex-col justify-between">
+          <div className="min-w-0 p-3 sm:p-5 flex-1 flex flex-row sm:flex-col justify-between">
             <div>
               <h3
-                className="font-bold text-slate-900 dark:text-white text-base mb-1.5 line-clamp-1 group-hover:text-blue-600 dark:group-hover:text-cyan-300 transition-colors"
+                className="font-bold text-slate-900 dark:text-white text-sm sm:text-base mb-1.5 line-clamp-2 break-words leading-6 group-hover:text-blue-600 dark:group-hover:text-cyan-300 transition-colors"
                 title={item.title}
               >
                 {item.title}
               </h3>
-              <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mb-3">
+              <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mb-2 sm:mb-3">
                 <User className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
                 <span className="line-clamp-1">
                   {item.authors?.map((a) => a?.name).filter(Boolean).join('، ') || 'نویسنده نامشخص'}
@@ -48,7 +48,7 @@ export default function ResourceGrid({ resources, catalogQuery = '', sidebar = f
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 dark:border-white/10 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+            <div className="pt-2 sm:pt-3 border-t border-slate-100 dark:border-white/10 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1 text-[11px]">
                 <Calendar className="w-3 h-3 text-slate-400 dark:text-slate-500" />
                 {toPersianDigits(item.publication_year || 'نامشخص')}

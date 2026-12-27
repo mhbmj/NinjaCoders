@@ -1,3 +1,6 @@
+import SectionHeading from '../components/ResourceSectionHeading'
+import ActionIcon from '../components/ActionIcon'
+import ConfirmDialog from '../components/ConfirmDialog'
 import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
@@ -21,7 +24,6 @@ import {
   ShieldCheck,
   Upload,
   User,
-  X,
 } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
@@ -78,18 +80,6 @@ const Label = ({ htmlFor, children, required = false }) => (
   </label>
 )
 
-const SectionHeading = ({ icon: Icon, title, hint }) => (
-  <div className={`flex gap-3 mb-5 ${hint ? 'items-start' : 'items-center'}`}>
-    <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-white/10 border border-blue-200/80 dark:border-white/15 flex items-center justify-center text-blue-600 dark:text-cyan-300 shrink-0">
-      <Icon className="w-4.5 h-4.5" />
-    </div>
-    <div>
-      <h2 className="text-sm font-black text-slate-900 dark:text-white">{title}</h2>
-      {hint && <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">{hint}</p>}
-    </div>
-  </div>
-)
-
 const CreateResource = () => {
   const navigate = useNavigate()
   const { user } = useAuth()
@@ -99,6 +89,7 @@ const CreateResource = () => {
   const [banner, setBanner] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
+  const [confirmReset, setConfirmReset] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
   const [categories, setCategories] = useState([])
   const [categoriesState, setCategoriesState] = useState('loading')
@@ -192,12 +183,12 @@ const CreateResource = () => {
   }
 
   const removeFile = () => {
-    setValues((prev) => ({ ...prev, file: null }))
+    setField('file', null)
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   const removeCover = () => {
-    setValues((prev) => ({ ...prev, cover_image: null }))
+    setField('cover_image', null)
     if (coverInputRef.current) coverInputRef.current.value = ''
   }
 
@@ -209,6 +200,7 @@ const CreateResource = () => {
   }
 
   const handleReset = () => {
+    setConfirmReset(false)
     setValues(INITIAL_VALUES)
     setFieldErrors({})
     setBanner(null)
@@ -238,7 +230,7 @@ const CreateResource = () => {
 
     try {
       const formData = buildResourceFormData(values, files)
-      await axiosClient.post('/resources/', formData, {
+      const { data } = await axiosClient.post('/resources/', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
         onUploadProgress: (progressEvent) => {
           if (progressEvent?.total) {
@@ -249,6 +241,13 @@ const CreateResource = () => {
       })
 
       setUploadProgress(100)
+      if ((data?.status ?? values.status) === 'draft') {
+        toast.success('پیش‌نویس ذخیره شد. هنوز منتشر نشده است.')
+        navigate(data?.id ? '/dashboard/resources/' + data.id + '/edit' : '/dashboard/resources', {
+          replace: true, state: { managementQuery: '' },
+        })
+        return
+      }
       toast.success('منبع جدید با موفقیت ثبت شد و در کاتالوگ نمایش داده می‌شود.')
       navigate('/resources', { replace: true })
     } catch (error) {
@@ -355,10 +354,10 @@ const CreateResource = () => {
       >
         {/* ستون اصلی: متادیتا */}
         <div className="lg:col-span-2 space-y-6">
-          <section className="glass-card p-6 sm:p-7">
+          <section className="glass-card p-4 sm:p-7">
             <SectionHeading
               icon={BookOpen}
-              title="مشخصات توصیفی منبع"
+              title="اطلاعات اصلی"
               hint="فیلدهای ستاره‌دار الزامی هستند."
             />
 
@@ -382,34 +381,6 @@ const CreateResource = () => {
                 </div>
                 <FieldError message={fieldErrors.title} />
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div>
-                  <Label htmlFor="authors">نویسنده / پدیدآورنده</Label>
-                  <div className="relative">
-                    <GlassSelect id="authors" options={authors} value={values.authors}
-                      onSelect={value => setField('authors', value)} className={fieldClass('authors', 'pr-11')}
-                      aria-invalid={Boolean(fieldErrors.authors)} placeholder="افزودن نویسنده" multiple removeLabel="حذف نویسنده" disabled={authorStatus !== 'ready'} />
-                    <User className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
-                  </div>
-                  {authorStatus === 'error' && <p role="status">دریافت فهرست ممکن نشد؛ این فیلد اختیاری است.</p>}
-                  <FieldError message={fieldErrors.authors} />
-                </div>
-
-                <div>
-                  <Label htmlFor="publisher">ناشر</Label>
-                  <div className="relative">
-                    <GlassSelect id="publisher" options={publishers} value={values.publisher}
-                      onSelect={value => setField('publisher', value)} className={fieldClass('publisher', 'pr-11')}
-                      aria-invalid={Boolean(fieldErrors.publisher)} placeholder="انتخاب ناشر" clearLabel="بدون ناشر" disabled={publisherStatus !== 'ready'} />
-                    <Building2 className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
-                  </div>
-                  {publisherStatus === 'error' && <p role="status">دریافت فهرست ممکن نشد؛ این فیلد اختیاری است.</p>}
-                  <FieldError message={fieldErrors.publisher} />
-                </div>
-              </div>
-
-              <BookMetadataFields values={values} errors={fieldErrors} setField={setField} />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div>
@@ -450,6 +421,54 @@ const CreateResource = () => {
                   <FieldError message={fieldErrors.language} />
                 </div>
               </div>
+
+              <div>
+                <Label htmlFor="description">توضیحات / چکیده</Label>
+                <textarea
+                  id="description"
+                  name="description"
+                  rows={4}
+                  value={values.description}
+                  onChange={handleChange}
+                  placeholder="خلاصه‌ای از محتوای منبع، موضوع و مخاطب آن…"
+                  className={fieldClass('description', 'resize-y leading-relaxed')}
+                />
+                <FieldError message={fieldErrors.description} />
+              </div>
+
+            </div>
+          </section>
+
+          <section className="glass-card p-4 sm:p-7">
+            <SectionHeading icon={Building2} title="پدیدآورندگان و مشخصات نشر" />
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <Label htmlFor="authors">نویسنده / پدیدآورنده</Label>
+                  <div className="relative">
+                    <GlassSelect id="authors" options={authors} value={values.authors}
+                      onSelect={value => setField('authors', value)} className={fieldClass('authors', 'pr-11')}
+                      aria-invalid={Boolean(fieldErrors.authors)} placeholder="افزودن نویسنده" multiple removeLabel="حذف نویسنده" disabled={authorStatus !== 'ready'} />
+                    <User className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+                  </div>
+                  {authorStatus === 'error' && <p role="status">دریافت فهرست ممکن نشد؛ این فیلد اختیاری است.</p>}
+                  <FieldError message={fieldErrors.authors} />
+                </div>
+
+                <div>
+                  <Label htmlFor="publisher">ناشر</Label>
+                  <div className="relative">
+                    <GlassSelect id="publisher" options={publishers} value={values.publisher}
+                      onSelect={value => setField('publisher', value)} className={fieldClass('publisher', 'pr-11')}
+                      aria-invalid={Boolean(fieldErrors.publisher)} placeholder="انتخاب ناشر" clearLabel="بدون ناشر" disabled={publisherStatus !== 'ready'} />
+                    <Building2 className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+                  </div>
+                  {publisherStatus === 'error' && <p role="status">دریافت فهرست ممکن نشد؛ این فیلد اختیاری است.</p>}
+                  <FieldError message={fieldErrors.publisher} />
+                </div>
+              </div>
+
+              <BookMetadataFields values={values} errors={fieldErrors} setField={setField} />
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
                 <div>
@@ -494,7 +513,12 @@ const CreateResource = () => {
                   <FieldError message={fieldErrors.isbn} />
                 </div>
               </div>
+            </div>
+          </section>
 
+          <section className="glass-card p-4 sm:p-7">
+            <SectionHeading icon={ShieldCheck} title="دسترسی و انتشار" />
+            <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div>
                   <Label htmlFor="access_policy" required>
@@ -514,25 +538,11 @@ const CreateResource = () => {
                   <FieldError message={fieldErrors.status} />
                 </div>
               </div>
-
-              <div>
-                <Label htmlFor="description">توضیحات / چکیده</Label>
-                <textarea
-                  id="description"
-                  name="description"
-                  rows={4}
-                  value={values.description}
-                  onChange={handleChange}
-                  placeholder="خلاصه‌ای از محتوای منبع، موضوع و مخاطب آن…"
-                  className={fieldClass('description', 'resize-y leading-relaxed')}
-                />
-                <FieldError message={fieldErrors.description} />
-              </div>
             </div>
           </section>
 
           {/* فایل اصلی */}
-          <section className="glass-card p-6 sm:p-7">
+          <section className="glass-card p-4 sm:p-7">
             <SectionHeading
               icon={FileText}
               title="فایل اصلی منبع"
@@ -572,14 +582,7 @@ const CreateResource = () => {
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={removeFile}
-                    title="حذف فایل"
-                    className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer shrink-0"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                  <ActionIcon action="delete" label="حذف فایل" onClick={removeFile} disabled={isLoading} />
                 </div>
                 <div className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
                   <Hash className="w-3.5 h-3.5" />
@@ -654,21 +657,7 @@ const CreateResource = () => {
 
             <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-white/5 overflow-hidden">
               {coverPreview ? (
-                <div className="relative">
-                  <img
-                    src={coverPreview}
-                    alt="پیش‌نمایش جلد"
-                    className="w-full h-56 bg-white object-contain"
-                  />
-                  <button
-                    type="button"
-                    onClick={removeCover}
-                    title="حذف تصویر جلد"
-                    className="absolute top-2 left-2 p-1.5 rounded-lg bg-white/90 dark:bg-slate-900/90 text-slate-600 dark:text-slate-200 hover:text-rose-600 shadow-sm cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
+                <img src={coverPreview} alt="پیش‌نمایش جلد" className="w-full h-56 bg-white object-contain" />
               ) : (
                 <label
                   htmlFor="cover_image"
@@ -688,13 +677,7 @@ const CreateResource = () => {
                 {values.cover_image ? 'تغییر تصویر جلد' : 'انتخاب تصویر جلد'}
               </label>
               {values.cover_image && (
-                <button
-                  type="button"
-                  onClick={removeCover}
-                  className="px-3 py-2 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-400/30 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
-                >
-                  حذف
-                </button>
+                <ActionIcon action="delete" label="حذف تصویر جلد" onClick={removeCover} disabled={isLoading} />
               )}
             </div>
             <FieldError message={fieldErrors.cover_image} />
@@ -736,7 +719,7 @@ const CreateResource = () => {
 
             <button
               type="button"
-              onClick={handleReset}
+              onClick={() => setConfirmReset(true)}
               disabled={isLoading}
               className="w-full mt-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer bg-white dark:bg-white/5 border border-slate-300 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/10 transition-colors disabled:opacity-60"
             >
@@ -746,12 +729,17 @@ const CreateResource = () => {
 
             {!values.file && (
               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-3 text-center font-medium">
-                برای فعال شدن دکمه ثبت، ابتدا فایل اصلی منبع را انتخاب کنید.
+                برای ثبت منبع، فایل اصلی را انتخاب کنید.
               </p>
             )}
           </section>
         </div>
       </form>
+      {confirmReset && (
+        <ConfirmDialog title="پاک‌کردن فرم" action="تأیید پاک‌کردن" onCancel={() => setConfirmReset(false)} onConfirm={handleReset}>
+          همهٔ اطلاعات واردشده، فایل اصلی و تصویر جلد از این فرم پاک می‌شوند. ادامه می‌دهید؟
+        </ConfirmDialog>
+      )}
     </div>
   )
 }

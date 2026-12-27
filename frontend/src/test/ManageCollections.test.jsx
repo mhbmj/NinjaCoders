@@ -113,6 +113,12 @@ it('removes the last resource from a tag', async () => {
 it('requires confirmation before deletion and refreshes the list', async () => {
   setup()
   await screen.findByText('ادبیات')
+  for (const name of ['ویرایش ادبیات', 'حذف ادبیات']) {
+    const action = screen.getByRole('button', { name })
+    expect(action).toHaveAttribute('title', name)
+    expect(action.textContent).toBe('')
+    expect(action.querySelector('svg')).toBeInTheDocument()
+  }
   click('حذف ادبیات')
   click('انصراف')
   expect(client.delete).not.toHaveBeenCalled()
@@ -143,4 +149,13 @@ it('handles denied access and allows retry', async () => {
   expect(screen.getByRole('button', { name: 'مجموعه جدید' })).toBeDisabled()
   click('تلاش مجدد')
   await waitFor(() => expect(screen.getByText('ادبیات')).toBeVisible())
+})
+
+it('explains unavailable collection and tag endpoints separately', async () => {
+  client.get.mockRejectedValue({ response: { status: 404 } })
+  render(<ManageCollections />)
+  await screen.findByText(/مدیریت مجموعه‌ها در حال توسعه/)
+  click('برچسب‌ها')
+  await screen.findByText(/مدیریت برچسب‌ها در حال توسعه/)
+  expect(screen.queryByRole('alert')).toBeNull()
 })

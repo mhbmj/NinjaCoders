@@ -1,4 +1,5 @@
 import AuthLayout from '../components/AuthLayout'
+import ActionIcon from '../components/ActionIcon'
 import LoadingDots from '../components/LoadingDots'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import React, { useState } from 'react'
@@ -12,7 +13,6 @@ import {
   UserPlus,
   AlertCircle,
   Phone,
-  Edit2,
   Check,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -320,14 +320,8 @@ const Register = () => {
                 {authMethod === 'phone' ? toPersianDigits(formData.identifier) : formData.identifier}
               </span>
             </div>
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="inline-flex items-center gap-1 text-indigo-700 dark:text-cyan-300 hover:underline font-bold cursor-pointer"
-            >
-              <Edit2 className="w-3.5 h-3.5" />
-              <span>ویرایش</span>
-            </button>
+            <ActionIcon action="edit" label={authMethod === 'email' ? 'ویرایش ایمیل' : 'ویرایش شماره موبایل'}
+              onClick={() => setStep(1)} />
           </div>
 
           {/* First Name & Last Name (Side by Side) */}

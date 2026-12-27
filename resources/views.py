@@ -15,16 +15,16 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 
+from audit.models import record_action
 from access.services import (
-    VIEW_METADATA,
     PREVIEW,
+    VIEW_METADATA,
     accessible_resources,
     can_access,
 )
-from audit.models import record_action
 
-from .catalog import filter_catalog
 from .downloads import download_access
+from .catalog import filter_catalog
 from .models import DigitalResource, Category, Author, Publisher
 from .serializers import (
     ResourceSerializer,
@@ -53,6 +53,10 @@ def can_manage_resources(user):
     )
 
 
+def can_access_resource_cover(user, resource):
+    return can_access(user, resource, PREVIEW)
+
+
 class CanManageResources(BasePermission):
     def has_permission(self, request, view):
         return can_manage_resources(request.user)
@@ -67,13 +71,6 @@ class ResourcePagination(PageNumberPagination):
 def get_accessible_resource_queryset(user, queryset=None):
     if queryset is None:
         queryset = DigitalResource.objects.all()
-
-    if (
-        user.is_authenticated
-        and getattr(user, "is_superuser", False)
-        and user.is_active
-    ):
-        return queryset
 
     return accessible_resources(
         user,
@@ -128,8 +125,6 @@ class ResourceListCreateView(generics.ListCreateAPIView):
                     )
 
         except Exception:
-            # The database transaction has rolled back.
-            # Remove files uploaded by the serializer.
             serializer.cleanup_uploaded_files()
             raise
 
@@ -175,14 +170,10 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def retrieve(self, request, *args, **kwargs):
         resource = self.get_object()
-
         data = self.get_serializer(resource).data
 
         decision = download_access(request.user, resource)
-
-        data["access"] = {
-            "download": decision,
-        }
+        data["access"] = {"download": decision}
 
         if decision["allowed"]:
             data["download_link_url"] = reverse(
@@ -192,7 +183,6 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
         response = Response(data)
         add_never_cache_headers(response)
-
         return response
 
     def update(self, request, *args, **kwargs):
@@ -225,7 +215,7 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
-                previous_access_policy = instance.access_policy
+                previous_policy = instance.access_policy
 
                 serializer = self.get_serializer(
                     instance,
@@ -252,10 +242,7 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
                 updated_resource = serializer.instance
 
-                if (
-                    updated_resource.access_policy
-                    != previous_access_policy
-                ):
+                if updated_resource.access_policy != previous_policy:
                     record_action(
                         request.user,
                         "resource.access_policy_changed",
@@ -263,16 +250,12 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                     )
 
         except Exception:
-            # The transaction has rolled back at this point.
-            # Delete newly uploaded files, preserving the old files.
             if serializer is not None:
                 serializer.cleanup_uploaded_files()
 
             raise
 
-        # Keep response serialization outside the cleanup try/except.
-        # A response serialization error must not delete files after
-        # the database transaction has already committed.
+        # Response serialization must stay outside the cleanup try/except.
         return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
@@ -300,7 +283,6 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             if expected_version is not None:
                 try:
                     expected_version = int(expected_version)
-
                 except (TypeError, ValueError):
                     return Response(
                         {
@@ -392,7 +374,6 @@ def publish_resource(request, pk):
         if expected_version is not None:
             try:
                 expected_version = int(expected_version)
-
             except (TypeError, ValueError):
                 return Response(
                     {
@@ -440,7 +421,6 @@ def publish_resource(request, pk):
 
         if not resource.file_path or not resource.file_path.name:
             errors["file_path"] = ["A resource file is required."]
-
         else:
             try:
                 if not resource.file_path.storage.exists(
@@ -449,7 +429,6 @@ def publish_resource(request, pk):
                     errors["file_path"] = [
                         "The resource file does not exist in storage."
                     ]
-
             except (OSError, ValueError):
                 errors["file_path"] = [
                     "The resource file could not be accessed."
@@ -519,7 +498,7 @@ class AuthorListView(generics.ListAPIView):
                     raise ValidationError({
                         "errors": {
                             role: [
-                                "مقدار این فیلتر باید true یا false باشد."
+                                "مقدار باید true یا false باشد."
                             ]
                         }
                     })
@@ -570,16 +549,11 @@ def serve_resource_cover(request, path):
     if resource is None:
         raise Http404("Cover image not found.")
 
-    if not can_access(
-        request.user,
-        resource,
-        PREVIEW,
-    ):
+    if not can_access_resource_cover(request.user, resource):
         raise Http404("Cover image not found.")
 
     try:
         image_file = resource.cover_image.open("rb")
-
     except (FileNotFoundError, OSError, ValueError):
         raise Http404("Cover image not found.")
 
@@ -587,7 +561,9 @@ def serve_resource_cover(request, path):
         resource.cover_image.name
     )
 
-    return FileResponse(
+    response = FileResponse(
         image_file,
         content_type=content_type or "application/octet-stream",
     )
+    add_never_cache_headers(response)
+    return response

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, BookOpen, Search, X } from 'lucide-react'
 import { fetchCatalog } from '../api/catalog'
 import LoadingDots from './LoadingDots'
+import ResourceCover from './ResourceCover'
 
 export default function HeaderSearch({ onActivate }) {
   const navigate = useNavigate()
@@ -11,11 +12,13 @@ export default function HeaderSearch({ onActivate }) {
   const [value, setValue] = useState('')
   const [focused, setFocused] = useState(false)
   const [response, setResponse] = useState(null)
-  const [index, setIndex] = useState(-1)
+  const [selection, setSelection] = useState(null)
   const term = value.trim()
   const open = focused && Boolean(term)
   const result = response?.term === term ? response : null
   const books = result?.books ?? []
+  const options = [...books.map(book => 'book-' + book.id), 'all']
+  const index = options.indexOf(selection)
   const query = term ? new URLSearchParams({ search: term }).toString() : ''
 
   useEffect(() => {
@@ -45,12 +48,13 @@ export default function HeaderSearch({ onActivate }) {
     if (event.nativeEvent.isComposing) return
     if (event.key === 'Escape') {
       setFocused(false)
-      setIndex(-1)
+      setSelection(null)
     } else if (term && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
       event.preventDefault()
       setFocused(true)
       const count = books.length + 1
-      setIndex(event.key === 'ArrowDown' ? (index + 1) % count : index <= 0 ? count - 1 : index - 1)
+      const next = event.key === 'ArrowDown' ? (index + 1) % count : index <= 0 ? count - 1 : index - 1
+      setSelection(options[next])
     }
   }
 
@@ -63,15 +67,15 @@ export default function HeaderSearch({ onActivate }) {
         </button>
         <input ref={input} role="combobox" aria-label="جست‌وجو در منابع" aria-autocomplete="list"
           aria-expanded={open} aria-controls={open ? 'book-suggestions' : undefined}
-          aria-activedescendant={open && index >= 0 ? 'suggestion-' + index : undefined}
+          aria-activedescendant={open && index >= 0 ? 'suggestion-' + selection : undefined}
           autoComplete="off" enterKeyHint="search" placeholder="جست‌وجوی کتاب، نویسنده یا موضوع…"
           className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-slate-600 dark:placeholder:text-slate-300"
           value={value} onFocus={() => { onActivate(); setFocused(true) }} onClick={() => setFocused(true)}
-          onBlur={() => { setFocused(false); setIndex(-1) }}
-          onChange={event => { setValue(event.target.value); setIndex(-1); setFocused(true) }}
+          onBlur={() => { setFocused(false); setSelection(null) }}
+          onChange={event => { setValue(event.target.value); setSelection(null); setFocused(true) }}
           onKeyDown={handleKey} />
         {value && <button type="button" aria-label="پاک کردن جست‌وجو" className="grid size-11 shrink-0 place-items-center rounded-full"
-          onClick={() => { setValue(''); setIndex(-1); input.current.focus() }}><X size={17} /></button>}
+          onClick={() => { setValue(''); setSelection(null); input.current.focus() }}><X size={17} /></button>}
       </div>
       {open && (
         <div ref={list} onMouseDown={event => event.preventDefault()}
@@ -81,10 +85,10 @@ export default function HeaderSearch({ onActivate }) {
           )}
           <div id="book-suggestions" role="listbox" aria-label="پیشنهادهای جست‌وجو">
             {books.map((book, i) => (
-              <div key={book.id} role="option" id={'suggestion-' + i} aria-selected={index === i} onClick={() => choose(book)}
+              <div key={book.id} role="option" id={'suggestion-' + options[i]} aria-selected={index === i} onClick={() => choose(book)}
                 className="flex cursor-pointer items-center gap-3 rounded-xl p-2 hover:bg-slate-100 aria-selected:bg-indigo-50 dark:hover:bg-white/10 dark:aria-selected:bg-cyan-400/10">
                 <span className="grid h-14 w-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-white text-indigo-600 ring-1 ring-slate-200">
-                  {book.cover_image ? <img className="h-14 w-11 object-contain" src={book.cover_image} alt="" /> : <BookOpen size={21} />}
+                  <ResourceCover className="h-14 w-11 object-contain" src={book.cover_image} fallback={<BookOpen size={21} />} />
                 </span>
                 <span className="min-w-0">
                   <strong className="block truncate">{book.title || 'بدون عنوان'}</strong>
@@ -94,7 +98,7 @@ export default function HeaderSearch({ onActivate }) {
                 </span>
               </div>
             ))}
-            <div role="option" id={'suggestion-' + books.length} aria-selected={index === books.length}
+            <div role="option" id="suggestion-all" aria-selected={index === books.length}
               onClick={() => choose()} className="flex min-h-11 cursor-pointer items-center justify-between rounded-xl px-3 font-bold text-indigo-700 hover:bg-indigo-50 aria-selected:bg-indigo-50 dark:text-cyan-300 dark:hover:bg-white/10 dark:aria-selected:bg-white/10">
               مشاهدهٔ همهٔ نتایج <ArrowLeft size={17} />
             </div>

@@ -1,8 +1,8 @@
 import ResourceListFeedback from '../components/ResourceListFeedback'
 import LoadingDots from '../components/LoadingDots'
 import { toPersianDigits } from '../utils/digits'
-import React, { useEffect, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { BookOpen, PlusCircle, SlidersHorizontal, ChevronDown } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { fetchCatalog, readFilters } from '../api/catalog'
@@ -10,9 +10,13 @@ import CatalogFilters from '../components/CatalogFilters'
 import CatalogSearch from '../components/CatalogSearch'
 import ResourceGrid from '../components/ResourceGrid'
 
+// Keep positions by history entry so a fresh catalog visit starts at the top.
+const positions = new Map()
+
 export default function Catalog() {
   const { isLibrarian } = useAuth()
   const [response, setResponse] = useState(null)
+  const location = useLocation()
   const [params, setParams] = useSearchParams()
   const search = params.get('search') || ''
   const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1)
@@ -36,7 +40,20 @@ export default function Catalog() {
   const trigger = useRef(null)
   const results = useRef(null)
   const filters = readFilters(params)
-  const hasFilters = Object.keys(filters).length > 0
+  const filterCount = Object.entries(filters).reduce((count, [key, value]) =>
+    key === 'calendar_type' ? count : count + (Array.isArray(value) ? value.length : 1), 0)
+  const hasFilters = filterCount > 0
+
+  function rememberPosition() {
+    positions.set(location.key, window.scrollY)
+    if (positions.size > 40) positions.delete(positions.keys().next().value)
+  }
+
+  useLayoutEffect(() => {
+    if (isLoading) return
+    const saved = positions.get(location.key) ?? positions.get(location.state?.catalogKey)
+    if (saved != null) window.scrollTo(0, saved)
+  }, [isLoading, location.key, location.state])
 
   const missingPage = page > 1 && !isLoading && !unavailable && !error && !resources.length
   function firstPage() {
@@ -104,14 +121,15 @@ export default function Catalog() {
         )}
       </div>
 
-      <div className="mb-6 flex items-center gap-3">
+      <div className="mb-5 flex flex-wrap items-center gap-2 sm:gap-3">
         <CatalogSearch search={search} inputRef={searchInput} onLiveSearch={liveSearch} onSearch={submitSearch} />
-        {!sidebar && <button type="button" ref={trigger} aria-label="جست‌وجوی پیشرفته" aria-expanded={open}
+        {!sidebar && <button type="button" ref={trigger} aria-expanded={open}
           aria-controls={open ? 'catalog-filters' : undefined}
           onClick={() => setOpen(current => !current)}
           className="inline-flex min-h-12 shrink-0 items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-3 text-sm font-bold text-blue-700 hover:bg-blue-100 dark:border-cyan-800 dark:bg-cyan-950 dark:text-cyan-200 md:px-5">
           <SlidersHorizontal size={19} aria-hidden="true" />
-          <span className="hidden md:inline">جست‌وجوی پیشرفته</span>
+          <span>فیلترها</span>
+          {filterCount > 0 && <span className="rounded-full bg-blue-700 px-2 text-white dark:bg-cyan-200 dark:text-slate-950">{toPersianDigits(filterCount)}</span>}
           <ChevronDown size={16} aria-hidden="true" className={open ? 'hidden rotate-180 md:block' : 'hidden md:block'} />
         </button>}
       </div>
@@ -133,7 +151,8 @@ export default function Catalog() {
         ) : unavailable ? (
           <p role="status">سرور هنوز از این ترکیب فیلترها پشتیبانی نمی‌کند. برای دیدن نتایج، فیلترها را تغییر دهید.</p>
         ) : resources.length > 0 ? (
-          <ResourceGrid sidebar={sidebar} resources={resources} catalogQuery={params.toString()} />
+          <ResourceGrid sidebar={sidebar} resources={resources} catalogQuery={params.toString()}
+            catalogKey={location.key} onOpen={rememberPosition} />
         ) : search || hasFilters ? (
           <ResourceListFeedback onClear={() => setParams({})} />
         ) : (

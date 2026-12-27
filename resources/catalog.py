@@ -11,6 +11,7 @@ from .models import Category, DigitalResource
 
 class CatalogQuery(serializers.Serializer):
     search = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    status = serializers.ChoiceField(DigitalResource.Status.values, required=False)
     language = serializers.ListField(child=serializers.RegexField(r"^[A-Za-z-]{1,10}$"), required=False)
     file_type = serializers.ListField(
         child=serializers.ChoiceField(DigitalResource.FileType.values), required=False
@@ -121,6 +122,8 @@ def search(queryset, term, relations):
 def filter_catalog(queryset, params):
     query = parse_query(params)
     relations = {f.name for f in DigitalResource._meta.get_fields() if f.many_to_many}
+    if "status" in query:
+        queryset = queryset.filter(status=query["status"])
     if "category" in query:
         queryset = queryset.filter(category_id__in=category_tree(query["category"]))
     for key in ("language", "access_policy", "file_type"):

@@ -2,6 +2,7 @@ import ResourceListFeedback from '../components/ResourceListFeedback'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import ActionIcon from '../components/ActionIcon'
 import axiosClient from '../api/axiosClient'
 import ArchiveResourceButton from '../components/ArchiveResourceButton'
 import { toPersianDigits } from '../utils/digits'
@@ -17,10 +18,12 @@ export default function ManageResources() {
   const [params, setParams] = useSearchParams()
   const { search } = useLocation()
   const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1)
+  const term = params.get('search') || ''
+  const status = Object.hasOwn(statuses, params.get('status')) ? params.get('status') : ''
   const [attempt, setAttempt] = useState(0)
   const [response, setResponse] = useState(null)
   const [categories, setCategories] = useState(new Map())
-  const result = response?.page === page ? response : { state: 'loading' }
+  const result = response?.search === search ? response : { state: 'loading' }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -36,32 +39,50 @@ export default function ManageResources() {
 
   useEffect(() => {
     const controller = new AbortController()
-    axiosClient.get('/resources/', { params: { page }, inlineForbidden: true, signal: controller.signal }).then(({ data }) => {
+    axiosClient.get('/resources/', { params: { page, search: term || undefined, status: status || undefined }, inlineForbidden: true, signal: controller.signal }).then(({ data }) => {
       if (controller.signal.aborted) return
       const rows = Array.isArray(data) ? data : data.results
       if (page > 1 && !rows.length) {
-        setResponse({ page, state: 'error', status: 404 })
+        setResponse({ search, state: 'error', status: 404 })
         return
       }
       setResponse({
-        page,
+        search,
         state: 'ready',
         rows,
         hasNext: Boolean(data.next),
         hasPrevious: Boolean(data.previous),
       })
     }).catch(error => {
-      if (!controller.signal.aborted) setResponse({ page, state: 'error', status: error?.response?.status })
+      if (!controller.signal.aborted) setResponse({ search, state: 'error', status: error?.response?.status })
     })
     return () => controller.abort()
-  }, [page, attempt])
+  }, [page, attempt, search, term, status])
 
   const changePage = nextPage => {
     setResponse(null)
-    setParams(nextPage === 1 ? {} : { page: String(nextPage) })
+    const next = new URLSearchParams(params)
+    if (nextPage === 1) next.delete('page')
+    else next.set('page', nextPage)
+    setParams(next)
+  }
+
+  const applyFilters = form => {
+    const next = new URLSearchParams()
+    const values = new FormData(form)
+    for (const key of ['search', 'status']) {
+      const value = values.get(key).trim()
+      if (value) next.set(key, value)
+    }
+    setParams(next)
   }
 
   const markArchived = id => {
+    if (status) {
+      setResponse(null)
+      setAttempt(value => value + 1)
+      return
+    }
     setResponse(current => current?.state === 'ready' ? {
       ...current,
       rows: current.rows.map(row => row.id === id ? { ...row, status: 'archived' } : row),
@@ -72,6 +93,19 @@ export default function ManageResources() {
     <div dir="rtl">
       <section className="glass-card p-4 text-slate-900 dark:text-slate-100 sm:p-8" aria-labelledby="manage-resources-title">
         <h1 id="manage-resources-title" className="mb-6 mt-2 text-xl font-bold sm:text-2xl">مدیریت منابع</h1>
+
+        <form role="search" key={search} className="mb-5 flex flex-wrap gap-2"
+          onSubmit={event => { event.preventDefault(); applyFilters(event.currentTarget) }}>
+          <input type="search" name="search" aria-label="جست‌وجوی منابع" placeholder="عنوان، نویسنده یا شابک"
+            className="glass-field min-w-0 basis-full sm:flex-1" maxLength={255} defaultValue={term} />
+          <select name="status" aria-label="وضعیت انتشار" className="glass-field min-w-0 w-auto flex-1 sm:flex-none dark:[color-scheme:dark]"
+            defaultValue={status} onChange={event => applyFilters(event.target.form)}>
+            <option value="">همهٔ وضعیت‌ها</option>
+            {Object.entries(statuses).map(([key, [title]]) => <option key={key} value={key}>{title}</option>)}
+          </select>
+          <button type="submit" className="glass-btn-primary">جست‌وجو</button>
+          {(term || status) && <button type="button" className={secondary} onClick={() => setParams({})}>پاک کردن فیلترها</button>}
+        </form>
 
         {result.state === 'loading' && <LoadingDots label="در حال دریافت منابع…" />}
         {result.state === 'error' && (
@@ -85,7 +119,7 @@ export default function ManageResources() {
         {result.state === 'ready' && (
           <>
             {result.rows.length === 0 ? (
-              <p className="rounded-xl border border-slate-200 p-5 dark:border-slate-700">هنوز منبعی ثبت نشده است.</p>
+              <p className="rounded-xl border border-slate-200 p-5 dark:border-slate-700">{term || status ? 'منبعی با این مشخصات پیدا نشد.' : 'هنوز منبعی ثبت نشده است.'}</p>
             ) : (
               <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
                 <table className="block w-full table-fixed text-start text-sm sm:table">
@@ -104,7 +138,7 @@ export default function ManageResources() {
                         ? 'بدون دسته‌بندی'
                         : categories.get(resource.category) || `دسته‌بندی ${toPersianDigits(resource.category)}`
                       return (
-                        <tr key={resource.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center p-2 sm:table-row sm:p-0">
+                        <tr key={resource.id} className="grid grid-cols-2 items-center p-2 sm:table-row sm:p-0">
                           <th scope="row" className="col-span-2 break-words px-2 py-3 text-start font-semibold sm:px-4">
                             <Link
                               to={`/resources/${resource.id}`}
@@ -115,11 +149,15 @@ export default function ManageResources() {
                             </Link>
                           </th>
                           <td className="col-span-2 break-words px-2 pb-2 text-slate-600 dark:text-slate-300 sm:px-4 sm:py-3">{category}</td>
-                          <td className="px-2 py-3 sm:px-4">
+                          <td className="col-span-2 px-2 py-1 sm:py-3 sm:px-4">
                             <span className={`inline-block rounded-full px-2 py-1 text-xs font-medium ${color}`}>{label}</span>
                           </td>
-                          <td className="break-words px-2 py-3 sm:px-4">
-                            {resource.status !== 'archived' && <ArchiveResourceButton resource={resource} onArchived={markArchived} />}
+                          <td className="col-span-2 break-words px-2 py-3">
+                            {resource.status !== 'archived' && <div className="flex flex-wrap items-center gap-1">
+                              <ActionIcon action="edit" to={`/dashboard/resources/${resource.id}/edit`} state={{ managementQuery: search }}
+                                label={'ویرایش ' + toPersianDigits(resource.title || 'بدون عنوان')} />
+                              <ArchiveResourceButton resource={resource} onArchived={markArchived} />
+                            </div>}
                           </td>
                         </tr>
                       )

@@ -59,7 +59,7 @@ function Plans({ data }) {
           </div>
           <div className="mt-auto flex flex-wrap items-baseline justify-between gap-2 border-t border-slate-200 pt-4 dark:border-white/15">
             <span className="text-sm">قیمت</span>
-            <span className="text-xl font-black text-blue-700 dark:text-cyan-300">{numbers.format(plan.price)}</span>
+            <span className="text-xl font-black text-blue-700 dark:text-cyan-300">{numbers.format(plan.price)} ریال</span>
           </div>
         </article>
       ))}
@@ -113,6 +113,10 @@ export default function Subscriptions() {
       </section>
       <section>
         <h2 className="mb-4 text-xl font-bold">طرح‌های اشتراک</h2>
+        <p className="mb-5 text-sm leading-7 text-slate-700 dark:text-slate-200">
+          برای فعال‌سازی یا تمدید اشتراک، نام کاربری و نام طرح انتخابی را به مدیر کتابخانه اعلام کنید.
+          پس از فعال‌سازی، وضعیت و تاریخ اعتبار را در «اشتراک من» ببینید.
+        </p>
         <SubscriptionSection path="/subscription-plans/">
           {data => <Plans data={data} />}
         </SubscriptionSection>

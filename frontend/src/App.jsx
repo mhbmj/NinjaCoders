@@ -1,6 +1,6 @@
 import LoadingDots from './components/LoadingDots'
 import React from 'react'
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom'
+import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
 import MainLayout from './components/MainLayout'
@@ -78,6 +78,13 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route path="*" element={
+                <section dir="rtl" className="glass-card mx-auto my-12 max-w-lg space-y-5 p-6 text-center">
+                  <h1 className="text-2xl font-black">۴۰۴ — صفحه پیدا نشد</h1>
+                  <p>نشانی را بررسی کنید یا از کاتالوگ شروع کنید.</p>
+                  <Link to="/resources" className="glass-btn-primary">بازگشت به کاتالوگ</Link>
+                </section>
+              } />
             </Routes>
           </MainLayout>
         </AuthProvider>
