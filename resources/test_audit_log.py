@@ -143,7 +143,7 @@ class ResourceAuditLogTests(APITestCase):
 
                 self.assert_audit_event(
                     self.resource,
-                    "resource.publish",
+                    "resource.published",
                 )
 
     def test_direct_publishing_on_creation_creates_audit_event(self):
@@ -187,7 +187,7 @@ class ResourceAuditLogTests(APITestCase):
 
                 self.assert_audit_event(
                     resource,
-                    "resource.publish",
+                    "resource.published",
                 )
 
     def test_archiving_resource_creates_audit_event(self):
@@ -213,7 +213,7 @@ class ResourceAuditLogTests(APITestCase):
 
         self.assert_audit_event(
             self.resource,
-            "resource.archive",
+            "resource.archived",
         )
 
     def test_changing_access_policy_creates_audit_event(self):
@@ -256,7 +256,7 @@ class ResourceAuditLogTests(APITestCase):
 
         self.assert_audit_event(
             self.resource,
-            "resource.access_policy_change",
+            "resource.access_policy_changed",
         )
 
     def test_unchanged_access_policy_does_not_create_audit_event(self):
@@ -288,7 +288,7 @@ class ResourceAuditLogTests(APITestCase):
 
         event_count = AuditLog.objects.filter(
             actor=self.librarian,
-            action_type="resource.access_policy_change",
+            action_type="resource.access_policy_changed",
             target_entity=self.resource._meta.db_table,
             target_id=self.resource.pk,
         ).count()
@@ -340,7 +340,7 @@ class ResourceAuditLogTests(APITestCase):
 
                 self.assertEqual(
                     AuditLog.objects.filter(
-                        action_type="resource.publish",
+                        action_type="resource.published",
                     ).count(),
                     0,
                 )
@@ -428,7 +428,7 @@ class ResourceAuditLogTests(APITestCase):
 
                 self.assertEqual(
                     AuditLog.objects.filter(
-                        action_type="resource.access_policy_change",
+                        action_type="resource.access_policy_changed",
                         target_id=self.resource.pk,
                     ).count(),
                     0,
@@ -446,7 +446,6 @@ class ResourceAuditLogTests(APITestCase):
     ):
         with tempfile.TemporaryDirectory() as media_root:
             with override_settings(MEDIA_ROOT=media_root):
-                # Prepare an existing PDF and an existing cover.
                 self.attach_valid_file(self.resource)
 
                 self.resource.cover_image.save(
@@ -498,7 +497,6 @@ class ResourceAuditLogTests(APITestCase):
 
                 self.resource.refresh_from_db()
 
-                # Database values must remain unchanged.
                 self.assertEqual(
                     self.resource.access_policy,
                     old_policy,
@@ -519,7 +517,6 @@ class ResourceAuditLogTests(APITestCase):
                     old_cover_name,
                 )
 
-                # Both original files must still exist.
                 self.assertTrue(
                     self.resource.file_path.storage.exists(
                         old_file_name
@@ -532,7 +529,6 @@ class ResourceAuditLogTests(APITestCase):
                     )
                 )
 
-                # The replacement cover must have been removed.
                 self.assertEqual(
                     get_stored_files(media_root),
                     old_files,
@@ -540,7 +536,7 @@ class ResourceAuditLogTests(APITestCase):
 
                 self.assertEqual(
                     AuditLog.objects.filter(
-                        action_type="resource.access_policy_change",
+                        action_type="resource.access_policy_changed",
                         target_id=self.resource.pk,
                     ).count(),
                     0,

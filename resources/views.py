@@ -5,6 +5,8 @@ from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.http import FileResponse, Http404
+from django.urls import reverse
+from django.utils.cache import add_never_cache_headers
 
 from rest_framework import generics, status
 from rest_framework.decorators import api_view, permission_classes
@@ -22,6 +24,7 @@ from access.services import (
 from audit.models import record_action
 
 from .catalog import filter_catalog
+from .downloads import download_access
 from .models import DigitalResource, Category, Author, Publisher
 from .serializers import (
     ResourceSerializer,
@@ -120,13 +123,13 @@ class ResourceListCreateView(generics.ListCreateAPIView):
                 if resource.status == DigitalResource.Status.PUBLISHED:
                     record_action(
                         self.request.user,
-                        "resource.publish",
+                        "resource.published",
                         resource,
                     )
 
         except Exception:
-            # The database transaction has rolled back by this point.
-            # Remove files that were saved by the serializer.
+            # The database transaction has rolled back.
+            # Remove files uploaded by the serializer.
             serializer.cleanup_uploaded_files()
             raise
 
@@ -170,6 +173,28 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             queryset,
         )
 
+    def retrieve(self, request, *args, **kwargs):
+        resource = self.get_object()
+
+        data = self.get_serializer(resource).data
+
+        decision = download_access(request.user, resource)
+
+        data["access"] = {
+            "download": decision,
+        }
+
+        if decision["allowed"]:
+            data["download_link_url"] = reverse(
+                "resource-download-link",
+                args=[resource.pk],
+            )
+
+        response = Response(data)
+        add_never_cache_headers(response)
+
+        return response
+
     def update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", False)
         serializer = None
@@ -212,6 +237,7 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
                 try:
                     self.perform_update(serializer)
+
                 except ValidationError as exc:
                     if (
                         isinstance(exc.detail, dict)
@@ -221,23 +247,33 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                             exc.detail,
                             status=status.HTTP_409_CONFLICT,
                         )
+
                     raise
 
                 updated_resource = serializer.instance
 
-                if updated_resource.access_policy != previous_access_policy:
+                if (
+                    updated_resource.access_policy
+                    != previous_access_policy
+                ):
                     record_action(
                         request.user,
-                        "resource.access_policy_change",
+                        "resource.access_policy_changed",
                         updated_resource,
                     )
 
-            return Response(serializer.data)
-
         except Exception:
+            # The transaction has rolled back at this point.
+            # Delete newly uploaded files, preserving the old files.
             if serializer is not None:
                 serializer.cleanup_uploaded_files()
+
             raise
+
+        # Keep response serialization outside the cleanup try/except.
+        # A response serialization error must not delete files after
+        # the database transaction has already committed.
+        return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
         with transaction.atomic():
@@ -264,6 +300,7 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             if expected_version is not None:
                 try:
                     expected_version = int(expected_version)
+
                 except (TypeError, ValueError):
                     return Response(
                         {
@@ -297,13 +334,14 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
             instance.status = DigitalResource.Status.ARCHIVED
             instance.version += 1
+
             instance.save(
                 update_fields=["status", "version"]
             )
 
             record_action(
                 request.user,
-                "resource.archive",
+                "resource.archived",
                 instance,
             )
 
@@ -354,6 +392,7 @@ def publish_resource(request, pk):
         if expected_version is not None:
             try:
                 expected_version = int(expected_version)
+
             except (TypeError, ValueError):
                 return Response(
                     {
@@ -401,6 +440,7 @@ def publish_resource(request, pk):
 
         if not resource.file_path or not resource.file_path.name:
             errors["file_path"] = ["A resource file is required."]
+
         else:
             try:
                 if not resource.file_path.storage.exists(
@@ -409,6 +449,7 @@ def publish_resource(request, pk):
                     errors["file_path"] = [
                         "The resource file does not exist in storage."
                     ]
+
             except (OSError, ValueError):
                 errors["file_path"] = [
                     "The resource file could not be accessed."
@@ -435,21 +476,24 @@ def publish_resource(request, pk):
 
         resource.status = DigitalResource.Status.PUBLISHED
         resource.version += 1
+
         resource.save(
             update_fields=["status", "version"]
         )
 
         record_action(
             request.user,
-            "resource.publish",
+            "resource.published",
             resource,
         )
 
-    return Response(
-        ResourceSerializer(
+        response_data = ResourceSerializer(
             resource,
             context={"request": request},
-        ).data,
+        ).data
+
+    return Response(
+        response_data,
         status=status.HTTP_200_OK,
     )
 
@@ -475,7 +519,7 @@ class AuthorListView(generics.ListAPIView):
                     raise ValidationError({
                         "errors": {
                             role: [
-                                "مقدار باید true یا false باشد."
+                                "مقدار این فیلتر باید true یا false باشد."
                             ]
                         }
                     })
@@ -535,6 +579,7 @@ def serve_resource_cover(request, path):
 
     try:
         image_file = resource.cover_image.open("rb")
+
     except (FileNotFoundError, OSError, ValueError):
         raise Http404("Cover image not found.")
 

@@ -1,6 +1,7 @@
 
 from django.urls import path
 
+from .downloads import issue_download_link
 from .views import (
     ResourceListCreateView,
     ResourceDetailView,
@@ -13,6 +14,7 @@ from .views import (
 
 
 urlpatterns = [
+    path("<int:pk>/download-link/", issue_download_link, name="resource-download-link"),
     path(
         "",
         ResourceListCreateView.as_view(),
