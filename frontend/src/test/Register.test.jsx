@@ -69,6 +69,8 @@ describe('تست‌های جامع فرم ثبت‌نام دو مرحله‌ای
       const utils = renderComponent()
 
       expect(screen.getByText('ثبت‌نام و ساخت حساب کاربری')).toBeInTheDocument()
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+      expect(screen.getByLabelText(/آدرس ایمیل/)).toBe(utils.getIdentifierInput())
       expect(utils.getIdentifierInput()).toBeInTheDocument()
       expect(utils.getContinueButton()).toBeInTheDocument()
       expect(screen.getByText('ثبت‌نام با موبایل')).toBeInTheDocument()
@@ -110,6 +112,7 @@ describe('تست‌های جامع فرم ثبت‌نام دو مرحله‌ای
       fireEvent.change(utils.getIdentifierInput(), { target: { value: '09123456789' } })
       fireEvent.click(utils.getContinueButton())
       expect(await screen.findByText('تکمیل مشخصات حساب')).toBeInTheDocument()
+      expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2')
     })
 
     it('با وارد کردن ایمیل معتبر، به مرحله دوم هدایت می‌شود', async () => {

@@ -1,17 +1,30 @@
 
-from pathlib import Path
 import mimetypes
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db import transaction
 from django.http import FileResponse, Http404
+from django.urls import reverse
+from django.utils.cache import add_never_cache_headers
 
-from rest_framework import generics
+from rest_framework import generics, status
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 
+from audit.models import record_action
+from access.services import (
+    PREVIEW,
+    VIEW_METADATA,
+    accessible_resources,
+    can_access,
+)
+
+from .downloads import download_access
+from .catalog import filter_catalog
 from .models import DigitalResource, Category, Author, Publisher
 from .serializers import (
     ResourceSerializer,
@@ -28,41 +41,20 @@ def can_manage_resources(user):
     return (
         user.is_authenticated
         and user.is_active
-        and user.account_status == User.AccountStatus.ACTIVE
+        and getattr(user, "account_status", "active") == "active"
         and (
             user.is_superuser
-            or user.role in [User.Role.ADMIN, User.Role.LIBRARIAN]
+            or getattr(user, "role", None)
+            in [
+                User.Role.ADMIN,
+                User.Role.LIBRARIAN,
+            ]
         )
     )
 
 
-def can_access_members_resources(user):
-    return (
-        user.is_authenticated
-        and user.is_active
-        and user.account_status == User.AccountStatus.ACTIVE
-        and user.role in [User.Role.MEMBER, User.Role.RESEARCHER]
-    )
-
-
 def can_access_resource_cover(user, resource):
-    """
-    Apply the same access policy to cover images as resource metadata.
-    """
-
-    if can_manage_resources(user):
-        return True
-
-    if resource.status != DigitalResource.Status.PUBLISHED:
-        return False
-
-    if resource.access_policy == DigitalResource.AccessPolicy.PUBLIC:
-        return True
-
-    if resource.access_policy == DigitalResource.AccessPolicy.MEMBERS:
-        return can_access_members_resources(user)
-
-    return False
+    return can_access(user, resource, PREVIEW)
 
 
 class CanManageResources(BasePermission):
@@ -74,6 +66,17 @@ class ResourcePagination(PageNumberPagination):
     page_size = 10
     page_size_query_param = "page_size"
     max_page_size = 50
+
+
+def get_accessible_resource_queryset(user, queryset=None):
+    if queryset is None:
+        queryset = DigitalResource.objects.all()
+
+    return accessible_resources(
+        user,
+        queryset,
+        VIEW_METADATA,
+    )
 
 
 class ResourceListCreateView(generics.ListCreateAPIView):
@@ -88,96 +91,398 @@ class ResourceListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         queryset = (
             DigitalResource.objects
-            .select_related("category", "publisher", "created_by")
-            .prefetch_related("authors")
+            .select_related(
+                "category",
+                "publisher",
+                "created_by",
+            )
+            .prefetch_related(
+                "authors",
+                "translators",
+                "collections",
+                "tags",
+            )
         )
 
-        if not can_manage_resources(self.request.user):
-            queryset = queryset.filter(
-                status=DigitalResource.Status.PUBLISHED
-            )
+        queryset = get_accessible_resource_queryset(
+            self.request.user,
+            queryset,
+        )
 
-            if can_access_members_resources(self.request.user):
-                queryset = queryset.filter(
-                    access_policy__in=[
-                        DigitalResource.AccessPolicy.PUBLIC,
-                        DigitalResource.AccessPolicy.MEMBERS,
-                    ]
-                )
-            else:
-                queryset = queryset.filter(
-                    access_policy=DigitalResource.AccessPolicy.PUBLIC
-                )
-
-        search_term = self.request.query_params.get("search", "").strip()
-
-        if search_term:
-            queryset = queryset.filter(
-                Q(title__icontains=search_term)
-                | Q(description__icontains=search_term)
-                | Q(isbn__icontains=search_term)
-                | Q(authors__name__icontains=search_term)
-                | Q(publisher__name__icontains=search_term)
-                | Q(category__name__icontains=search_term)
-            ).distinct()
-
-        return queryset.order_by("id")
+        return filter_catalog(
+            queryset,
+            self.request.query_params,
+            manager=can_manage_resources(self.request.user),
+        )
 
     def perform_create(self, serializer):
-        serializer.save()
+        try:
+            with transaction.atomic():
+                resource = serializer.save()
+
+                if resource.status == DigitalResource.Status.PUBLISHED:
+                    record_action(
+                        self.request.user,
+                        "resource.published",
+                        resource,
+                    )
+
+        except Exception:
+            serializer.cleanup_uploaded_files()
+            raise
 
 
-class ResourceDetailView(generics.RetrieveDestroyAPIView):
+class DraftCreateView(generics.CreateAPIView):
+    """Create an incomplete resource in draft status."""
+
+    serializer_class = ResourceSerializer
+    permission_classes = [CanManageResources]
+
+    def perform_create(self, serializer):
+        serializer.save(status=DigitalResource.Status.DRAFT)
+
+
+class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ResourceSerializer
     lookup_field = "pk"
 
     def get_permissions(self):
-        if self.request.method == "DELETE":
+        if self.request.method in ["PUT", "PATCH", "DELETE"]:
             return [CanManageResources()]
+
         return [AllowAny()]
 
     def get_queryset(self):
         queryset = (
             DigitalResource.objects
-            .select_related("category", "publisher", "created_by")
-            .prefetch_related("authors")
+            .select_related(
+                "category",
+                "publisher",
+                "created_by",
+            )
+            .prefetch_related(
+                "authors",
+                "translators",
+                "collections",
+                "tags",
+            )
         )
 
-        if not can_manage_resources(self.request.user):
-            queryset = queryset.filter(
-                status=DigitalResource.Status.PUBLISHED
+        return get_accessible_resource_queryset(
+            self.request.user,
+            queryset,
+        )
+
+    def retrieve(self, request, *args, **kwargs):
+        resource = self.get_object()
+        data = self.get_serializer(resource).data
+
+        decision = download_access(request.user, resource)
+        data["access"] = {"download": decision}
+
+        if decision["allowed"]:
+            data["download_link_url"] = reverse(
+                "resource-download-link",
+                args=[resource.pk],
             )
 
-            if can_access_members_resources(self.request.user):
-                queryset = queryset.filter(
-                    access_policy__in=[
-                        DigitalResource.AccessPolicy.PUBLIC,
-                        DigitalResource.AccessPolicy.MEMBERS,
-                    ]
+        response = Response(data)
+        add_never_cache_headers(response)
+        return response
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop("partial", False)
+        serializer = None
+
+        try:
+            with transaction.atomic():
+                try:
+                    instance = (
+                        DigitalResource.objects
+                        .select_for_update()
+                        .get(pk=self.kwargs["pk"])
+                    )
+                except DigitalResource.DoesNotExist:
+                    raise Http404("Resource not found.")
+
+                if not get_accessible_resource_queryset(
+                    request.user,
+                    DigitalResource.objects.filter(pk=instance.pk),
+                ).exists():
+                    raise Http404("Resource not found.")
+
+                if instance.status == DigitalResource.Status.ARCHIVED:
+                    return Response(
+                        {
+                            "detail": "Archived resources cannot be edited.",
+                            "code": "resource_archived",
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                previous_policy = instance.access_policy
+
+                serializer = self.get_serializer(
+                    instance,
+                    data=request.data,
+                    partial=partial,
                 )
-            else:
-                queryset = queryset.filter(
-                    access_policy=DigitalResource.AccessPolicy.PUBLIC
+
+                serializer.is_valid(raise_exception=True)
+
+                try:
+                    self.perform_update(serializer)
+
+                except ValidationError as exc:
+                    if (
+                        isinstance(exc.detail, dict)
+                        and str(exc.detail.get("code")) == "version_conflict"
+                    ):
+                        return Response(
+                            exc.detail,
+                            status=status.HTTP_409_CONFLICT,
+                        )
+
+                    raise
+
+                updated_resource = serializer.instance
+
+                if updated_resource.access_policy != previous_policy:
+                    record_action(
+                        request.user,
+                        "resource.access_policy_changed",
+                        updated_resource,
+                    )
+
+        except Exception:
+            if serializer is not None:
+                serializer.cleanup_uploaded_files()
+
+            raise
+
+        # Response serialization must stay outside the cleanup try/except.
+        return Response(serializer.data)
+
+    def destroy(self, request, *args, **kwargs):
+        with transaction.atomic():
+            try:
+                instance = (
+                    DigitalResource.objects
+                    .select_for_update()
+                    .get(pk=self.kwargs["pk"])
+                )
+            except DigitalResource.DoesNotExist:
+                raise Http404("Resource not found.")
+
+            if instance.status == DigitalResource.Status.ARCHIVED:
+                return Response(
+                    {
+                        "detail": "Resource is already archived.",
+                        "code": "resource_already_archived",
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        return queryset
+            expected_version = request.data.get("version")
 
-    def delete(self, request, *args, **kwargs):
-        instance = self.get_object()
+            if expected_version is not None:
+                try:
+                    expected_version = int(expected_version)
+                except (TypeError, ValueError):
+                    return Response(
+                        {
+                            "detail": "Version must be a positive integer.",
+                            "code": "invalid_version",
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
 
-        if instance.status == DigitalResource.Status.ARCHIVED:
-            return Response(
-                {"message": "Resource is already archived."},
-                status=400,
+                if expected_version < 1:
+                    return Response(
+                        {
+                            "detail": "Version must be a positive integer.",
+                            "code": "invalid_version",
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                if expected_version != instance.version:
+                    return Response(
+                        {
+                            "detail": (
+                                "The resource has changed. "
+                                "Refresh and retry."
+                            ),
+                            "code": "version_conflict",
+                            "current_version": instance.version,
+                        },
+                        status=status.HTTP_409_CONFLICT,
+                    )
+
+            instance.status = DigitalResource.Status.ARCHIVED
+            instance.version += 1
+
+            instance.save(
+                update_fields=["status", "version"]
             )
 
-        instance.status = DigitalResource.Status.ARCHIVED
-        instance.save(update_fields=["status"])
+            record_action(
+                request.user,
+                "resource.archived",
+                instance,
+            )
 
         return Response(
-            {"message": "Resource archived successfully."},
-            status=200,
+            {
+                "message": "Resource archived successfully.",
+                "version": instance.version,
+            },
+            status=status.HTTP_200_OK,
         )
+
+
+@api_view(["POST"])
+@permission_classes([CanManageResources])
+def publish_resource(request, pk):
+    """Publish a draft after validating all required fields."""
+
+    with transaction.atomic():
+        try:
+            resource = (
+                DigitalResource.objects
+                .select_for_update()
+                .get(pk=pk)
+            )
+        except DigitalResource.DoesNotExist:
+            raise Http404("Resource not found.")
+
+        if resource.status == DigitalResource.Status.ARCHIVED:
+            return Response(
+                {
+                    "detail": "Archived resources cannot be published.",
+                    "code": "resource_archived",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if resource.status == DigitalResource.Status.PUBLISHED:
+            return Response(
+                {
+                    "detail": "Resource is already published.",
+                    "code": "resource_already_published",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        expected_version = request.data.get("version")
+
+        if expected_version is not None:
+            try:
+                expected_version = int(expected_version)
+            except (TypeError, ValueError):
+                return Response(
+                    {
+                        "detail": "Version must be a positive integer.",
+                        "code": "invalid_version",
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if expected_version < 1:
+                return Response(
+                    {
+                        "detail": "Version must be a positive integer.",
+                        "code": "invalid_version",
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            if expected_version != resource.version:
+                return Response(
+                    {
+                        "detail": (
+                            "The resource has changed. "
+                            "Refresh and retry."
+                        ),
+                        "code": "version_conflict",
+                        "current_version": resource.version,
+                    },
+                    status=status.HTTP_409_CONFLICT,
+                )
+
+        errors = {}
+
+        if not resource.title or not resource.title.strip():
+            errors["title"] = ["Title is required."]
+
+        if resource.category_id is None:
+            errors["category"] = ["Category is required."]
+
+        if not resource.language or not resource.language.strip():
+            errors["language"] = ["Language is required."]
+
+        if resource.access_policy == "inherit" and not resource.collections.exists():
+            errors["collections"] = ["برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."]
+
+        if not resource.access_policy:
+            errors["access_policy"] = ["Access policy is required."]
+
+        if not resource.file_path or not resource.file_path.name:
+            errors["file_path"] = ["A resource file is required."]
+        else:
+            try:
+                if not resource.file_path.storage.exists(
+                    resource.file_path.name
+                ):
+                    errors["file_path"] = [
+                        "The resource file does not exist in storage."
+                    ]
+            except (OSError, ValueError):
+                errors["file_path"] = [
+                    "The resource file could not be accessed."
+                ]
+
+        if not resource.file_type:
+            errors["file_type"] = ["File type is required."]
+
+        if resource.file_size is None:
+            errors["file_size"] = ["File size is required."]
+
+        if not resource.file_hash:
+            errors["file_hash"] = ["File hash is required."]
+
+        if errors:
+            return Response(
+                {
+                    "detail": "Resource cannot be published.",
+                    "code": "resource_validation_failed",
+                    "errors": errors,
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        resource.status = DigitalResource.Status.PUBLISHED
+        resource.version += 1
+
+        resource.save(
+            update_fields=["status", "version"]
+        )
+
+        record_action(
+            request.user,
+            "resource.published",
+            resource,
+        )
+
+        response_data = ResourceSerializer(
+            resource,
+            context={"request": request},
+        ).data
+
+    return Response(
+        response_data,
+        status=status.HTTP_200_OK,
+    )
 
 
 class CategoryListView(generics.ListAPIView):
@@ -187,9 +492,30 @@ class CategoryListView(generics.ListAPIView):
 
 
 class AuthorListView(generics.ListAPIView):
-    queryset = Author.objects.all().order_by("id")
     serializer_class = AuthorListSerializer
     permission_classes = [AllowAny]
+
+    def get_queryset(self):
+        queryset = Author.objects.all().order_by("id")
+
+        for role in ("is_author", "is_translator"):
+            if role in self.request.query_params:
+                value = self.request.query_params[role].lower()
+
+                if value not in ("true", "false"):
+                    raise ValidationError({
+                        "errors": {
+                            role: [
+                                "مقدار باید true یا false باشد."
+                            ]
+                        }
+                    })
+
+                queryset = queryset.filter(
+                    **{role: value == "true"}
+                )
+
+        return queryset
 
 
 class PublisherListView(generics.ListAPIView):
@@ -202,10 +528,8 @@ class PublisherListView(generics.ListAPIView):
 @permission_classes([AllowAny])
 def serve_resource_cover(request, path):
     """
-    Serve a cover image only if the requesting user can access
-    the associated resource.
-
-    Original PDF and EPUB resource files remain private.
+    Serve a cover image only if the caller can preview its resource.
+    Original PDF and EPUB files remain private.
     """
 
     if (
@@ -221,7 +545,12 @@ def serve_resource_cover(request, path):
     resource = (
         DigitalResource.objects
         .filter(cover_image=storage_path)
-        .only("id", "cover_image", "status", "access_policy")
+        .only(
+            "id",
+            "cover_image",
+            "status",
+            "access_policy",
+        )
         .first()
     )
 
@@ -240,7 +569,9 @@ def serve_resource_cover(request, path):
         resource.cover_image.name
     )
 
-    return FileResponse(
+    response = FileResponse(
         image_file,
         content_type=content_type or "application/octet-stream",
     )
+    add_never_cache_headers(response)
+    return response

@@ -6,6 +6,7 @@ db.sqlite3
 /media
 venv/
 .env
+/.sprint37/
 
 # Node & Frontend
 node_modules/

@@ -80,6 +80,12 @@ def create_sample_pdf(title):
 class Command(BaseCommand):
     help = "Create initial sample users and digital resources."
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--sprint2", action="store_true",
+            help="Include a researcher, subscription plan and restricted books for the Sprint 2 demo.",
+        )
+
     def create_user(self, username, email, role, is_admin=False):
         password = secrets.token_urlsafe(12)
 
@@ -196,6 +202,25 @@ class Command(BaseCommand):
             },
         ]
 
+        if options["sprint2"]:
+            from subscriptions.models import SubscriptionPlan
+
+            self.create_user(
+                username="seed_researcher",
+                email="seed_researcher@example.com",
+                role=User.Role.RESEARCHER,
+            )
+            SubscriptionPlan.objects.get_or_create(
+                title="Sprint 2 - 30 days", duration_days=30, price=100000,
+                download_limit=10, is_active=True,
+            )
+            for policy in (DigitalResource.AccessPolicy.MEMBERS, DigitalResource.AccessPolicy.CONFIDENTIAL):
+                sample_books.append({
+                    **sample_books[0],
+                    "title": f"Sprint 2 - {policy.value}",
+                    "policy": policy,
+                })
+
         publisher, _ = Publisher.objects.get_or_create(
             name="ناشر نمونه"
         )
@@ -234,7 +259,7 @@ class Command(BaseCommand):
                     "file_type": DigitalResource.FileType.PDF,
                     "file_size": len(pdf_content),
                     "status": DigitalResource.Status.PUBLISHED,
-                    "access_policy": DigitalResource.AccessPolicy.PUBLIC,
+                    "access_policy": book.get("policy", DigitalResource.AccessPolicy.PUBLIC),
                     "created_by": librarian1,
                 },
             )
@@ -283,5 +308,7 @@ class Command(BaseCommand):
             "\n- 1 Admin"
             "\n- 2 Librarians"
             "\n- 2 Members"
-            "\n- 5 Sample books"
+            f"\n- {len(sample_books)} Sample books"
         )
+        if options["sprint2"]:
+            self.stdout.write("- 1 Researcher\n- 1 Subscription plan")
