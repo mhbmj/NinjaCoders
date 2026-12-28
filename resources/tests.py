@@ -1,4 +1,5 @@
 
+import hashlib
 import os
 import tempfile
 from io import BytesIO, StringIO
@@ -960,6 +961,36 @@ class ResourceAPITests(APITestCase):
             resource.version,
             original_version + 1
         )
+
+    def test_librarian_can_replace_pdf_with_epub(self):
+        self.client.force_authenticate(user=self.librarian)
+        resource = self.draft_resource
+        with tempfile.TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
+            self.attach_valid_file(resource)
+            resource.refresh_from_db()
+            old_name = resource.file_path.name
+            storage = resource.file_path.storage
+            version = resource.version
+            content = create_valid_epub()
+            upload = SimpleUploadedFile("replacement.epub", content, "application/epub+zip")
+
+            with self.captureOnCommitCallbacks(execute=True):
+                response = self.client.patch(
+                    reverse("resource-detail", kwargs={"pk": resource.pk}),
+                    {"file_path": upload, "version": version},
+                    format="multipart",
+                )
+                self.assertEqual(response.status_code, 200, response.data)
+                self.assertTrue(storage.exists(old_name))
+
+            resource.refresh_from_db()
+            self.assertEqual(resource.version, version + 1)
+            self.assertEqual(resource.file_type, DigitalResource.FileType.EPUB)
+            self.assertEqual(resource.file_size, len(content))
+            self.assertEqual(resource.file_hash, hashlib.sha256(content).hexdigest())
+            with resource.file_path.open("rb") as saved:
+                self.assertEqual(saved.read(), content)
+            self.assertFalse(storage.exists(old_name))
 
     def test_replacing_file_with_another_resources_file_is_rejected(self):
         with tempfile.TemporaryDirectory() as media_root:
