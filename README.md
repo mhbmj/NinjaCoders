@@ -56,6 +56,7 @@ npm run build
 
 ## مستندات پروژه
 
+- [قرارداد پیشنهادی مطالعهٔ آنلاین PDF و EPUB](docs/Online-Reader-API.md) · [OpenAPI](docs/online-reader.openapi.json)
 - [سند نیازمندی‌ها](docs/SRS.md)
 - [نمودار مدل دادهٔ اسپرینت دوم](docs/ERD-Sprint2.png)
 - [فایل قابل ویرایش نمودار در draw.io](docs/ERD-Sprint2.drawio)

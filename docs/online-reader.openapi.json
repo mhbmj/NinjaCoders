@@ -1,0 +1,789 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "NinjaCoders | Online reader",
+    "version": "0.1.0",
+    "description": "Proposed Sprint 3 contract (#93, #94, #97). Not deployed. The details schema lists only reader-related fields. Replace localhost with the configured API origin. Use a valid JWT and the ticket returned by startReading."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000/api"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/resources/{id}/": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "get": {
+        "operationId": "getResourceAccess",
+        "summary": "Check available operations",
+        "security": [
+          {},
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Reader fields from the existing detail response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "private, no-store",
+                "required": true
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceAccess"
+                },
+                "examples": {
+                  "readOnly": {
+                    "value": {
+                      "id": 42,
+                      "title": "درآمدی بر معماری ایران",
+                      "file_type": "pdf",
+                      "file_size": 1048576,
+                      "version": 3,
+                      "access": {
+                        "online_read": {
+                          "allowed": true,
+                          "reason": "custom_permission"
+                        },
+                        "download": {
+                          "allowed": false,
+                          "reason": "permission_required"
+                        }
+                      },
+                      "online_read_url": "/api/resources/42/read/"
+                    }
+                  },
+                  "guest": {
+                    "value": {
+                      "id": 15,
+                      "access": {
+                        "online_read": {
+                          "allowed": false,
+                          "reason": "login_required"
+                        },
+                        "download": {
+                          "allowed": false,
+                          "reason": "login_required"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          }
+        }
+      }
+    },
+    "/resources/{id}/read/": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "post": {
+        "operationId": "startReading",
+        "summary": "Open a reading session",
+        "description": "No download permission needed. Send an empty body or {}. Do not retain the ticket outside this reader instance.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              },
+              "examples": {
+                "empty": {
+                  "value": {}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read ticket bound to user, resource, version and operation",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "private, no-store",
+                "required": true
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadingSession"
+                },
+                "examples": {
+                  "pdf": {
+                    "value": {
+                      "resource_id": 42,
+                      "version": 3,
+                      "file_type": "pdf",
+                      "file_size": 1048576,
+                      "content_url": "/api/resources/42/read/content/",
+                      "read_ticket": "<pdf_ticket>",
+                      "expires_in": 3600,
+                      "max_range_bytes": 262144
+                    }
+                  },
+                  "epub": {
+                    "value": {
+                      "resource_id": 73,
+                      "version": 2,
+                      "file_type": "epub",
+                      "file_size": 524288,
+                      "content_url": "/api/resources/73/read/content/",
+                      "read_ticket": "<epub_ticket>",
+                      "expires_in": 3600,
+                      "max_range_bytes": 262144
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidStart"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/resources/{id}/read/content/": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ResourceId"
+        }
+      ],
+      "get": {
+        "operationId": "getReadingRange",
+        "summary": "Read a single bounded byte range",
+        "description": "Recheck online_read on every request. The last byte is inclusive. Use the same resource ID, access token for this account and ticket from startReading.",
+        "parameters": [
+          {
+            "name": "X-Read-Ticket",
+            "in": "header",
+            "required": true,
+            "description": "read_ticket returned by startReading",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "Range",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^bytes=[0-9]+-[0-9]+$"
+            },
+            "examples": {
+              "pdf": {
+                "value": "bytes=0-65535"
+              },
+              "epub": {
+                "value": "bytes=458731-524287"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "206": {
+            "description": "Only the requested bytes. Header examples refer to PDF resource 42.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "private, no-store",
+                "required": true
+              },
+              "Content-Range": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "bytes 0-65535/1048576",
+                "required": true
+              },
+              "Content-Length": {
+                "schema": {
+                  "type": "integer"
+                },
+                "example": 65536,
+                "required": true
+              },
+              "Accept-Ranges": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "bytes",
+                "required": true
+              },
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "inline",
+                "required": true
+              },
+              "X-Content-Type-Options": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "nosniff",
+                "required": true
+              },
+              "Vary": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Authorization, X-Read-Ticket",
+                "required": true
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/epub+zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "410": {
+            "$ref": "#/components/responses/Error410"
+          },
+          "416": {
+            "$ref": "#/components/responses/Error416"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error422"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "parameters": {
+      "ResourceId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "example": 42
+      }
+    },
+    "schemas": {
+      "AccessDecision": {
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "allowed",
+          "reason"
+        ]
+      },
+      "ResourceAccess": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "file_type": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "epub",
+              null
+            ],
+            "nullable": true
+          },
+          "file_size": {
+            "type": "integer",
+            "minimum": 1,
+            "nullable": true
+          },
+          "access": {
+            "type": "object",
+            "properties": {
+              "online_read": {
+                "$ref": "#/components/schemas/AccessDecision"
+              },
+              "download": {
+                "$ref": "#/components/schemas/AccessDecision"
+              }
+            },
+            "required": [
+              "online_read",
+              "download"
+            ]
+          },
+          "online_read_url": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Present only when online_read.allowed is true. POST endpoint, not a browser navigation URL."
+          },
+          "download_link_url": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Present only when download.allowed is true."
+          }
+        },
+        "required": [
+          "id",
+          "access"
+        ]
+      },
+      "ReadingSession": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "file_type": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "epub"
+            ]
+          },
+          "file_size": {
+            "type": "integer",
+            "minimum": 1,
+            "format": "int64",
+            "description": "File size in bytes"
+          },
+          "content_url": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^/api/resources/[1-9][0-9]*/read/content/$"
+          },
+          "read_ticket": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expires_in": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Seconds from issuance"
+          },
+          "max_range_bytes": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "resource_id",
+          "version",
+          "file_type",
+          "file_size",
+          "content_url",
+          "read_ticket",
+          "expires_in",
+          "max_range_bytes"
+        ]
+      },
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      }
+    },
+    "responses": {
+      "InvalidStart": {
+        "description": "The body must be empty or {}",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "invalid": {
+                "value": {
+                  "code": "invalid_request",
+                  "detail": "بدنهٔ درخواست باید خالی باشد."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error400": {
+        "description": "Invalid request, ticket or byte range",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "invalid_range",
+                  "detail": "بازهٔ درخواست معتبر نیست."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "Authentication required",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "not_authenticated",
+                  "detail": "لطفاً وارد شوید."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Inactive account, access denied or ticket mismatch",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "permission_required",
+                  "detail": "برای مطالعهٔ این منبع مجوز اختصاصی لازم است."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Unavailable or hidden resource",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "not_found",
+                  "detail": "منبع پیدا نشد."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error410": {
+        "description": "Expired ticket or changed version",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "read_ticket_expired",
+                  "detail": "اعتبار مطالعه به پایان رسیده است."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error416": {
+        "description": "Range starts beyond EOF",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "private, no-store",
+            "required": true
+          },
+          "Content-Range": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "bytes */1048576",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "range_not_satisfiable",
+                  "detail": "بازه خارج از فایل است."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error422": {
+        "description": "Unreadable file",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "unreadable_file",
+                  "detail": "باز کردن فایل ممکن نیست."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "Request limit exceeded",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "throttled",
+                  "detail": "کمی بعد دوباره تلاش کنید."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "Storage temporarily unavailable",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string"
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "storage_unavailable",
+                  "detail": "دریافت فایل موقتاً ممکن نیست."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
