@@ -4,16 +4,17 @@ from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
+from django.db import IntegrityError, transaction
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from audit.models import AuditLog
-from resources.models import Category, DigitalResource, Publisher
+from resources.models import Category, Collection, DigitalResource, Publisher
 
 from .models import CustomPermission
-from .services import DOWNLOAD, can_access
+from .services import DOWNLOAD, PREVIEW, accessible_resources, can_access
 
 User = get_user_model()
 PASSWORD = "Zq7!rT4mWx"
@@ -231,6 +232,128 @@ class PermissionApiAccessTests(PermissionApiBase):
         self.assertEqual(self.grant().status_code, 403)
         self.assertEqual(self.revoke(existing.pk).status_code, 403)
         self.assert_nothing_changed(permissions=1)
+
+
+class GroupListTests(PermissionApiBase):
+    def test_group_picker_returns_only_ids_and_names_in_stable_order(self):
+        Group.objects.create(name="Zeta")
+        first = Group.objects.create(name="Alpha")
+        response = self.client.get("/api/admin/groups/", {"page_size": 1})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 2)
+        self.assertTrue(response.data["next"])
+        self.assertEqual(response.data["results"], [{"id": first.pk, "name": first.name}])
+
+    def test_only_active_admins_can_list_groups(self):
+        url = reverse("admin-group-list")
+        self.client.credentials()
+        self.assertEqual(self.client.get(url).status_code, 401)
+        for user in (self.member, self.librarian, make_user("blocked", "ADMIN", "blocked")):
+            use_token(self.client, user)
+            self.assertEqual(self.client.get(url).status_code, 403)
+
+
+class PermissionWindowTests(PermissionApiBase):
+    def test_scheduled_grants_can_be_adjacent_or_separated_in_either_order(self):
+        now = timezone.now()
+        dates = [(now + timedelta(days=i)).isoformat() for i in range(7)]
+        for start, end in [(2, 3), (0, 2), (3, 4), (5, 6)]:
+            response = self.grant(start_date=dates[start], end_date=dates[end])
+            self.assertEqual(response.status_code, 201)
+        self.assertEqual(self.grant(start_date=dates[6]).status_code, 201)
+
+    def test_overlap_including_open_ended_grant_is_rejected(self):
+        dates = [(timezone.now() + timedelta(days=i)).isoformat() for i in range(6)]
+        self.assertEqual(self.grant(start_date=dates[2], end_date=dates[4]).status_code, 201)
+        for start, end in [(1, 3), (3, 5), (1, 5), (2, 3), (1, None)]:
+            response = self.grant(start_date=dates[start], end_date=dates[end] if end else None)
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.data["code"], "duplicate_permission")
+        self.assertEqual(AuditLog.objects.count(), 1)
+
+
+class CollectionPermissionTests(PermissionApiBase):
+    def setUp(self):
+        super().setUp()
+        self.collection = Collection.objects.create(title="Special", created_by=self.admin)
+        self.collection.resources.add(self.resource)
+        self.target = {"resource_id": None, "collection_id": self.collection.pk}
+
+    def test_exactly_one_target_and_existing_collection_required(self):
+        for data in ({"resource_id": None}, {"collection_id": self.collection.pk}):
+            self.assertEqual(self.grant(**data).status_code, 400)
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                CustomPermission.objects.create(
+                    user=self.member, permission_type=DOWNLOAD,
+                    resource_id=data.get("resource_id", self.resource.pk),
+                    collection_id=data.get("collection_id"),
+                )
+        response = self.grant(resource_id=None, collection_id=999999)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.data["code"], "collection_not_found")
+        self.assert_nothing_changed()
+
+    def test_grant_filter_and_revoke_with_collection_only_payload(self):
+        response = self.client.post(reverse("admin-permission-create"), {
+            "collection_id": self.collection.pk, "user_id": self.member.pk,
+            "permission_type": "view_metadata",
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertIsNone(response.data["resource"])
+        self.assertEqual(response.data["collection"], {"id": self.collection.pk, "title": "Special"})
+        self.assertEqual(self.grant(permission_type="view_metadata").status_code, 201)
+        url = reverse("admin-permission-list")
+        filtered = self.client.get(url, {"collection_id": self.collection.pk})
+        self.assertEqual(filtered.data["results"], [response.data])
+        self.assertEqual(self.client.get(url, {"collection_id": -1}).status_code, 400)
+        self.assertEqual(self.revoke(response.data["id"]).status_code, 200)
+        self.assertTrue(can_access(self.member, self.resource, "view_metadata"))
+
+    def test_group_grant_follows_membership_and_revocation(self):
+        group = Group.objects.create(name="Readers")
+        group.user_set.add(self.member)
+        args = dict(self.target, user_id=None, group_id=group.pk)
+        result = self.grant(**args)
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(self.grant(**args).status_code, 409)
+        self.assertFalse(can_access(self.other, self.resource, DOWNLOAD))
+        self.assertFalse(can_access(self.member, self.resource, PREVIEW))
+        self.assertFalse(can_access(self.member, self.make_resource(), DOWNLOAD))
+        self.assertTrue(can_access(self.member, self.resource, DOWNLOAD))
+        self.collection.resources.remove(self.resource)
+        self.assertFalse(can_access(self.member, self.resource, DOWNLOAD))
+        self.collection.resources.add(self.resource)
+        self.assertEqual(self.revoke(result.data["id"]).status_code, 200)
+        self.assertFalse(can_access(self.member, self.resource, DOWNLOAD))
+
+    def test_list_and_detail_agree_without_duplicate_or_unpublished_results(self):
+        self.collection.resources.add(self.make_resource(status="draft"), self.make_resource(status="archived"))
+        other = Collection.objects.create(title="Other", created_by=self.admin)
+        other.resources.add(self.resource)
+        grants = [
+            self.grant(resource_id=None, collection_id=c.pk, permission_type="view_metadata")
+            for c in (self.collection, other)
+        ]
+        detail = reverse("resource-detail", kwargs={"pk": self.resource.pk})
+        for index in range(3):
+            use_token(self.client, self.member)
+            result = self.client.get(reverse("resource-list-create"))
+            self.assertEqual(result.data["count"], 1 if index < 2 else 0)
+            self.assertEqual(self.client.get(detail).status_code, 200 if index < 2 else 404)
+            if index < 2:
+                use_token(self.client, self.admin)
+                self.assertEqual(self.revoke(grants[index].data["id"]).status_code, 200)
+
+    def test_scheduled_and_expired_collection_grants_are_ineffective(self):
+        now = timezone.now()
+        for offset in (-3, 1):
+            result = self.grant(
+                **self.target, start_date=(now + timedelta(days=offset)).isoformat(),
+                end_date=(now + timedelta(days=offset + 1)).isoformat(),
+            )
+            self.assertEqual(result.status_code, 201)
+        self.assertFalse(can_access(self.member, self.resource, DOWNLOAD))
+        self.assertFalse(accessible_resources(self.member, DigitalResource.objects.all(), DOWNLOAD).exists())
 
 
 class ListPermissionTests(PermissionApiBase):

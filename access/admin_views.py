@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from accounts.permissions import IsAdminUser
 from audit.models import record_action
-from resources.models import DigitalResource
+from resources.models import Collection, DigitalResource
 
 from .admin_serializers import AdminPermissionSerializer, PermissionGrantSerializer
 from .models import CustomPermission
@@ -62,6 +62,16 @@ def _bool_filter(params, name):
     raise PermissionApiError(400, "invalid_filter", f"مقدار {name} نامعتبر است.")
 
 
+class AdminGroupListView(APIView):
+    permission_classes = [IsAuthenticated, IsAdminUser]
+
+    def get(self, request):
+        groups = Group.objects.order_by("name", "id").values("id", "name")
+        paginator = AdminPermissionPagination()
+        page = paginator.paginate_queryset(groups, request, view=self)
+        return paginator.get_paginated_response(page)
+
+
 class AdminPermissionListCreateView(APIView):
     permission_classes = [IsAuthenticated, IsAdminUser]
 
@@ -71,6 +81,7 @@ class AdminPermissionListCreateView(APIView):
             user_id = _positive_int_filter(params, "user_id")
             group_id = _positive_int_filter(params, "group_id")
             resource_id = _positive_int_filter(params, "resource_id")
+            collection_id = _positive_int_filter(params, "collection_id")
             is_active = _bool_filter(params, "is_active")
             permission_type = params.get("permission_type") or None
             if permission_type and permission_type not in CustomPermission.PermissionType.values:
@@ -81,7 +92,7 @@ class AdminPermissionListCreateView(APIView):
             return error_response(error)
 
         queryset = CustomPermission.objects.select_related(
-            "user", "group", "resource", "granted_by"
+            "user", "group", "resource", "collection", "granted_by"
         ).order_by("-created_at", "-id")
         if user_id is not None:
             queryset = queryset.filter(user_id=user_id)
@@ -89,6 +100,8 @@ class AdminPermissionListCreateView(APIView):
             queryset = queryset.filter(group_id=group_id)
         if resource_id is not None:
             queryset = queryset.filter(resource_id=resource_id)
+        if collection_id is not None:
+            queryset = queryset.filter(collection_id=collection_id)
         if permission_type:
             queryset = queryset.filter(permission_type=permission_type)
         if is_active is not None:
@@ -114,13 +127,21 @@ class AdminPermissionListCreateView(APIView):
 
         try:
             with transaction.atomic():
-                # قفل منبع، اعطای هم‌زمان مجوز تکراری برای یک منبع را پشت‌سرهم می‌کند
-                try:
-                    resource = DigitalResource.objects.select_for_update().get(
-                        pk=data["resource_id"]
-                    )
-                except DigitalResource.DoesNotExist:
-                    raise PermissionApiError(404, "resource_not_found", "منبع پیدا نشد.")
+                # Serialize grants on the target, even when it has no permissions yet.
+                if data.get("collection_id") is not None:
+                    try:
+                        target = {"collection": Collection.objects.select_for_update().get(
+                            pk=data["collection_id"]
+                        )}
+                    except Collection.DoesNotExist:
+                        raise PermissionApiError(404, "collection_not_found", "مجموعه پیدا نشد.")
+                else:
+                    try:
+                        target = {"resource": DigitalResource.objects.select_for_update().get(
+                            pk=data["resource_id"]
+                        )}
+                    except DigitalResource.DoesNotExist:
+                        raise PermissionApiError(404, "resource_not_found", "منبع پیدا نشد.")
 
                 user = group = None
                 if data.get("user_id") is not None:
@@ -134,27 +155,28 @@ class AdminPermissionListCreateView(APIView):
                     except Group.DoesNotExist:
                         raise PermissionApiError(404, "group_not_found", "گروه پیدا نشد.")
 
-                now = timezone.now()
+                # Half-open intervals [start, end) allow consecutive grants.
                 duplicates = CustomPermission.objects.filter(
-                    resource=resource,
+                    **target,
+                    user=user,
+                    group=group,
                     permission_type=data["permission_type"],
                     is_active=True,
                     revoked_at__isnull=True,
-                ).filter(Q(end_date__isnull=True) | Q(end_date__gt=now))
-                duplicates = (
-                    duplicates.filter(user=user) if user else duplicates.filter(group=group)
-                )
+                ).filter(Q(end_date__isnull=True) | Q(end_date__gt=data["start_date"]))
+                if data["end_date"] is not None:
+                    duplicates = duplicates.filter(start_date__lt=data["end_date"])
                 if duplicates.exists():
                     raise PermissionApiError(
                         409,
                         "duplicate_permission",
-                        "برای همین دریافت‌کننده، منبع و عملیات مجوز فعال وجود دارد.",
+                        "بازهٔ اعتبار با مجوز دیگری برای همین دریافت‌کننده، هدف و عملیات هم‌پوشانی دارد.",
                     )
 
                 permission = CustomPermission.objects.create(
                     user=user,
                     group=group,
-                    resource=resource,
+                    **target,
                     permission_type=data["permission_type"],
                     start_date=data["start_date"],
                     end_date=data["end_date"],

@@ -28,6 +28,7 @@ class CustomPermissionAdmin(AuditedDeletionMixin, admin.ModelAdmin):
         "user",
         "group",
         "resource",
+        "collection",
         "permission_type",
         "start_date",
         "end_date",
@@ -35,4 +36,4 @@ class CustomPermissionAdmin(AuditedDeletionMixin, admin.ModelAdmin):
         "revoked_at",
     )
     list_filter = ("permission_type", "is_active")
-    search_fields = ("user__username", "resource__title")
+    search_fields = ("user__username", "group__name", "resource__title", "collection__title")

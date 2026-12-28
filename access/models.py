@@ -6,7 +6,7 @@ from django.utils import timezone
 
 class CustomPermission(models.Model):
     """
-    مجوز اختصاصی برای یک کاربر یا یک گروه روی یک منبع.
+    مجوز اختصاصی برای یک کاربر یا یک گروه روی یک منبع یا مجموعه.
     هر نوع عملیات جداگانه مجوز می‌گیرد؛ مثلاً مجوز download شامل online_read نیست.
     """
 
@@ -32,6 +32,15 @@ class CustomPermission(models.Model):
     )
     resource = models.ForeignKey(
         "resources.DigitalResource",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="custom_permissions",
+    )
+    collection = models.ForeignKey(
+        "resources.Collection",
+        null=True,
+        blank=True,
         on_delete=models.CASCADE,
         related_name="custom_permissions",
     )
@@ -55,6 +64,13 @@ class CustomPermission(models.Model):
         db_table = "custom_permissions"
         ordering = ["-created_at", "-id"]
         constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(resource__isnull=False, collection__isnull=True)
+                    | Q(resource__isnull=True, collection__isnull=False)
+                ),
+                name="custom_permission_exactly_one_target",
+            ),
             models.CheckConstraint(
                 condition=(
                     Q(user__isnull=False, group__isnull=True)
@@ -81,4 +97,5 @@ class CustomPermission(models.Model):
 
     def __str__(self):
         subject = self.user or self.group
-        return f"{subject} - {self.permission_type} - resource {self.resource_id}"
+        target = f"resource {self.resource_id}" if self.resource_id else f"collection {self.collection_id}"
+        return f"{subject} - {self.permission_type} - {target}"
