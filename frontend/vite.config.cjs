@@ -7,6 +7,10 @@ module.exports = defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
+    // Only Django's opt-in integration run needs a live, same-origin API.
+    ...(process.env.SPRINT2_URL && {
+      environmentOptions: { jsdom: { url: process.env.SPRINT2_URL } },
+    }),
     setupFiles: './src/test/setup.js',
   },
 })
