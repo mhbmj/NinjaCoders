@@ -58,6 +58,7 @@ npm run build
 
 - [قرارداد پیشنهادی مطالعهٔ آنلاین PDF و EPUB](docs/Online-Reader-API.md) · [OpenAPI](docs/online-reader.openapi.json)
 - [قرارداد پیشنهادی وضعیت پردازش فایل و اجرای مجدد استخراج متن](docs/File-Processing-API.md) · [OpenAPI](docs/file-processing.openapi.json)
+- [قرارداد پیشنهادی آمار مدیریتی، منابع پرمراجعه و ممیزی](docs/Admin-Reports-API.md) · [OpenAPI](docs/admin-reports.openapi.json)
 - [سند نیازمندی‌ها](docs/SRS.md)
 - [نمودار مدل دادهٔ اسپرینت دوم](docs/ERD-Sprint2.png)
 - [فایل قابل ویرایش نمودار در draw.io](docs/ERD-Sprint2.drawio)
