@@ -1,0 +1,1032 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "NinjaCoders | Admin reports and resource views",
+    "version": "0.1.0",
+    "description": "Proposed Sprint 3 contract (#93, #96, #99). Read-only reports require active ADMIN accounts. Date boundaries include both local calendar days in Asia/Tehran. View recording is separate and checks resource visibility."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000/api"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/admin/reports/summary/": {
+      "get": {
+        "operationId": "getAdminSummary",
+        "summary": "Current inventory and selected period activity",
+        "description": "Dates affect period only. Visitors count distinct non-null user IDs for VIEW_PAGE. Counters represent separate events, not a single engagement score.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DateFrom"
+          },
+          {
+            "$ref": "#/components/parameters/DateTo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current totals and period counters",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Summary"
+                },
+                "examples": {
+                  "summary": {
+                    "value": {
+                      "generated_at": "2026-12-31T10:00:00Z",
+                      "current": {
+                        "users_total": 124,
+                        "users_active": 117,
+                        "resources_total": 60,
+                        "by_status": {
+                          "draft": 8,
+                          "published": 49,
+                          "archived": 3
+                        }
+                      },
+                      "period": {
+                        "date_from": "2026-12-28",
+                        "date_to": "2026-12-30",
+                        "timezone": "Asia/Tehran",
+                        "users_registered": 4,
+                        "resources_created": 2,
+                        "unique_authenticated_visitors": 8,
+                        "page_views": 15,
+                        "reading_starts": 6,
+                        "successful_downloads": 3
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/reports/popular-resources/": {
+      "get": {
+        "operationId": "listPopularResources",
+        "summary": "Rank resources by a single activity metric",
+        "description": "One row per resource with activity in the period, including later archives. Break ties by ascending resource_id. Count after aggregation, then paginate.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DateFrom"
+          },
+          {
+            "$ref": "#/components/parameters/DateTo"
+          },
+          {
+            "name": "ordering",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "page_views",
+                "-page_views",
+                "reading_starts",
+                "-reading_starts",
+                "successful_downloads",
+                "-successful_downloads"
+              ],
+              "default": "-page_views"
+            },
+            "example": "-page_views",
+            "description": "Prefix with - for descending order."
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ranked resources",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourcePage"
+                },
+                "examples": {
+                  "popular": {
+                    "value": {
+                      "count": 2,
+                      "next": null,
+                      "previous": null,
+                      "results": [
+                        {
+                          "resource_id": 42,
+                          "title": "درآمدی بر معماری ایران",
+                          "page_views": 9,
+                          "reading_starts": 2,
+                          "successful_downloads": 1
+                        },
+                        {
+                          "resource_id": 73,
+                          "title": "تاریخ شهرهای ایران",
+                          "page_views": 6,
+                          "reading_starts": 4,
+                          "successful_downloads": 2
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "value": {
+                      "count": 0,
+                      "next": null,
+                      "previous": null,
+                      "results": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/admin/audit-logs/": {
+      "get": {
+        "operationId": "listAuditLogs",
+        "summary": "Filter read-only administrative history",
+        "description": "All filters combine with AND. Use the same ordering direction for created_at and the unique id tie-breaker.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DateFrom"
+          },
+          {
+            "$ref": "#/components/parameters/DateTo"
+          },
+          {
+            "name": "actor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 7,
+            "description": "ID of the actor, not the target."
+          },
+          {
+            "name": "action_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 50
+            },
+            "example": "resource.archived",
+            "description": "Exact stored action code."
+          },
+          {
+            "name": "ordering",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "created_at",
+                "-created_at"
+              ],
+              "default": "-created_at"
+            },
+            "example": "-created_at",
+            "description": "Prefix with - for descending order."
+          },
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Matching records only",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                },
+                "examples": {
+                  "audit": {
+                    "value": {
+                      "count": 1,
+                      "next": null,
+                      "previous": null,
+                      "results": [
+                        {
+                          "id": 901,
+                          "actor_id": 7,
+                          "action_type": "resource.archived",
+                          "target_entity": "digital_resources",
+                          "target_id": 18,
+                          "result": "success",
+                          "created_at": "2026-12-29T11:24:00Z"
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "value": {
+                      "count": 0,
+                      "next": null,
+                      "previous": null,
+                      "results": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    },
+    "/resources/{id}/views/": {
+      "post": {
+        "operationId": "recordResourceView",
+        "summary": "Record one detail-page display",
+        "description": "Send only after a published resource is displayed. The server verifies VIEW_METADATA on every request. Reuse the same key for retries. Anonymous viewers can only report public pages. No read or download event can be submitted.",
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            },
+            "example": 42,
+            "description": "Resource ID"
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "42f0eb48-42f3-4ea6-98a4-378b3597b953",
+            "description": "New UUID per independent display. Scope to actor or guest, resource and action."
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded or already counted, no body.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": "private, no-store"
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": "private, no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrors"
+                },
+                "examples": {
+                  "invalidKey": {
+                    "value": {
+                      "errors": {
+                        "idempotency_key": [
+                          "شناسهٔ معتبر UUID الزامی است."
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "405": {
+            "$ref": "#/components/responses/Error405"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "parameters": {
+      "DateFrom": {
+        "name": "date_from",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "example": "2026-12-28",
+        "description": "First local day, inclusive."
+      },
+      "DateTo": {
+        "name": "date_to",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "date"
+        },
+        "example": "2026-12-30",
+        "description": "Last local day, inclusive. Cannot precede date_from."
+      },
+      "Page": {
+        "name": "page",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 1
+        },
+        "example": 1,
+        "description": "One-based page number."
+      },
+      "PageSize": {
+        "name": "page_size",
+        "in": "query",
+        "required": false,
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 20
+        },
+        "example": 20,
+        "description": "Values above 100 are capped at 100."
+      }
+    },
+    "schemas": {
+      "Summary": {
+        "type": "object",
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "current": {
+            "type": "object",
+            "properties": {
+              "users_total": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "users_active": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "resources_total": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "by_status": {
+                "type": "object",
+                "properties": {
+                  "draft": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  },
+                  "published": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  },
+                  "archived": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "draft",
+                  "published",
+                  "archived"
+                ]
+              }
+            },
+            "required": [
+              "users_total",
+              "users_active",
+              "resources_total",
+              "by_status"
+            ]
+          },
+          "period": {
+            "type": "object",
+            "properties": {
+              "date_from": {
+                "type": "string",
+                "format": "date"
+              },
+              "date_to": {
+                "type": "string",
+                "format": "date"
+              },
+              "timezone": {
+                "type": "string",
+                "enum": [
+                  "Asia/Tehran"
+                ]
+              },
+              "users_registered": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "resources_created": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "unique_authenticated_visitors": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "page_views": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "reading_starts": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              },
+              "successful_downloads": {
+                "type": "integer",
+                "format": "int64",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "date_from",
+              "date_to",
+              "timezone",
+              "users_registered",
+              "resources_created",
+              "unique_authenticated_visitors",
+              "page_views",
+              "reading_starts",
+              "successful_downloads"
+            ]
+          }
+        },
+        "required": [
+          "generated_at",
+          "current",
+          "period"
+        ]
+      },
+      "ResourceUsage": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "page_views": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "reading_starts": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "successful_downloads": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "resource_id",
+          "title",
+          "page_views",
+          "reading_starts",
+          "successful_downloads"
+        ]
+      },
+      "ResourcePage": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "next": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "previous": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResourceUsage"
+            }
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ]
+      },
+      "AuditEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "actor_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "action_type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "target_entity": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "target_id": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "result": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "actor_id",
+          "action_type",
+          "target_entity",
+          "target_id",
+          "result",
+          "created_at"
+        ],
+        "additionalProperties": false
+      },
+      "AuditPage": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "next": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "previous": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            }
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "FieldErrors": {
+        "type": "object",
+        "properties": {
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "required": [
+          "errors"
+        ]
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "Invalid parameters",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "private, no-store"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/FieldErrors"
+            },
+            "examples": {
+              "invalidDate": {
+                "value": {
+                  "errors": {
+                    "date_to": [
+                      "تاریخ پایان نباید قبل از تاریخ شروع باشد."
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "not_authenticated",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "private, no-store"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "not_authenticated",
+                  "detail": "ورود به حساب لازم است."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Access denied",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "private, no-store"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "denied": {
+                "value": {
+                  "code": "permission_denied",
+                  "detail": "اجازهٔ مشاهدهٔ گزارش‌های مدیریتی را ندارید."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "not_found",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "private, no-store"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "not_found",
+                  "detail": "موردی پیدا نشد."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error405": {
+        "description": "method_not_allowed",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "private, no-store"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "method_not_allowed",
+                  "detail": "این روش درخواست مجاز نیست."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "throttled",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "private, no-store"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "throttled",
+                  "detail": "کمی بعد دوباره تلاش کنید."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "service_unavailable",
+        "headers": {
+          "Cache-Control": {
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "private, no-store"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "error": {
+                "value": {
+                  "code": "service_unavailable",
+                  "detail": "سرویس موقتاً در دسترس نیست."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
