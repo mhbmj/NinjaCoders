@@ -154,7 +154,7 @@ describe('تست‌های جامع فرم ورود (Login Component)', () => {
       })
     })
 
-    it('ورود ناموفق (رمز یا کاربر اشتباه): خطای سرور را نمایش داده و فیلدها هایلایت می‌شوند', async () => {
+    it('ورود ناموفق (رمز یا کاربر اشتباه): یک پیام کلی نشان می‌دهد و فیلدها را قرمز نمی‌کند', async () => {
       mockLogin.mockResolvedValueOnce({ success: false, error: 'نام کاربری یا رمز عبور نادرست است.' })
       const { usernameInput, passwordInput, submitButton } = renderComponent()
 
@@ -166,8 +166,9 @@ describe('تست‌های جامع فرم ورود (Login Component)', () => {
         expect(mockLogin).toHaveBeenCalledWith('wrong_user', 'wrong_pass')
       })
 
-      const errorMessages = await screen.findAllByText('نام کاربری یا رمز عبور نادرست است.')
-      expect(errorMessages.length).toBeGreaterThan(0)
+      expect(await screen.findByRole('alert')).toHaveTextContent('نام کاربری، ایمیل یا رمز عبور نادرست است.')
+      expect(usernameInput).not.toHaveClass('border-rose-500')
+      expect(passwordInput).not.toHaveClass('border-rose-500')
     })
 
     it('در حین فراخوانی API لاگین، دکمه غیرفعال شده تا از ارسال تکراری جلوگیری شود', async () => {

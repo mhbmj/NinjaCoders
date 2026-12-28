@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { BookOpen, Eye, EyeOff, LogIn, Lock, User, AlertCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
@@ -9,14 +9,17 @@ const Login = () => {
     password: '',
   })
   const [fieldErrors, setFieldErrors] = useState({})
+  const [loginError, setLoginError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
 
   const { login } = useAuth()
   const navigate = useNavigate()
+  const { state } = useLocation()
 
   const handleChange = (e) => {
     const { name, value } = e.target
+    setLoginError('')
     setFormData((prev) => ({
       ...prev,
       [name]: value,
@@ -43,6 +46,7 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    setLoginError('')
 
     const clientErrors = validateForm()
     if (Object.keys(clientErrors).length > 0) {
@@ -55,12 +59,9 @@ const Login = () => {
     setIsLoading(false)
 
     if (result.success) {
-      navigate('/')
+      navigate(state?.from === '/subscriptions' ? '/subscriptions' : '/')
     } else {
-      setFieldErrors({
-        username: 'نام کاربری یا رمز عبور نادرست است.',
-        password: 'نام کاربری یا رمز عبور نادرست است.',
-      })
+      setLoginError('نام کاربری، ایمیل یا رمز عبور نادرست است.')
     }
   }
 
@@ -171,7 +172,11 @@ const Login = () => {
               )}
             </div>
 
-            {/* Submit Button */}
+            {loginError && (
+              <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+                {loginError}
+              </p>
+            )}
             <button
               type="submit"
               disabled={isLoading}

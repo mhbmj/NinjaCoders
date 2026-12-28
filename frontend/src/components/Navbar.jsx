@@ -52,22 +52,24 @@ export default function Navbar() {
           <button type="button" className={iconButton} onClick={toggleTheme} aria-label={isDark ? 'تغییر به تم روشن' : 'تغییر به تم تاریک'}>
             {isDark ? <Sun size={20} /> : <Moon size={20} />}
           </button>
-          <button type="button" ref={trigger} className={`${iconButton} md:hidden`} aria-expanded={open} aria-controls="library-navigation" aria-label={open ? 'بستن منو' : 'باز کردن منو'} onClick={() => setOpen(!open)}>
+          <button type="button" ref={trigger} className={`${iconButton} xl:hidden`} aria-expanded={open} aria-controls="library-navigation" aria-label={open ? 'بستن منو' : 'باز کردن منو'} onClick={() => setOpen(!open)}>
             {open ? <X size={21} /> : <Menu size={21} />}
           </button>
         </div>
 
-        <nav id="library-navigation" aria-label="ناوبری اصلی" className={`${open ? 'flex' : 'hidden'} absolute inset-x-0 top-full mt-2 flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900 md:static md:mt-0 md:flex md:flex-row md:items-center md:rounded-none md:border-0 md:border-s md:border-solid md:border-slate-200 md:bg-transparent md:p-0 md:ps-2 md:shadow-none`}>
+        <nav id="library-navigation" aria-label="ناوبری اصلی" className={`${open ? 'flex' : 'hidden'} absolute inset-x-0 top-full mt-2 flex-col gap-1 rounded-2xl border border-slate-200 bg-white p-2 shadow-lg dark:border-slate-700 dark:bg-slate-900 xl:static xl:mt-0 xl:flex xl:flex-row xl:items-center xl:rounded-none xl:border-0 xl:border-s xl:border-solid xl:border-slate-200 xl:bg-transparent xl:p-0 xl:ps-2 xl:shadow-none`}>
           {isAuthenticated && (
-            <div className="flex min-w-0 items-center gap-2 border-b border-slate-200 px-3 py-2.5 dark:border-slate-700 md:border-0 md:px-1">
+            <div className="flex min-w-0 items-center gap-2 border-b border-slate-200 px-3 py-2.5 dark:border-slate-700 xl:border-0 xl:px-1">
               <bdi className="max-w-40 truncate text-sm font-semibold">{name}</bdi>
               <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-1 text-xs text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200">{roles[role] || 'عضو عادی'}</span>
             </div>
           )}
-          <Link to="/" className={action}><Library size={18} />کاتالوگ منابع</Link>
+          <Link to="/resources" className={action}><Library size={18} />کاتالوگ منابع</Link>
+          <Link to="/subscriptions" className={action}>{isAuthenticated ? 'اشتراک من' : 'طرح‌های اشتراک'}</Link>
           {isAuthenticated ? (
             <>
               {isLibrarian && <Link to="/create-resource" className={action}><Plus size={18} />افزودن منبع</Link>}
+              {isLibrarian && <Link to="/dashboard" className={action}>{role === 'ADMIN' ? 'پنل مدیر' : 'پنل کتابدار'}</Link>}
               <button type="button" className={action} onClick={() => { logout(); setOpen(false); navigate('/login') }}><LogOut size={18} />خروج از حساب</button>
             </>
           ) : (

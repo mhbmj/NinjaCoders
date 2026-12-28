@@ -1,3 +1,4 @@
+import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -247,9 +248,9 @@ const ForgotPassword = () => {
                   <input
                     type="text"
                     name="otpCode"
-                    value={otpCode}
+                    value={toPersianDigits(otpCode)}
                     onChange={(e) => {
-                      setOtpCode(e.target.value)
+                      setOtpCode(toAsciiDigits(e.target.value))
                       if (fieldErrors.otpCode) setFieldErrors((prev) => ({ ...prev, otpCode: '' }))
                     }}
                     dir="ltr"

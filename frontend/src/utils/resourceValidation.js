@@ -65,8 +65,8 @@ export const getExtension = (fileName = '') => {
 
 /** حجم بایت را به رشته خوانا تبدیل می‌کند. */
 export const formatFileSize = (bytes) => {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB'
-  const units = ['B', 'KB', 'MB', 'GB']
+  if (!Number.isFinite(bytes) || bytes <= 0) return '۰ کیلوبایت'
+  const units = ['بایت', 'کیلوبایت', 'مگابایت', 'گیگابایت']
   let value = bytes
   let unitIndex = 0
   while (value >= 1024 && unitIndex < units.length - 1) {
@@ -74,7 +74,7 @@ export const formatFileSize = (bytes) => {
     unitIndex += 1
   }
   const rounded = value >= 10 || unitIndex === 0 ? Math.round(value) : Math.round(value * 10) / 10
-  return `${rounded} ${units[unitIndex]}`
+  return `${new Intl.NumberFormat('fa-IR', { useGrouping: false }).format(rounded)} ${units[unitIndex]}`
 }
 
 /** رشته نویسندگان را بر اساس کاما فارسی/لاتین (و خط جدید) به آرایه تمیزشده تبدیل می‌کند. */

@@ -2,6 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+@media (prefers-reduced-motion: no-preference) {
+  .catalog-panel { animation: catalog-expand 180ms ease-out; }
+  .catalog-drawer[open] { animation: catalog-slide 220ms ease-out; }
+}
+
+@keyframes catalog-expand {
+  from { opacity: 0; transform: translateY(-0.75rem); }
+}
+
+@keyframes catalog-slide {
+  from { transform: translateX(100%); }
+}
+
 @layer base {
   body {
     font-family: 'Vazirmatn', sans-serif;
