@@ -1,3 +1,5 @@
+import LoadingDots from '../components/LoadingDots'
+import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -205,7 +207,7 @@ const ForgotPassword = () => {
                 className="w-full py-3.5 mt-2 rounded-xl glass-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 text-sm font-bold shadow-lg shadow-blue-500/25"
               >
                 {isLoading ? (
-                  <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <><LoadingDots inline /><span className="sr-only">در حال پردازش…</span></>
                 ) : (
                   <span>ارسال کد تایید</span>
                 )}
@@ -247,9 +249,9 @@ const ForgotPassword = () => {
                   <input
                     type="text"
                     name="otpCode"
-                    value={otpCode}
+                    value={toPersianDigits(otpCode)}
                     onChange={(e) => {
-                      setOtpCode(e.target.value)
+                      setOtpCode(toAsciiDigits(e.target.value))
                       if (fieldErrors.otpCode) setFieldErrors((prev) => ({ ...prev, otpCode: '' }))
                     }}
                     dir="ltr"
@@ -363,7 +365,7 @@ const ForgotPassword = () => {
                 className="w-full py-3.5 mt-4 glass-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 text-sm font-bold shadow-lg shadow-blue-500/25"
               >
                 {isLoading ? (
-                  <span className="inline-block w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <><LoadingDots inline /><span className="sr-only">در حال پردازش…</span></>
                 ) : (
                   <span>تنظیم رمز عبور جدید و ورود</span>
                 )}

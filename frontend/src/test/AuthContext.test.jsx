@@ -2,6 +2,7 @@ import React from 'react'
 import { renderHook, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { AuthProvider, useAuth } from '../context/AuthContext'
+import toast from 'react-hot-toast'
 import axiosClient from '../api/axiosClient'
 
 vi.mock('../api/axiosClient', () => ({
@@ -101,4 +102,13 @@ describe('تست‌های جامع AuthContext و مدیریت توکن‌ها �
     expect(result.current.user).toBeNull()
     expect(result.current.isAuthenticated).toBe(false)
   })
+})
+
+it('keeps login errors inline and hides the server detail', async () => {
+  localStorage.clear()
+  axiosClient.post.mockRejectedValueOnce({ response: { status: 401, data: { detail: 'Invalid credentials' } } })
+  const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider })
+  const response = await result.current.login('reader', 'wrong')
+  expect(response.message).toMatch(/نادرست/)
+  expect(toast.error).not.toHaveBeenCalled()
 })

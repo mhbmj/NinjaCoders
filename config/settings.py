@@ -33,8 +33,11 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework_simplejwt.token_blacklist",
 
+    "audit",
     "accounts",
     "resources",
+    "subscriptions",
+    "access",
 ]
 
 MIDDLEWARE = [
@@ -122,6 +125,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "accounts.authentication.ActiveAccountJWTAuthentication",
     ),
+    "EXCEPTION_HANDLER": "accounts.exceptions.api_exception_handler",
 }
 
 # JWT
@@ -131,3 +135,7 @@ SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": False,
     "BLACKLIST_AFTER_ROTATION": True,
 }
+
+from corsheaders.defaults import default_headers
+
+CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key")

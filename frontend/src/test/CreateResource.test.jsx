@@ -16,6 +16,7 @@ import {
 import CreateResource from '../pages/CreateResource'
 import ProtectedRoute from '../components/ProtectedRoute'
 import { useAuth } from '../context/AuthContext'
+import toast from 'react-hot-toast'
 import axiosClient from '../api/axiosClient'
 
 const navigateMock = vi.fn()
@@ -79,7 +80,10 @@ beforeEach(() => {
   axiosClient.get.mockImplementation(async path => ({
     data: {
       '/categories/': [{ id: 1, title: 'کتاب' }],
-      '/authors/': [{ id: 5, name: 'احمد کسروی' }],
+      '/authors/?is_author=true': [{ id: 5, name: 'احمد کسروی' }, { id: 7, name: 'فرد مشترک' }],
+      '/authors/?is_translator=true': [{ id: 6, name: 'مترجم نمونه' }, { id: 7, name: 'فرد مشترک' }],
+      '/collections/': [{ id: 21, title: 'داستان‌ها' }],
+      '/tags/': [{ id: 13, title: 'هنر' }],
       '/publishers/': [{ id: 4, name: 'ناشر نمونه' }],
     }[path],
   }))
@@ -211,9 +215,9 @@ describe('توابع کمکی', () => {
   })
 
   it('حجم فایل را خوانا قالب‌بندی می‌کند', () => {
-    expect(formatFileSize(0)).toBe('0 KB')
-    expect(formatFileSize(2048)).toBe('2 KB')
-    expect(formatFileSize(5 * 1024 * 1024)).toBe('5 MB')
+    expect(formatFileSize(0)).toBe('۰ کیلوبایت')
+    expect(formatFileSize(2048)).toBe('۲ کیلوبایت')
+    expect(formatFileSize(5 * 1024 * 1024)).toBe('۵ مگابایت')
   })
 
   it('نویسندگان را بر اساس کاما فارسی و لاتین جدا می‌کند', () => {
@@ -226,7 +230,23 @@ describe('توابع کمکی', () => {
   })
 })
 
+async function choose(label, name) {
+  const field = screen.getByLabelText(label)
+  await waitFor(() => expect(field).toBeEnabled())
+  fireEvent.click(field)
+  fireEvent.click(screen.getByRole('option', { name }))
+  fireEvent.blur(field)
+}
+
 describe('ساخت FormData برای ارسال multipart', () => {
+  it('sends translators separately from authors and includes optional metadata', () => {
+    const data = buildResourceFormData({ authors: ['1'], translators: ['2', '3'], page_count: '250', original_language: 'en' })
+    expect(data.getAll('translators')).toEqual(['2', '3'])
+    expect(data.getAll('authors')).toEqual(['1'])
+    expect(data.get('page_count')).toBe('250')
+    expect(data.get('original_language')).toBe('en')
+  })
+
   it('فیلدها را با کلیدهای API و نویسندگان تکراری می‌سازد', () => {
     const formData = buildResourceFormData(
       {
@@ -234,7 +254,7 @@ describe('ساخت FormData برای ارسال multipart', () => {
         authors: 'احمد کسروی، محمدعلی فروغی',
         publisher: 'امیرکبیر',
         publication_year: '1385',
-        calendar_type: 'shamsi',
+        calendar_type: 'jalali',
         language: 'fa',
         category: 'book',
         access_policy: 'members',
@@ -280,6 +300,9 @@ describe('نگاشت خطاهای سرور', () => {
 describe('صفحه ثبت منبع (CreateResource)', () => {
   it('عنوان صفحه و فیلدهای اصلی را رندر می‌کند', () => {
     renderCreateResource()
+    for (const name of ['اطلاعات اصلی', 'پدیدآورندگان و مشخصات نشر', 'دسترسی و انتشار']) {
+      expect(screen.getByRole('heading', { name })).toBeVisible()
+    }
     expect(screen.getByRole('heading', { name: 'ثبت منبع دیجیتال جدید' })).toBeInTheDocument()
     expect(screen.getByLabelText(/عنوان منبع/)).toBeInTheDocument()
     expect(screen.getByLabelText(/نویسنده/)).toBeInTheDocument()
@@ -310,6 +333,27 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     ).toBeInTheDocument()
   })
 
+  it('keeps entered data on cancel and clears it only after confirmation', async () => {
+    renderCreateResource()
+    const title = screen.getByLabelText(/عنوان منبع/)
+    fireEvent.change(title, { target: { value: 'کتاب جدید' } })
+    fireEvent.change(screen.getByTestId('resource-file-input'), {
+      target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4')] },
+    })
+    const reset = screen.getByRole('button', { name: 'پاک‌کردن فرم' })
+    fireEvent.click(reset)
+    expect(await screen.findByRole('dialog', { name: 'پاک‌کردن فرم' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'انصراف' }))
+    expect(title).toHaveValue('کتاب جدید')
+    expect(screen.getByText('book.pdf')).toBeVisible()
+    fireEvent.click(reset)
+    fireEvent.click(screen.getByRole('button', { name: 'تأیید پاک‌کردن' }))
+    expect(title).toHaveValue('')
+    expect(screen.queryByText('book.pdf')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(axiosClient.post).not.toHaveBeenCalled()
+  })
+
   it('پیش‌نمایش جلد را پس از انتخاب تصویر نشان می‌دهد', async () => {
     renderCreateResource()
     fireEvent.change(screen.getByLabelText('انتخاب تصویر جلد'), {
@@ -318,6 +362,25 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
 
     const preview = await screen.findByAltText('پیش‌نمایش جلد')
     expect(preview).toHaveAttribute('src', 'blob:mock-cover')
+    const remove = screen.getByRole('button', { name: 'حذف تصویر جلد' })
+    expect(remove.textContent).toBe('')
+    fireEvent.click(remove)
+    expect(screen.queryByAltText('پیش‌نمایش جلد')).toBeNull()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:mock-cover')
+    expect(axiosClient.post).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [/نویسنده/, 'احمد کسروی', 'مترجم نمونه'],
+    ['مترجمان', 'مترجم نمونه', 'احمد کسروی'],
+  ])('shows only matching and dual-role people for %s', async (label, included, excluded) => {
+    renderCreateResource()
+    const field = screen.getByLabelText(label)
+    await waitFor(() => expect(field).toBeEnabled())
+    fireEvent.click(field)
+    expect(screen.getByRole('option', { name: included })).toBeVisible()
+    expect(screen.getByRole('option', { name: 'فرد مشترک' })).toBeVisible()
+    expect(screen.queryByRole('option', { name: excluded })).toBeNull()
   })
 
   it('فرم معتبر را به‌صورت multipart ارسال و به کاتالوگ هدایت می‌کند', async () => {
@@ -327,14 +390,14 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'تاریخ مشروطه ایران' },
     })
-    const author = await screen.findByRole('option', { name: 'احمد کسروی' })
-    author.selected = true
-    fireEvent.change(screen.getByLabelText(/نویسنده/))
-    fireEvent.change(screen.getByLabelText('ناشر'), { target: { value: '4' } })
-    await screen.findByRole('option', { name: 'کتاب' })
-    fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
-      target: { name: 'category', value: '1' },
-    })
+    await choose(/نویسنده/, 'احمد کسروی')
+    fireEvent.change(screen.getByLabelText('تعداد صفحات'), { target: { value: '۳۰۰' } })
+    await choose('زبان اصلی اثر', 'انگلیسی')
+    await choose('مترجمان', 'مترجم نمونه')
+    await choose('مجموعه‌ها', 'داستان‌ها')
+    await choose('برچسب‌ها', 'هنر')
+    await choose('ناشر', 'ناشر نمونه')
+    await choose(/دسته‌بندی/, 'کتاب')
     fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
       target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4 test')] },
     })
@@ -348,12 +411,31 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     expect(body).toBeInstanceOf(FormData)
     expect(body.get('title')).toBe('تاریخ مشروطه ایران')
     expect(body.getAll('authors')).toEqual(['5'])
+    expect(body.getAll('translators')).toEqual(['6'])
+    expect(body.getAll('tags')).toEqual(['13'])
+    expect(body.getAll('collections')).toEqual(['21'])
+    expect(body.get('page_count')).toBe('300')
+    expect(body.get('original_language')).toBe('en')
     expect(body.get('publisher')).toBe('4')
     expect(body.get('category')).toBe('1')
     expect(body.get('file_path')).toBeInstanceOf(File)
     expect(body.get('file_type')).toBe('pdf')
 
-    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/', { replace: true }))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/resources', { replace: true }))
+  })
+
+  it('opens the saved draft without announcing publication', async () => {
+    axiosClient.post.mockResolvedValueOnce({ data: { id: 8, status: 'draft' } })
+    renderCreateResource()
+    fireEvent.change(screen.getByLabelText(/عنوان منبع/), { target: { value: 'کتاب جدید' } })
+    await choose(/دسته‌بندی/, 'کتاب')
+    await choose('وضعیت انتشار', 'ذخیره به‌عنوان پیش‌نویس')
+    fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
+      target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4 test')] },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /ثبت منبع|ذخیره پیش‌نویس/ }))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/dashboard/resources/8/edit', expect.anything()))
+    expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('پیش‌نویس'))
   })
 
   it('خطای فیلد از سرور را زیر همان ورودی نمایش می‌دهد', async () => {
@@ -365,10 +447,7 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'تکرار' },
     })
-    await screen.findByRole('option', { name: 'کتاب' })
-    fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
-      target: { name: 'category', value: '1' },
-    })
+    await choose(/دسته‌بندی/, 'کتاب')
     fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
       target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4')] },
     })
@@ -394,10 +473,7 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText(/عنوان منبع/), {
       target: { name: 'title', value: 'منبع تکراری' },
     })
-    await screen.findByRole('option', { name: 'کتاب' })
-    fireEvent.change(screen.getByLabelText(/دسته‌بندی/), {
-      target: { name: 'category', value: '1' },
-    })
+    await choose(/دسته‌بندی/, 'کتاب')
     fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
       target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4')] },
     })
@@ -418,7 +494,7 @@ describe('ProtectedRoute برای مسیر ثبت منبع', () => {
       <MemoryRouter initialEntries={['/create-resource']}>
         <Routes>
           <Route path="/login" element={<div>صفحه ورود</div>} />
-          <Route path="/" element={<div>کاتالوگ</div>} />
+          <Route path="/resources" element={<div>کاتالوگ</div>} />
           <Route
             path="/create-resource"
             element={

@@ -1,85 +1,162 @@
+import ResourceAccess from '../components/ResourceAccess'
+import ResourceCover from '../components/ResourceCover'
+import useLookupOptions from '../hooks/useLookupOptions'
+import LoadingDots from '../components/LoadingDots'
+import { toPersianDigits } from '../utils/digits'
 import React, { useState, useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ArrowRight, BookOpen } from 'lucide-react'
+import ActionIcon from '../components/ActionIcon'
 import axiosClient from '../api/axiosClient'
+import { useAuth } from '../context/AuthContext'
+import ArchiveResourceButton from '../components/ArchiveResourceButton'
+import { LANGUAGE_OPTIONS } from '../utils/resourceValidation'
+
+const languageName = code => LANGUAGE_OPTIONS.find(item => item.value === code)?.label || code
+
+function LookupName({ path, id }) {
+  const [options, status] = useLookupOptions(path, id)
+  if (status === 'loading') return <LoadingDots inline />
+  if (status === 'error') return 'در دسترس نیست'
+  const item = options.find(option => String(option.id) === String(id))
+  return item?.name || item?.title || 'نامشخص'
+}
+
+function relatedName(value, path) {
+  if (value?.name || value?.title) return value.name || value.title
+  const id = typeof value === 'object' ? value?.id : value
+  if (!id) return 'نامشخص'
+  if (!/^\d+$/.test(id)) return String(id)
+  return <LookupName path={path} id={id} />
+}
 
 export default function ResourceDetail() {
-  const catalogQuery = useLocation().state?.catalogQuery
   const { id } = useParams()
+  React.useLayoutEffect(() => { if (window.scrollY) window.scrollTo(0, 0) }, [id])
+  const { isAuthenticated, isLibrarian, loading, user } = useAuth()
+  if (loading) return <LoadingDots label="در حال دریافت مشخصات…" />
+  return <ResourceView key={`${id}:${isAuthenticated}:${user?.id}`} id={id}
+    isAuthenticated={isAuthenticated} isLibrarian={isLibrarian} />
+}
+
+function ResourceView({ id, isAuthenticated, isLibrarian }) {
+  const { state } = useLocation()
+  const { catalogQuery, managementQuery } = state ?? {}
+  const fromManagement = typeof managementQuery === 'string'
   const [resource, setResource] = useState(null)
   const [message, setMessage] = useState('')
 
   useEffect(() => {
     const controller = new AbortController()
-    setResource(null)
-    setMessage('')
-    axiosClient.get(`/resources/${id}/`, { signal: controller.signal })
+    axiosClient.get(`/resources/${id}/`, { signal: controller.signal, inlineForbidden: true })
       .then(({ data }) => {
         if (!controller.signal.aborted) setResource(data)
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          setMessage(error.response?.status === 404 ? 'منبع پیدا نشد.' : 'دریافت مشخصات منبع ممکن نشد.')
+          const status = error.response?.status
+          if (status === 403) setMessage('اجازه مشاهده این منبع را ندارید.')
+          else if (status === 404) setMessage('منبع پیدا نشد.')
+          else setMessage('دریافت مشخصات منبع ممکن نشد.')
         }
       })
     return () => controller.abort()
   }, [id])
 
+  const authors = resource?.authors?.map(person => person?.name).filter(Boolean).join('، ')
+  const translators = resource?.translators?.map(person => person?.name).filter(Boolean).join('، ')
   const details = resource ? [
-    ['نویسندگان', resource.authors?.map(author => author?.name).filter(Boolean).join('، ')],
+    ['ناشر', resource.publisher_name || relatedName(resource.publisher, '/publishers/')],
+    ['دسته‌بندی', resource.category_name || relatedName(resource.category, '/categories/')],
     ['سال انتشار', resource.publication_year],
-    ['زبان', { fa: 'فارسی', en: 'انگلیسی', ar: 'عربی' }[resource.language] || resource.language],
+    ['زبان', languageName(resource.language)],
+    ...(resource.original_language ? [['زبان اصلی اثر', languageName(resource.original_language)]] : []),
+    ...(resource.page_count ? [['تعداد صفحات', resource.page_count]] : []),
     ['قالب فایل', resource.file_type?.toUpperCase()],
     ...(resource.isbn ? [['شابک', resource.isbn]] : []),
   ] : []
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10">
+    <div className="mx-auto max-w-5xl px-4 py-4 text-slate-900 dark:text-slate-100 sm:px-6 sm:py-6">
       <Link
-        to={{ pathname: '/', search: catalogQuery || '' }}
-        className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-bold text-blue-700 hover:bg-blue-500/10 dark:text-cyan-300"
+        state={state?.catalogKey ? { catalogKey: state.catalogKey } : undefined}
+        to={fromManagement
+          ? { pathname: '/dashboard/resources', search: managementQuery }
+          : { pathname: '/resources', search: catalogQuery || '' }}
+        className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-bold text-indigo-700 hover:bg-indigo-500/10 dark:text-cyan-300"
       >
         <ArrowRight size={18} aria-hidden="true" />
-        بازگشت به کاتالوگ
+        {fromManagement ? 'بازگشت به مدیریت منابع' : 'بازگشت به کاتالوگ'}
       </Link>
-
-      <article className="glass-card p-5 sm:p-8 lg:p-10">
+      <article className="glass-card p-3 sm:p-8 lg:p-10">
         {message ? <p role="alert">{message}</p> : resource ? (
-          <div className="grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] md:gap-10">
-            <h1 className="break-words text-2xl font-black leading-snug text-slate-950 dark:text-white sm:text-3xl md:col-start-1 md:row-start-1">
-              {resource.title}
-            </h1>
-
-            <div className="grid min-h-56 place-items-center rounded-2xl bg-slate-100/80 p-4 dark:bg-slate-900/70 md:col-start-2 md:row-span-2 md:row-start-1">
-              {resource.cover_image ? (
-                <img
-                  src={resource.cover_image}
-                  alt={'جلد ' + resource.title}
-                  className="max-h-72 w-full object-contain drop-shadow-lg md:max-h-96"
-                />
-              ) : (
-                <BookOpen size={52} aria-hidden="true" className="text-slate-400" />
-              )}
+          <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-3 sm:gap-6 md:grid-cols-[minmax(0,1fr)_34%] md:gap-x-10">
+            <div className="col-start-2 row-start-1 grid aspect-[3/4] w-full place-items-center self-start rounded-xl border border-stone-100 bg-white p-1 md:row-span-3 md:aspect-square md:self-center md:p-3">
+              <ResourceCover
+                src={resource.cover_image}
+                alt={'جلد ' + (resource.title || 'بدون عنوان')}
+                className="h-full min-h-0 w-full object-contain"
+                fallback={
+                  <div className="flex flex-col items-center gap-1 text-center text-xs text-slate-500">
+                    <BookOpen className="size-7 md:size-12" aria-hidden="true" />
+                    بدون تصویر جلد
+                  </div>
+                }
+              />
             </div>
+            <div className="contents">
+              <header className="col-start-1 row-start-1 flex min-w-0 flex-wrap content-center items-center gap-2">
+                <h1 className="min-w-0 flex-auto break-words text-lg font-black leading-relaxed text-slate-950 dark:text-white sm:text-3xl sm:leading-relaxed">
+                  {toPersianDigits(resource.title || 'بدون عنوان')}
+                </h1>
+                {isAuthenticated && isLibrarian && resource.status !== 'archived' && (
+                  <ActionIcon action="edit" label="ویرایش منبع" to={`/dashboard/resources/${id}/edit`} state={state} />
+                )}
+                {isAuthenticated && isLibrarian && (
+                  resource.status === 'archived' ? (
+                    <span role="status" className="rounded-full bg-slate-200 px-3 py-1 text-sm font-medium dark:bg-slate-700">بایگانی‌شده</span>
+                  ) : (
+                    <ArchiveResourceButton key={resource.id} resource={resource} onArchived={archivedId => {
+                      setResource(current => current?.id === archivedId ? { ...current, status: 'archived' } : current)
+                    }} />
+                  )
+                )}
+              </header>
 
-            <div className="min-w-0 space-y-6 md:col-start-1 md:row-start-2">
-              <dl className="grid grid-cols-2 gap-3">
+              <div className="col-span-2 min-w-0 md:col-span-1 md:col-start-1">
+                <ResourceAccess resource={resource} signedIn={isAuthenticated} />
+              </div>
+              <div className="col-span-2 min-w-0 md:col-span-1 md:col-start-1">
+              <dl className="space-y-2 break-words text-sm leading-7 sm:text-base">
+                <div className="flex gap-3">
+                  <dt className="shrink-0 text-slate-600 dark:text-slate-400">نویسندگان</dt>
+                  <dd className="min-w-0 font-bold">{authors || 'نامشخص'}</dd>
+                </div>
+                {translators && <div className="flex gap-3">
+                  <dt className="shrink-0 text-slate-600 dark:text-slate-400">مترجمان</dt>
+                  <dd className="min-w-0 font-bold">{translators}</dd>
+                </div>}
+              </dl>
+              <dl className="mt-5 grid grid-cols-2 gap-x-5 border-t border-stone-200 dark:border-white/10">
                 {details.map(([label, value]) => (
-                  <div key={label} className="rounded-xl border border-slate-200/80 bg-white/70 p-3 dark:border-white/10 dark:bg-slate-900/60 sm:p-4">
+                  <div key={label} className="min-w-0 border-b border-stone-200 py-3 dark:border-white/10">
                     <dt className="text-xs font-medium text-slate-600 dark:text-slate-400">{label}</dt>
-                    <dd className="mt-1 break-words text-sm font-bold text-slate-900 dark:text-slate-100">{value || 'نامشخص'}</dd>
+                    <dd className="mt-1 break-words text-sm font-bold"><bdi>{React.isValidElement(value) ? value : toPersianDigits(value || 'نامشخص')}</bdi></dd>
                   </div>
                 ))}
               </dl>
-              {resource.description && (
-                <section className="border-t border-slate-200 pt-5 dark:border-white/10">
-                  <h2 className="mb-2 font-bold">توضیحات</h2>
-                  <p className="whitespace-pre-line break-words text-sm leading-7 text-slate-700 dark:text-slate-300">{resource.description}</p>
-                </section>
-              )}
+              </div>
             </div>
+            {resource.description && (
+              <section className="col-span-2 min-w-0 border-t border-stone-200 pt-6 dark:border-white/10 md:col-span-2">
+                <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">
+                  <BookOpen size={20} aria-hidden="true" className="text-indigo-700 dark:text-cyan-300" />توضیحات
+                </h2>
+                <p className="whitespace-pre-line break-words text-justify text-sm leading-8 text-slate-700 dark:text-slate-300 sm:text-base sm:leading-9">{toPersianDigits(resource.description)}</p>
+              </section>
+            )}
           </div>
-        ) : <p role="status">در حال دریافت مشخصات…</p>}
+        ) : <LoadingDots label="در حال دریافت مشخصات…" />}
       </article>
     </div>
   )

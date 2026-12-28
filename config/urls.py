@@ -2,6 +2,8 @@
 from django.contrib import admin
 from django.urls import include, path, re_path
 
+from resources.downloads import download_file
+from resources.organization import router as organization_router
 from resources.views import (
     CategoryListView,
     AuthorListView,
@@ -13,6 +15,7 @@ from resources.views import (
 urlpatterns = [
     path("admin/", admin.site.urls),
 
+    path("api/files/download/", download_file, name="private-file-download"),
     path("api/auth/", include("accounts.urls")),
 
     path("api/resources/", include("resources.urls")),
@@ -26,4 +29,10 @@ urlpatterns = [
         serve_resource_cover,
         name="resource-cover",
     ),
+    path("api/", include(organization_router.urls)),
+    path("api/", include("subscriptions.urls")),
+    path("api/admin/", include("subscriptions.admin_urls")),
+
+    path("api/admin/", include("accounts.admin_urls")),
+    path("api/admin/", include("access.admin_urls")),
 ]

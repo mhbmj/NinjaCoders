@@ -1,7 +1,7 @@
 import axios from 'axios'
 import toast from 'react-hot-toast'
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api'
+const API_BASE_URL = import.meta.env.DEV ? '/api' : (import.meta.env.VITE_API_URL || 'http://localhost:8000/api')
 
 const axiosClient = axios.create({
   baseURL: API_BASE_URL,
@@ -51,6 +51,7 @@ axiosClient.interceptors.request.use(
 axiosClient.interceptors.response.use(
   (response) => response,
   async (error) => {
+    if (axios.isCancel(error) || error.config?.inlineError) throw error
     if (error.response) {
       const { status } = error.response
 
@@ -78,7 +79,7 @@ axiosClient.interceptors.response.use(
         localStorage.removeItem('user_info')
         toast.error('نشست شما منقضی شده است. لطفاً مجدداً وارد شوید.')
         window.location.assign('/login')
-      } else if (status === 403) {
+      } else if (status === 403 && !error.config?.inlineForbidden) {
         toast.error('شما مجوز انجام این عملیات را ندارید.')
       } else if (status >= 500) {
         toast.error('خطای سرور رخ داده است. لطفاً دقایقی دیگر تلاش کنید.')

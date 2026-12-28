@@ -1,7 +1,7 @@
 import React from 'react'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { BrowserRouter } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter } from 'react-router-dom'
 import Login from '../pages/Login'
 
 // شبیه‌سازی هوک ناوبری React Router
@@ -29,6 +29,19 @@ vi.mock('../context/AuthContext', async () => {
 describe('تست‌های جامع فرم ورود (Login Component)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it.each([
+    ['/dashboard/resources?page=2#books', '/dashboard/resources?page=2#books'],
+    ['/create-resource', '/create-resource'],
+    ['//example.org', '/'],
+  ])('returns safely after login from %s', async (from, target) => {
+    mockLogin.mockResolvedValueOnce({ success: true })
+    const { container } = render(<MemoryRouter initialEntries={[{ pathname: '/login', state: { from } }]}><Login /></MemoryRouter>)
+    fireEvent.change(container.querySelector('[name=username]'), { target: { value: 'reader' } })
+    fireEvent.change(container.querySelector('[name=password]'), { target: { value: 'test' } })
+    fireEvent.click(screen.getByRole('button', { name: 'ورود به سامانه' }))
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(target, { replace: true }))
   })
 
   const renderComponent = () => {
@@ -150,11 +163,11 @@ describe('تست‌های جامع فرم ورود (Login Component)', () => {
 
       await waitFor(() => {
         expect(mockLogin).toHaveBeenCalledWith('mahtab', 'Password123')
-        expect(mockNavigate).toHaveBeenCalledWith('/')
+        expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true })
       })
     })
 
-    it('ورود ناموفق (رمز یا کاربر اشتباه): خطای سرور را نمایش داده و فیلدها هایلایت می‌شوند', async () => {
+    it('ورود ناموفق (رمز یا کاربر اشتباه): یک پیام کلی نشان می‌دهد و فیلدها را قرمز نمی‌کند', async () => {
       mockLogin.mockResolvedValueOnce({ success: false, error: 'نام کاربری یا رمز عبور نادرست است.' })
       const { usernameInput, passwordInput, submitButton } = renderComponent()
 
@@ -166,8 +179,9 @@ describe('تست‌های جامع فرم ورود (Login Component)', () => {
         expect(mockLogin).toHaveBeenCalledWith('wrong_user', 'wrong_pass')
       })
 
-      const errorMessages = await screen.findAllByText('نام کاربری یا رمز عبور نادرست است.')
-      expect(errorMessages.length).toBeGreaterThan(0)
+      expect(await screen.findByRole('alert')).toHaveTextContent('نام کاربری، ایمیل یا رمز عبور نادرست است.')
+      expect(usernameInput).not.toHaveClass('border-rose-500')
+      expect(passwordInput).not.toHaveClass('border-rose-500')
     })
 
     it('در حین فراخوانی API لاگین، دکمه غیرفعال شده تا از ارسال تکراری جلوگیری شود', async () => {
