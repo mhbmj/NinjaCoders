@@ -1,0 +1,854 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "NinjaCoders | File processing",
+    "version": "0.1.0",
+    "description": "Proposed Sprint 3 contract for #93, #95 and #99. Only management calls and relevant list fields are shown. Existing public catalog requests without processing parameters are unchanged."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8000/api"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/resources/": {
+      "get": {
+        "operationId": "listManagedResources",
+        "summary": "List resources with the processing state of the current file",
+        "description": "Use include_processing=true or processing_status. Both are manager-only. The latter implies inclusion. Apply all filters before counting and paging.",
+        "parameters": [
+          {
+            "name": "include_processing",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "example": "true",
+            "description": "Omit to use the existing response when processing_status is absent."
+          },
+          {
+            "name": "processing_status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "processing",
+                "ready",
+                "failed"
+              ]
+            },
+            "example": "failed",
+            "description": "A single state. Resources without a current attempt do not match."
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "draft",
+                "published",
+                "archived"
+              ]
+            },
+            "example": "published",
+            "description": "Publication state, independent of extraction."
+          },
+          {
+            "name": "file_type",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pdf",
+                  "epub"
+                ]
+              }
+            },
+            "example": [
+              "pdf"
+            ],
+            "description": "Repeat to select more than one type."
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            },
+            "example": "معماری",
+            "description": "Existing catalog query."
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            },
+            "example": 1,
+            "description": "Page number."
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 10
+            },
+            "example": 10,
+            "description": "Capped at 50."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Management listing, abbreviated rows",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": "private, no-store",
+                "required": true
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedPage"
+                },
+                "examples": {
+                  "list": {
+                    "value": {
+                      "count": 1,
+                      "next": null,
+                      "previous": null,
+                      "results": [
+                        {
+                          "id": 42,
+                          "title": "درآمدی بر معماری ایران",
+                          "file_type": "pdf",
+                          "status": "published",
+                          "processing": {
+                            "status": "failed",
+                            "attempt_id": "cb5a12b8-8ee8-4636-b548-fcbe809baf72",
+                            "updated_at": "2026-12-28T10:00:00Z",
+                            "indexed_at": null,
+                            "error_code": "extraction_failed",
+                            "error_message": "استخراج متن کامل نشد. دوباره تلاش کنید.",
+                            "can_retry": true
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid filter",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": "private, no-store",
+                "required": true
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrors"
+                },
+                "examples": {
+                  "invalidFilter": {
+                    "value": {
+                      "errors": {
+                        "processing_status": [
+                          "وضعیت پردازش معتبر نیست."
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    },
+    "/resources/{id}/processing/": {
+      "get": {
+        "operationId": "getProcessingStatus",
+        "summary": "Read the current extraction attempt without starting a job",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 42
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Null processing means no current attempt. An extraction failure returns HTTP 200 with status failed.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": "private, no-store",
+                "required": true
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProcessingResult"
+                },
+                "examples": {
+                  "failed": {
+                    "value": {
+                      "resource_id": 42,
+                      "processing": {
+                        "status": "failed",
+                        "attempt_id": "cb5a12b8-8ee8-4636-b548-fcbe809baf72",
+                        "updated_at": "2026-12-28T10:00:00Z",
+                        "indexed_at": null,
+                        "error_code": "extraction_failed",
+                        "error_message": "استخراج متن کامل نشد. دوباره تلاش کنید.",
+                        "can_retry": true
+                      }
+                    }
+                  },
+                  "none": {
+                    "value": {
+                      "resource_id": 73,
+                      "processing": null
+                    }
+                  },
+                  "pending": {
+                    "value": {
+                      "resource_id": 42,
+                      "processing": {
+                        "status": "pending",
+                        "attempt_id": "1dbd284d-7c99-4261-97b8-505503cbb207",
+                        "updated_at": "2026-12-28T10:02:00Z",
+                        "indexed_at": null,
+                        "error_code": null,
+                        "error_message": null,
+                        "can_retry": false
+                      }
+                    }
+                  },
+                  "processing": {
+                    "value": {
+                      "resource_id": 42,
+                      "processing": {
+                        "status": "processing",
+                        "attempt_id": "1dbd284d-7c99-4261-97b8-505503cbb207",
+                        "updated_at": "2026-12-28T10:02:02Z",
+                        "indexed_at": null,
+                        "error_code": null,
+                        "error_message": null,
+                        "can_retry": false
+                      }
+                    }
+                  },
+                  "ready": {
+                    "value": {
+                      "resource_id": 42,
+                      "processing": {
+                        "status": "ready",
+                        "attempt_id": "1dbd284d-7c99-4261-97b8-505503cbb207",
+                        "updated_at": "2026-12-28T10:02:15Z",
+                        "indexed_at": "2026-12-28T10:02:15Z",
+                        "error_code": null,
+                        "error_message": null,
+                        "can_retry": false
+                      }
+                    }
+                  },
+                  "noText": {
+                    "value": {
+                      "resource_id": 81,
+                      "processing": {
+                        "status": "failed",
+                        "attempt_id": "18f46a1b-7f28-4142-a6f1-47148d960067",
+                        "updated_at": "2026-12-28T10:00:00Z",
+                        "indexed_at": null,
+                        "error_code": "no_text",
+                        "error_message": "فایل متن قابل استخراج ندارد.",
+                        "can_retry": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    },
+    "/resources/{id}/processing/retry/": {
+      "post": {
+        "operationId": "retryProcessing",
+        "summary": "Queue a new attempt only for the current failed attempt",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "example": 42
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetryRequest"
+              },
+              "examples": {
+                "retry": {
+                  "value": {
+                    "attempt_id": "cb5a12b8-8ee8-4636-b548-fcbe809baf72"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted, not completed. Poll Location for the new attempt.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": "private, no-store",
+                "required": true
+              },
+              "Location": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": "/api/resources/42/processing/"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                },
+                "examples": {
+                  "pending": {
+                    "value": {
+                      "resource_id": 42,
+                      "processing": {
+                        "status": "pending",
+                        "attempt_id": "1dbd284d-7c99-4261-97b8-505503cbb207",
+                        "updated_at": "2026-12-28T10:02:00Z",
+                        "indexed_at": null,
+                        "error_code": null,
+                        "error_message": null,
+                        "can_retry": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid attempt_id or unexpected field",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": "private, no-store",
+                "required": true
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrors"
+                },
+                "examples": {
+                  "invalidAttempt": {
+                    "value": {
+                      "errors": {
+                        "attempt_id": [
+                          "شناسهٔ تلاش باید یک UUID معتبر باشد."
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "description": "Refresh status before any further action",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "example": "private, no-store",
+                "required": true
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "stale": {
+                    "value": {
+                      "code": "stale_attempt",
+                      "detail": "وضعیت پردازش تغییر کرده است. وضعیت فعلی را دوباره دریافت کنید."
+                    }
+                  },
+                  "notRetryable": {
+                    "value": {
+                      "code": "not_retryable",
+                      "detail": "فقط پردازش ناموفق قابل تکرار است."
+                    }
+                  },
+                  "archived": {
+                    "value": {
+                      "code": "resource_archived",
+                      "detail": "منبع بایگانی شده است."
+                    }
+                  },
+                  "missing": {
+                    "value": {
+                      "code": "file_missing",
+                      "detail": "فایل منبع موجود نیست."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "Processing": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "ready",
+              "failed"
+            ]
+          },
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "indexed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "error_code": {
+            "type": "string",
+            "enum": [
+              "no_text",
+              "unreadable_file",
+              "extraction_failed",
+              "indexing_failed",
+              "storage_unavailable",
+              null
+            ],
+            "nullable": true
+          },
+          "error_message": {
+            "type": "string",
+            "minLength": 1,
+            "nullable": true
+          },
+          "can_retry": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "status",
+          "attempt_id",
+          "updated_at",
+          "indexed_at",
+          "error_code",
+          "error_message",
+          "can_retry"
+        ],
+        "description": "Current file only. indexed_at is non-null only for ready. Failure code and message apply only to failed. can_retry is decided by the server.",
+        "nullable": true
+      },
+      "ProcessingResult": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "processing": {
+            "$ref": "#/components/schemas/Processing"
+          }
+        },
+        "required": [
+          "resource_id",
+          "processing"
+        ]
+      },
+      "RetryRequest": {
+        "type": "object",
+        "properties": {
+          "attempt_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "attempt_id"
+        ],
+        "additionalProperties": false
+      },
+      "Accepted": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "processing": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Processing"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pending"
+                    ]
+                  },
+                  "can_retry": {
+                    "type": "boolean",
+                    "enum": [
+                      false
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "resource_id",
+          "processing"
+        ]
+      },
+      "ManagedPage": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "next": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "previous": {
+            "type": "string",
+            "format": "uri",
+            "nullable": true
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "title": {
+                  "type": "string"
+                },
+                "file_type": {
+                  "type": "string",
+                  "enum": [
+                    "pdf",
+                    "epub",
+                    null
+                  ],
+                  "nullable": true
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "draft",
+                    "published",
+                    "archived"
+                  ]
+                },
+                "processing": {
+                  "$ref": "#/components/schemas/Processing"
+                }
+              },
+              "required": [
+                "id",
+                "status",
+                "processing"
+              ]
+            }
+          }
+        },
+        "required": [
+          "count",
+          "next",
+          "previous",
+          "results"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "detail": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ]
+      },
+      "FieldErrors": {
+        "type": "object",
+        "properties": {
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "required": [
+          "errors"
+        ]
+      }
+    },
+    "responses": {
+      "Error401": {
+        "description": "not_authenticated",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "not_authenticated": {
+                "value": {
+                  "code": "not_authenticated",
+                  "detail": "ورود به حساب لازم است."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "permission_denied",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "permission_denied": {
+                "value": {
+                  "code": "permission_denied",
+                  "detail": "اجازهٔ مدیریت منابع را ندارید."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "not_found",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "not_found": {
+                "value": {
+                  "code": "not_found",
+                  "detail": "موردی پیدا نشد."
+                }
+              }
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "processing_unavailable",
+        "headers": {
+          "Cache-Control": {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "example": "private, no-store",
+            "required": true
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "processing_unavailable": {
+                "value": {
+                  "code": "processing_unavailable",
+                  "detail": "ثبت درخواست پردازش فعلاً ممکن نیست."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
