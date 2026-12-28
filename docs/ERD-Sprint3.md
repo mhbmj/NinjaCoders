@@ -1,5 +1,7 @@
 # مدل دادهٔ کتابخانه دیجیتال | اسپرینت سوم
 
+[ماتریس دسترسی نقش‌ها و عملیات اسپرینت سوم](./Access-Matrix-Sprint3.md)
+
 [نمودار قابل ویرایش](./ERD-Sprint3.drawio) · [تصویر کامل](./ERD-Sprint3.png) · [ایشیو ۹۳](https://github.com/mhbmj/NinjaCoders/issues/93) · [طراحی قبلی](./ERD-Constraints.md)
 
 ![نمودار جدول‌های موجود و دو جدول پیشنهادی](./ERD-Sprint3.png)
