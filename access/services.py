@@ -88,8 +88,21 @@ def has_covering_subscription(user, resource):
     return _has_active_subscription(user)
 
 
+def _permitted_resources(user, operation):
+    from resources.models import CollectionResource
+
+    grants = _valid_permissions(user, operation)
+    memberships = CollectionResource.objects.filter(
+        collection_id__in=grants.values("collection_id")
+    )
+    # Subqueries keep one row per resource even with multiple matching collections.
+    return Q(pk__in=grants.values("resource_id")) | Q(pk__in=memberships.values("resource_id"))
+
+
 def has_custom_permission(user, resource, operation):
-    return _valid_permissions(user, operation).filter(resource_id=resource.pk).exists()
+    return _valid_permissions(user, operation).filter(
+        Q(resource_id=resource.pk) | Q(collection__resources__pk=resource.pk)
+    ).exists()
 
 
 def check_access(user, resource, operation):
@@ -180,9 +193,8 @@ def accessible_resources(user, queryset, operation):
     if authenticated and _is_manager(user):
         if operation in LIGHT_OPERATIONS:
             return queryset
-        permitted = _valid_permissions(user, operation).values("resource_id")
         return queryset.filter(
-            ~Q(effective_policy=POLICY_CONFIDENTIAL) | Q(pk__in=permitted)
+            ~Q(effective_policy=POLICY_CONFIDENTIAL) | _permitted_resources(user, operation)
         )
 
     published = queryset.filter(status=STATUS_PUBLISHED)
@@ -192,13 +204,13 @@ def accessible_resources(user, queryset, operation):
             return published.filter(effective_policy=POLICY_PUBLIC)
         return published.none()
 
-    permitted = _valid_permissions(user, operation).values("resource_id")
+    permitted = _permitted_resources(user, operation)
 
     conditions = Q(effective_policy=POLICY_PUBLIC)
-    conditions |= Q(effective_policy=POLICY_CONFIDENTIAL, pk__in=permitted)
+    conditions |= Q(effective_policy=POLICY_CONFIDENTIAL) & permitted
     if operation in LIGHT_OPERATIONS or _has_active_subscription(user):
         conditions |= Q(effective_policy=POLICY_MEMBERS)
     else:
-        conditions |= Q(effective_policy=POLICY_MEMBERS, pk__in=permitted)
+        conditions |= Q(effective_policy=POLICY_MEMBERS) & permitted
 
     return published.filter(conditions)

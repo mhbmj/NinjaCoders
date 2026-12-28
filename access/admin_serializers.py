@@ -9,7 +9,8 @@ class PermissionGrantSerializer(serializers.Serializer):
 
     user_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     group_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
-    resource_id = serializers.IntegerField(min_value=1)
+    resource_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    collection_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     permission_type = serializers.ChoiceField(choices=CustomPermission.PermissionType.choices)
     start_date = serializers.DateTimeField(required=False)
     end_date = serializers.DateTimeField(required=False, allow_null=True)
@@ -20,6 +21,11 @@ class PermissionGrantSerializer(serializers.Serializer):
         if has_user == has_group:
             raise serializers.ValidationError(
                 "دقیقاً یکی از user_id یا group_id باید ارسال شود."
+            )
+
+        if (attrs.get("resource_id") is None) == (attrs.get("collection_id") is None):
+            raise serializers.ValidationError(
+                "دقیقاً یکی از resource_id یا collection_id باید ارسال شود."
             )
 
         start = attrs.get("start_date") or timezone.now()
@@ -38,6 +44,7 @@ class AdminPermissionSerializer(serializers.ModelSerializer):
     user = serializers.SerializerMethodField()
     group = serializers.SerializerMethodField()
     resource = serializers.SerializerMethodField()
+    collection = serializers.SerializerMethodField()
     granted_by = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
 
@@ -48,6 +55,7 @@ class AdminPermissionSerializer(serializers.ModelSerializer):
             "user",
             "group",
             "resource",
+            "collection",
             "permission_type",
             "start_date",
             "end_date",
@@ -70,7 +78,14 @@ class AdminPermissionSerializer(serializers.ModelSerializer):
         return {"id": obj.group_id, "name": obj.group.name}
 
     def get_resource(self, obj):
+        if obj.resource_id is None:
+            return None
         return {"id": obj.resource_id, "title": obj.resource.title}
+
+    def get_collection(self, obj):
+        if obj.collection_id is None:
+            return None
+        return {"id": obj.collection_id, "title": obj.collection.title}
 
     def get_granted_by(self, obj):
         if obj.granted_by_id is None:

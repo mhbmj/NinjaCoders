@@ -1,8 +1,9 @@
 from django.urls import path
 
-from .admin_views import AdminPermissionListCreateView, AdminPermissionRevokeView
+from .admin_views import AdminGroupListView, AdminPermissionListCreateView, AdminPermissionRevokeView
 
 urlpatterns = [
+    path("groups/", AdminGroupListView.as_view(), name="admin-group-list"),
     path(
         "permissions/",
         AdminPermissionListCreateView.as_view(),
