@@ -82,7 +82,7 @@
 }
 .reader-tools button:disabled { opacity: .35; cursor: default; }
 .reader-tools button:enabled:hover { background: var(--tint); color: var(--accent); }
-.reader-tools input, .reader-tools select {
+.reader-tools input {
   color: inherit;
   background: var(--paper);
   padding-inline: 8px;
@@ -91,13 +91,15 @@
   border-radius: 10px;
 }
 .reader-tools input, .reader-scale { width: 60px; text-align: center; }
-.reader-tools select { width: min(45vw, 22rem); text-overflow: ellipsis; }
+.reader-chapters { flex: 0 0 min(38vw, 22rem); min-width: 0; }
+.reader-chapters .glass-field { height: 44px; font-size: .875rem; }
 .reader :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .reader-scroll:focus-visible { outline-offset: -3px; }
 @media (max-width: 540px) {
   .reader-foot { justify-content: center; gap: 2px; padding-top: 6px; }
   .reader-foot .reader-tools { width: 100%; justify-content: center; }
-  .reader-tools select { width: min(60vw, 260px); }
+  .reader-head:has(.reader-chapters) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; }
+  .reader-chapters { grid-column: 1 / -1; grid-row: 2; }
   .reader-format { display: none; }
   .reader-head { padding-block: 5px; }
 }

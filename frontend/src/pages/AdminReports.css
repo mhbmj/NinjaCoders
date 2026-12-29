@@ -42,7 +42,7 @@
   align-items: end;
   gap: 14px;
 }
-.report-inputs:has(input[list]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.report-audit-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .report-inputs label { display: grid; min-width: 0; gap: 6px; font-size: .85rem; font-weight: 650; }
 .report-inputs .glass-field { min-width: 0; width: 100%; height: 46px; }
 .report-inputs button { min-height: 46px; }
@@ -67,7 +67,7 @@
 .report-summary strong { display: block; font-size: clamp(1.5rem, 3vw, 2rem); margin-block: 4px; font-weight: 850; }
 .report-metrics > div + div { border-inline-start: 1px solid var(--rule); }
 .report-inventory > div + div { border-inline-start: 1px solid #ffffff36; }
-.report-title select { width: auto; max-width: 100%; min-height: 44px; font-size: .85rem; }
+.report-title .glass-field { min-height: 44px; font-size: .85rem; }
 .report-list > :first-child { padding-bottom: 16px; }
 .report-row, .report-list nav { border-top: 1px solid var(--rule); padding-block: 16px; font-size: .875rem; }
 .report-row { font-weight: 700; line-height: 2; overflow-wrap: anywhere; }
@@ -93,7 +93,7 @@
   .report-inventory, .report-metrics { padding-block: 14px; }
 }
 @media (max-width: 640px) {
-  .report-inputs, .report-inputs:has(input[list]) { grid-template-columns: minmax(0, 1fr); }
+  .report-inputs { grid-template-columns: minmax(0, 1fr); }
   .report-row dl, .report-book { width: 100%; }
   .report-period button { flex: 1 0 auto; font-size: .8rem; }
   .report-row dl { justify-content: space-between; }

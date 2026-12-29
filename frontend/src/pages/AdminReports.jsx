@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { BookOpen, BookOpenCheck, ChevronLeft, ChevronRight, Download, Eye, Library, Users } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import LoadingDots from '../components/LoadingDots'
+import PersianDateTime from '../components/PersianDateTime'
+import GlassSelect from '../components/GlassSelect'
 import './AdminReports.css'
 
 const number = value => Number.isFinite(value) ? value.toLocaleString('fa-IR') : '—'
@@ -12,6 +14,12 @@ const metrics = [
 ]
 const formatDate = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', dateStyle: 'medium', timeStyle: 'short' })
 const day = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', dateStyle: 'medium' })
+const tehranDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tehran' })
+const calendarDay = new Intl.DateTimeFormat('sv-SE')
+
+// The picker uses local calendar dates. Keep the date intact across time zones.
+const asLocalDay = iso => new Date(iso + 'T12:00:00')
+const todayInTehran = () => asLocalDay(tehranDay.format(new Date()))
 const actions = new Map([
   ['resource.published', 'انتشار منبع'], ['resource.archived', 'بایگانی منبع'],
   ['resource.access_policy_changed', 'تغییر سیاست دسترسی'], ['permission.grant', 'اعطای مجوز'],
@@ -19,7 +27,7 @@ const actions = new Map([
 ])
 
 function recent(days) {
-  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tehran' }).format(new Date())
+  const today = tehranDay.format(new Date())
   const start = new Date(today + 'T00:00:00Z')
   start.setUTCDate(start.getUTCDate() - days + 1)
   return { date_from: start.toISOString().slice(0, 10), date_to: today }
@@ -75,24 +83,24 @@ function Filters({ audit, initial, apply, busy, errors }) {
         {days === 1 ? 'امروز' : number(days) + ' روز اخیر'}
       </button>)}
     </div>
-    <div className="report-inputs">
-      {['date_from', 'date_to'].map((key, index) => <label key={key}>
-        {index ? 'تا تاریخ میلادی' : 'از تاریخ میلادی'}
-        <input type="date" className="glass-field" required value={draft[key]} dir="ltr"
-          onChange={event => { change(key, event.target.value); setPeriod(0) }} />
-        {index === 1 && reversed && <small role="alert">تاریخ پایان قبل از شروع است.</small>}
-        {errors?.[key]?.[0] && <small role="alert">{errors[key][0]}</small>}
-      </label>)}
+    <div className={audit ? 'report-inputs report-audit-inputs' : 'report-inputs'}>
+      {['date_from', 'date_to'].map(key => (
+        <PersianDateTime key={key} dateOnly required
+          label={key === 'date_from' ? 'تاریخ شروع' : 'تاریخ پایان'}
+          value={asLocalDay(draft[key])} getToday={todayInTehran}
+          error={key === 'date_to' && reversed ? 'تاریخ پایان قبل از شروع است.' : errors?.[key]?.[0]}
+          onChange={date => { change(key, calendarDay.format(date)); setPeriod(0) }} />
+      ))}
       {audit && <>
         <ActorField value={draft.actor_id} onChange={(id, pending) => { setActorQuery(pending); change('actor_id', id || undefined) }} />
-        <label>نوع عملیات
-          <input className="glass-field" dir="ltr" maxLength={50} list="report-actions" placeholder="همه" value={draft.action_type ?? ''}
-            onChange={event => change('action_type', event.target.value || undefined)} />
+        <div className="grid min-w-0 gap-1.5">
+          <label htmlFor="report-action">نوع عملیات</label>
+          <GlassSelect id="report-action" maxLength={50} clearLabel="همه" value={draft.action_type}
+            customLabel="استفاده از کد" placeholder="نوع عملیات" aria-invalid={Boolean(errors?.action_type?.[0])}
+            options={[...actions].map(([value, label]) => ({ value, label }))}
+            onSelect={key => change('action_type', key || undefined)} />
           {errors?.action_type?.[0] && <small role="alert">{errors.action_type[0]}</small>}
-        </label>
-        <datalist id="report-actions">
-          {[...actions].map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-        </datalist>
+        </div>
       </>}
       <button className="glass-btn-primary" disabled={reversed || busy || actorQuery}>اعمال فیلتر</button>
     </div>
@@ -121,9 +129,10 @@ function Popular({ rows, ordering, sort, page }) {
   return <>
     <div className="report-title">
       <h2>منابع پرمراجعه</h2>
-      <select aria-label="مرتب‌سازی منابع" className="glass-field" value={ordering} onChange={event => sort(event.target.value)}>
-        {metrics.map(([key, label]) => <option key={key} value={'-' + key}>بیشترین {label}</option>)}
-      </select>
+      <div className="w-full min-w-0 sm:w-60">
+        <GlassSelect id="report-sort" aria-label="مرتب‌سازی منابع" value={ordering} searchable={false}
+          options={metrics.map(([key, label]) => ({ value: '-' + key, label: 'بیشترین ' + label }))} onSelect={sort} />
+      </div>
     </div>
     {rows.map((row, i) => <div className="report-row" key={row.resource_id}>
       <div className="report-book">
