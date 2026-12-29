@@ -63,9 +63,12 @@ it('clears optional metadata without modifying authors', async () => {
   const patch = vi.spyOn(axiosClient, 'patch').mockResolvedValue({ data: { version: 4 } })
   openPage({ role: 'ADMIN', response: translated })
   expect(await screen.findByLabelText('تعداد صفحات')).toHaveValue('۳۵۰')
-  for (const name of ['اطلاعات اصلی', 'پدیدآورندگان و مشخصات نشر', 'دسترسی و انتشار', 'فایل و جلد']) {
+  for (const name of ['اطلاعات اصلی', 'پدیدآورندگان و مشخصات نشر', 'دسترسی و انتشار']) {
     expect(screen.getByRole('heading', { name })).toBeVisible()
   }
+  const basics = screen.getByRole('heading', { name: 'اطلاعات اصلی' }).closest('section')
+  expect(within(basics).getByLabelText('فایل اصلی')).toBeEnabled()
+  expect(within(basics).getByLabelText('تصویر جلد')).toBeEnabled()
   change('تعداد صفحات', '')
   await choose('زبان اصلی اثر', 'ترجمه‌نشده یا نامشخص')
   click('حذف مترجم سارا')
@@ -270,6 +273,30 @@ it('allows replacing and clearing draft uploads independently before saving', as
   click('حذف تصویر جلد')
   expect(coverInput.files).toHaveLength(0)
   expect(save).toBeDisabled()
+})
+
+it('restores saved file details when the pending replacement is removed', async () => {
+  openPage({ role: 'LIBRARIAN', response: { ...draft, file_size: 2048 } })
+  expect(await screen.findByText('PDF')).toBeVisible()
+  expect(screen.getByText('۲ کیلوبایت')).toBeVisible()
+  const file = new File(['book'], 'replace.epub', { type: 'application/epub+zip' })
+  fireEvent.drop(screen.getByText('تغییر فایل'), { dataTransfer: { files: [file] } })
+  expect(screen.getByText('replace.epub')).toBeVisible()
+  expect(screen.queryByText('PDF')).toBeNull()
+  expect(screen.getByRole('button', { name: 'انتشار منبع' })).toBeDisabled()
+  click('حذف فایل اصلی')
+  expect(screen.getByText('PDF')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'انتشار منبع' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'ذخیره پیش‌نویس' })).toBeDisabled()
+})
+
+it('does not accept dropped files for an archived resource', async () => {
+  openPage({ role: 'ADMIN', response: { ...draft, status: 'archived' } })
+  expect(await screen.findByLabelText('فایل اصلی')).toBeDisabled()
+  const file = new File(['data'], 'archived.pdf', { type: 'application/pdf' })
+  fireEvent.drop(screen.getByText('تغییر فایل'), { dataTransfer: { files: [file] } })
+  expect(screen.queryByText('archived.pdf')).toBeNull()
+  expect(screen.getByText('PDF')).toBeVisible()
 })
 
 it('submits a file-only draft as multipart', async () => {
