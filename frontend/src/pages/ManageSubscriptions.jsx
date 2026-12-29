@@ -1,7 +1,8 @@
 import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
-import { Search, X, CreditCard, UsersRound, SearchX, RefreshCw, ArrowRightLeft } from 'lucide-react'
+import { Search, X, CreditCard, UsersRound, ArrowRightLeft } from 'lucide-react'
+import FeedbackPanel from '../components/FeedbackPanel'
 import UserDirectory, { DirectoryHeader, Identity } from '../components/UserDirectory'
 import client from '../api/axiosClient'
 import { toPersianDigits } from '../utils/digits'
@@ -38,21 +39,12 @@ function rows(data) {
 async function allPages(url, params, signal) {
   const items = []
   for (let page = 1; ; page++) {
-    const { data } = await client.get(url, { params: { ...params, page }, signal })
+    const { data } = await client.get(url, { params: { ...params, page }, signal, inlineFeedback: true })
     const batch = rows(data)
     if (!batch.length && data.next) throw new Error('Invalid pagination')
     items.push(...batch)
     if (!data.next || signal.aborted) return items
   }
-}
-
-function Retry({ error, retry }) {
-  return (
-    <div className="flex flex-wrap items-center justify-center gap-3 py-8">
-      <p role="alert" className={warning}>{error}</p>
-      <button className={secondary} onClick={retry}><RefreshCw size={16} />تلاش دوباره</button>
-    </div>
-  )
 }
 
 function UserPicker({ select, query, setQuery }) {
@@ -68,10 +60,10 @@ function UserPicker({ select, query, setQuery }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    client.get('/admin/users/', { params: query, signal: controller.signal }).then(({ data }) => {
+    client.get('/admin/users/', { params: query, signal: controller.signal, inlineFeedback: true }).then(({ data }) => {
       if (!controller.signal.aborted) setResult({ query, users: rows(data), count: data.count, next: Boolean(data.next) })
     }).catch(error => {
-      if (!controller.signal.aborted) setResult({ query, error: message(error) })
+      if (!controller.signal.aborted) setResult({ query, error: message(error), forbidden: error.response?.status === 403 })
     })
     return () => controller.abort()
   }, [query])
@@ -101,15 +93,13 @@ function UserPicker({ select, query, setQuery }) {
       </div>
       <DirectoryHeader action="اشتراک" />
       {loading ? <div className="py-10"><LoadingDots label="در حال دریافت کاربران…" /></div> : result.error ? (
-        <Retry error={result.error} retry={() => setQuery({ ...query })} />
+        <FeedbackPanel kind={result.forbidden ? 'forbidden' : 'error'} message={result.error} onRetry={() => setQuery({ ...query })} />
       ) : (
         <>
           <UserDirectory accounts={result.users} select={select} />
-          {!result.users.length && <div role="status" className="flex flex-col items-center gap-3 py-12">
-            <SearchX size={32} className="text-slate-400" />
-            <p>کاربری پیدا نشد.</p>
+          {!result.users.length && <FeedbackPanel message="کاربری پیدا نشد.">
             {query.search && <button className={secondary} onClick={clear}>نمایش همهٔ کاربران</button>}
-          </div>}
+          </FeedbackPanel>}
           {(result.next || query.page > 1) && <nav aria-label="صفحه‌بندی کاربران" className="flex items-center justify-between border-t border-slate-200 p-4 text-sm dark:border-white/10">
             <button className={secondary} disabled={query.page === 1} onClick={() => setQuery({ ...query, page: query.page - 1 })}>قبلی</button>
             صفحهٔ {toPersianDigits(query.page)}
@@ -153,7 +143,7 @@ function Account({ user, back }) {
       setPlanId(String(available?.find(plan => plan.id === current?.plan?.id)?.id ?? ''))
     }
     load().catch(reason => {
-      if (!signal.aborted) setResult({ error: message(reason) })
+      if (!signal.aborted) setResult({ error: message(reason), forbidden: reason.response?.status === 403 })
     })
     return () => controller.abort()
   }, [user.id, attempt])
@@ -209,7 +199,7 @@ function Account({ user, back }) {
       </div>
       {success && <p role="status" className="font-bold text-emerald-700 dark:text-emerald-300">{success}</p>}
       {!result ? <LoadingDots label="در حال دریافت اشتراک…" /> : result.error ? (
-        <Retry error={result.error} retry={refresh} />
+        <FeedbackPanel kind={result.forbidden ? 'forbidden' : 'error'} message={result.error} onRetry={refresh} />
       ) : (
         <>
           <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-5 dark:border-white/10 dark:bg-slate-800">

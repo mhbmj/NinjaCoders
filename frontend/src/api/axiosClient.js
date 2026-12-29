@@ -79,12 +79,15 @@ axiosClient.interceptors.response.use(
         localStorage.removeItem('user_info')
         toast.error('نشست شما منقضی شده است. لطفاً مجدداً وارد شوید.')
         window.location.assign('/login')
+      } else if (error.config?.inlineFeedback) {
+        // Views with inline feedback still need session recovery above.
+        throw error
       } else if (status === 403 && !error.config?.inlineForbidden) {
         toast.error('شما مجوز انجام این عملیات را ندارید.')
       } else if (status >= 500) {
         toast.error('خطای سرور رخ داده است. لطفاً دقایقی دیگر تلاش کنید.')
       }
-    } else if (error.request) {
+    } else if (error.request && !error.config?.inlineFeedback) {
       toast.error('امکان برقراری ارتباط با سرور وجود ندارد.')
     }
 

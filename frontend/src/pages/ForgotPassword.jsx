@@ -5,7 +5,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   BookOpen,
   Mail,
-  User,
   KeyRound,
   Lock,
   Eye,
@@ -85,6 +84,7 @@ const ForgotPassword = () => {
     const value = identifier.trim()
 
     if (!value) {
+      e.currentTarget.elements.identifier.focus()
       setFieldErrors({ identifier: 'وارد کردن آدرس ایمیل یا نام کاربری الزامی است.' })
       return
     }
@@ -123,6 +123,7 @@ const ForgotPassword = () => {
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors)
+      e.currentTarget.elements.namedItem(Object.keys(errors)[0])?.focus()
       return
     }
 
@@ -135,11 +136,11 @@ const ForgotPassword = () => {
   }
 
   const getInputClass = (fieldName, extraPadding = 'pr-11') => `
-    w-full px-4 py-3 ${extraPadding} text-sm rounded-xl transition-all shadow-xs focus:outline-none font-medium
+    w-full px-4 py-3 ${extraPadding} text-sm rounded-xl transition-all shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-700 dark:focus-visible:outline-cyan-300 font-medium
     ${
       fieldErrors[fieldName]
         ? 'bg-rose-50 dark:bg-rose-500/10 border-2 border-rose-500 text-slate-900 dark:text-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
-        : 'bg-white dark:bg-slate-900/70 border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-blue-600 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-cyan-400/40'
+        : 'bg-white dark:bg-slate-900/70 border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-600 dark:placeholder:text-slate-400 focus:border-blue-600 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-cyan-400/40'
     }
   `
 
@@ -174,13 +175,16 @@ const ForgotPassword = () => {
               </p>
 
               <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
+                <label htmlFor="reset-identifier" className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
                   نام کاربری یا ایمیل <span className="text-blue-600 dark:text-cyan-400">*</span>
                 </label>
                 <div className="relative">
                   <input
                     type="text"
-                    name="identifier"
+                    name="identifier" id="reset-identifier" required
+                    autoComplete="username"
+                    aria-invalid={Boolean(fieldErrors.identifier)}
+                    aria-describedby={fieldErrors.identifier ? 'reset-identifier-error' : undefined}
                     value={identifier}
                     onChange={(e) => {
                       setIdentifier(e.target.value)
@@ -193,7 +197,7 @@ const ForgotPassword = () => {
                   <Mail className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                 </div>
                 {fieldErrors.identifier && (
-                  <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                  <p role="alert" id="reset-identifier-error" className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                     <span>{fieldErrors.identifier}</span>
                   </p>
@@ -242,13 +246,16 @@ const ForgotPassword = () => {
 
               {/* کد تایید */}
               <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
+                <label htmlFor="reset-otpCode" className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
                   کد تایید ارسال‌شده <span className="text-blue-600 dark:text-cyan-400">*</span>
                 </label>
                 <div className="relative">
                   <input
                     type="text"
-                    name="otpCode"
+                    name="otpCode" id="reset-otpCode" required
+                    autoComplete="one-time-code" inputMode="numeric" autoFocus
+                    aria-invalid={Boolean(fieldErrors.otpCode)}
+                    aria-describedby={fieldErrors.otpCode ? 'reset-otpCode-error' : undefined}
                     value={toPersianDigits(otpCode)}
                     onChange={(e) => {
                       setOtpCode(toAsciiDigits(e.target.value))
@@ -262,7 +269,7 @@ const ForgotPassword = () => {
                   <KeyRound className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                 </div>
                 {fieldErrors.otpCode && (
-                  <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                  <p role="alert" id="reset-otpCode-error" className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                     <span>{fieldErrors.otpCode}</span>
                   </p>
@@ -271,13 +278,16 @@ const ForgotPassword = () => {
 
               {/* رمز عبور جدید */}
               <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
+                <label htmlFor="reset-newPassword" className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
                   رمز عبور جدید (حداقل ۸ کاراکتر) <span className="text-blue-600 dark:text-cyan-400">*</span>
                 </label>
                 <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
-                    name="newPassword"
+                    name="newPassword" id="reset-newPassword" required
+                    autoComplete="new-password"
+                    aria-invalid={Boolean(fieldErrors.newPassword)}
+                    aria-describedby={fieldErrors.newPassword ? 'reset-newPassword-error' : undefined}
                     value={newPassword}
                     onChange={(e) => {
                       setNewPassword(e.target.value)
@@ -289,8 +299,9 @@ const ForgotPassword = () => {
                   <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   <button
                     type="button"
+                    aria-label={showPassword ? 'پنهان کردن رمز عبور جدید' : 'نمایش رمز عبور جدید'}
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute left-4 top-3.5 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
+                    className="absolute left-0 inset-y-0 grid w-11 place-items-center text-slate-600 dark:text-slate-300 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -317,7 +328,7 @@ const ForgotPassword = () => {
                 )}
 
                 {fieldErrors.newPassword && (
-                  <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                  <p role="alert" id="reset-newPassword-error" className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                     <span>{fieldErrors.newPassword}</span>
                   </p>
@@ -326,13 +337,16 @@ const ForgotPassword = () => {
 
               {/* تکرار رمز عبور جدید */}
               <div>
-                <label className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
+                <label htmlFor="reset-confirmPassword" className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
                   تکرار رمز عبور جدید <span className="text-blue-600 dark:text-cyan-400">*</span>
                 </label>
                 <div className="relative">
                   <input
                     type={showConfirmPassword ? 'text' : 'password'}
-                    name="confirmPassword"
+                    name="confirmPassword" id="reset-confirmPassword" required
+                    autoComplete="new-password"
+                    aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                    aria-describedby={fieldErrors.confirmPassword ? 'reset-confirmPassword-error' : undefined}
                     value={confirmPassword}
                     onChange={(e) => {
                       setConfirmPassword(e.target.value)
@@ -344,14 +358,15 @@ const ForgotPassword = () => {
                   <Lock className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   <button
                     type="button"
+                    aria-label={showConfirmPassword ? 'پنهان کردن تکرار رمز عبور' : 'نمایش تکرار رمز عبور'}
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    className="absolute left-4 top-3.5 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
+                    className="absolute left-0 inset-y-0 grid w-11 place-items-center text-slate-600 dark:text-slate-300 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
                   >
                     {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
                 {fieldErrors.confirmPassword && (
-                  <p className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                  <p role="alert" id="reset-confirmPassword-error" className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold">
                     <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                     <span>{fieldErrors.confirmPassword}</span>
                   </p>

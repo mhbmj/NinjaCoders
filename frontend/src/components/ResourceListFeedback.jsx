@@ -1,13 +1,12 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, CircleAlert, LockKeyhole, SearchX } from 'lucide-react'
+import FeedbackPanel from './FeedbackPanel'
 
 export default function ResourceListFeedback({ status, onRetry, onFirstPage, onClear, management = false }) {
   const forbidden = status === 403
   const missingPage = status === 404 && onFirstPage
-  const Icon = forbidden ? LockKeyhole : missingPage ? BookOpen : onClear ? SearchX : CircleAlert
   let message = 'دریافت منابع ناموفق بود. دوباره تلاش کنید.'
-  let action = <button type="button" className="glass-btn-secondary" onClick={onRetry}>تلاش دوباره</button>
+  let action
 
   if (forbidden) {
     message = management ? 'اجازه مدیریت منابع را ندارید.' : 'اجازه مشاهده این فهرست را ندارید.'
@@ -23,10 +22,9 @@ export default function ResourceListFeedback({ status, onRetry, onFirstPage, onC
   }
 
   return (
-    <div className="flex flex-col items-center gap-4 rounded-2xl border border-slate-200 px-4 py-10 text-center dark:border-white/10">
-      <Icon aria-hidden="true" size={30} className="text-indigo-700 dark:text-cyan-300" />
-      <p role={onClear ? 'status' : 'alert'} className="text-sm font-bold leading-7 text-slate-800 dark:text-slate-100">{message}</p>
+    <FeedbackPanel kind={forbidden ? 'forbidden' : onClear ? 'empty' : 'error'}
+      message={message} onRetry={action ? undefined : onRetry}>
       {action}
-    </div>
+    </FeedbackPanel>
   )
 }

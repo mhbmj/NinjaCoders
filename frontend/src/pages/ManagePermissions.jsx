@@ -1,5 +1,6 @@
 import PersianDateTime from '../components/PersianDateTime'
 import GlassSelect from '../components/GlassSelect'
+import FeedbackPanel from '../components/FeedbackPanel'
 import LoadingDots from '../components/LoadingDots'
 import ConfirmDialog from '../components/ConfirmDialog'
 import React, { useEffect, useRef, useState } from 'react'
@@ -38,13 +39,13 @@ function useList(url) {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    client.get(url, { params: query, signal }).then(({ data }) => {
+    client.get(url, { params: query, signal, inlineFeedback: true }).then(({ data }) => {
       const rows = Array.isArray(data) ? data : data?.results
       if (!Array.isArray(rows)) throw new Error('Invalid list')
       if (!signal.aborted) setResult({ rows, next: Boolean(data.next) })
     }).catch(error => {
       if (!signal.aborted) setResult(error.response?.status === 404 && query.page === 1
-        ? { unavailable: true } : { error: message(error) })
+        ? { unavailable: true } : { error: message(error), forbidden: error.response?.status === 403 })
     })
     return () => controller.abort()
   }, [url, query])
@@ -52,7 +53,7 @@ function useList(url) {
   const controls = !result ? <LoadingDots label="در حال دریافت…" /> : result.unavailable ? (
     <p role="status">این فهرست در حال توسعه است.</p>
   ) : result.error ? (
-    <div role="alert" className={warning}>{result.error} <button type="button" className={button} onClick={() => load(page)}>تلاش مجدد</button></div>
+    <FeedbackPanel kind={result.forbidden ? 'forbidden' : 'error'} message={result.error} onRetry={() => load(page)} />
   ) : (page > 1 || result.next) && (
     <div className="flex items-center gap-2">
       <button type="button" className={button} disabled={page === 1} onClick={() => load(page - 1)}>قبلی</button>
@@ -265,7 +266,7 @@ export default function ManagePermissions() {
     {confirm === null && feedback && <p role={feedback.error ? 'alert' : 'status'} className={feedback.error ? warning : 'text-emerald-800 dark:text-emerald-300'}>{feedback.text}</p>}
     <section className="glass-card space-y-4 p-5 sm:p-7">
       <h2 className="text-lg font-bold">مجوزهای ثبت‌شده</h2>
-      {rows?.length === 0 && <p>هنوز مجوزی ثبت نشده است.</p>}
+      {rows?.length === 0 && <FeedbackPanel message="هنوز مجوزی ثبت نشده است." />}
       {rows?.map(row => {
         const status = statusOf(row)
         return <article key={row.id} className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 text-sm dark:border-white/10">

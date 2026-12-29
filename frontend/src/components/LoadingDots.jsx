@@ -9,9 +9,9 @@ export default function LoadingDots({ label = 'در حال بارگذاری…',
   )
   if (inline) return dots
   return (
-    <span role="status" className={'flex min-h-28 w-full items-center justify-center ' + className}>
+    <span role="status" className={'flex min-h-28 w-full flex-col items-center justify-center gap-3 text-center ' + className}>
       {dots}
-      <span className="sr-only">{label}</span>
+      <span className="text-sm font-medium leading-6 text-slate-700 dark:text-slate-200">{label}</span>
     </span>
   )
 }

@@ -1,3 +1,4 @@
+import FeedbackPanel from '../components/FeedbackPanel'
 import ResourceAccess from '../components/ResourceAccess'
 import ResourceCover from '../components/ResourceCover'
 import useLookupOptions from '../hooks/useLookupOptions'
@@ -44,7 +45,8 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
   const { catalogQuery, managementQuery } = state ?? {}
   const fromManagement = typeof managementQuery === 'string'
   const [resource, setResource] = useState(null)
-  const [message, setMessage] = useState('')
+  const [failure, setFailure] = useState(null)
+  const [attempt, setAttempt] = useState(0)
   const [viewKey] = useState(() => globalThis.crypto?.randomUUID?.())
 
   useEffect(() => {
@@ -57,20 +59,17 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    axiosClient.get(`/resources/${id}/`, { signal: controller.signal, inlineForbidden: true })
+    axiosClient.get(`/resources/${id}/`, { signal: controller.signal, inlineFeedback: true })
       .then(({ data }) => {
         if (!controller.signal.aborted) setResource(data)
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
-          const status = error.response?.status
-          if (status === 403) setMessage('اجازه مشاهده این منبع را ندارید.')
-          else if (status === 404) setMessage('منبع پیدا نشد.')
-          else setMessage('دریافت مشخصات منبع ممکن نشد.')
+          setFailure(error.response?.status || true)
         }
       })
     return () => controller.abort()
-  }, [id])
+  }, [id, attempt])
 
   const authors = resource?.authors?.map(person => person?.name).filter(Boolean).join('، ')
   const translators = resource?.translators?.map(person => person?.name).filter(Boolean).join('، ')
@@ -98,7 +97,9 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
         {fromManagement ? 'بازگشت به مدیریت منابع' : 'بازگشت به کاتالوگ'}
       </Link>
       <article className="glass-card p-3 sm:p-8 lg:p-10">
-        {message ? <p role="alert">{message}</p> : resource ? (
+        {failure ? <FeedbackPanel kind={failure === 403 ? 'forbidden' : 'error'}
+          message={failure === 403 ? 'اجازه مشاهده این منبع را ندارید.' : failure === 404 ? 'منبع پیدا نشد.' : 'دریافت مشخصات منبع ممکن نشد.'}
+          onRetry={failure === 404 ? undefined : () => { setFailure(null); setAttempt(n => n + 1) }} /> : resource ? (
           <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-3 sm:gap-6 md:grid-cols-[minmax(0,1fr)_34%] md:gap-x-10">
             <div className="col-start-2 row-start-1 grid aspect-[3/4] w-full place-items-center self-start rounded-xl border border-stone-100 bg-white p-1 md:row-span-3 md:aspect-square md:self-center md:p-3">
               <ResourceCover
