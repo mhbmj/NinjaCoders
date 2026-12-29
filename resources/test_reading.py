@@ -95,14 +95,52 @@ class OnlineReadStartTests(APITestCase):
         self.set_policy("public")
         self.assertEqual(self.client.post(self.read_url).status_code, 200)
 
-    def test_subscription_alone_is_not_enough_yet(self):
+    def subscribe(self):
         plan = SubscriptionPlan.objects.create(title="monthly", duration_days=30, price=1, download_limit=5)
-        UserSubscription.objects.create(user=self.reader, plan=plan, status="active",
-                                        start_date=timezone.now(), end_date=timezone.now() + timedelta(days=30))
+        now = timezone.now()
+        UserSubscription.objects.create(
+            user=self.reader, plan=plan, start_date=now, end_date=now + timedelta(days=30)
+        )
+        return plan
+
+    def test_uncovered_book_requires_an_independent_grant(self):
+        self.subscribe()
         self.set_policy("members")
         self.assert_denied(403, "subscription_required")
         self.grant()
         self.assertEqual(self.client.post(self.read_url).status_code, 200)
+
+    def test_reader_rechecks_plan_coverage_for_each_chunk(self):
+        self.set_policy("members")
+        plan = self.subscribe()
+        collection = Collection.objects.create(title="Books", created_by=self.admin)
+        collection.resources.add(self.book)
+        plan.collections.add(collection)
+
+        detail = self.client.get(self.detail_url)
+        self.assertEqual(detail.data["access"]["online_read"], {"allowed": True, "reason": "subscription"})
+        self.assertEqual(detail.data["online_read_url"], self.read_url)
+        start = self.client.post(self.read_url)
+        self.assertEqual(start.status_code, 200, start.data)
+        url = start.data["content_url"]
+        headers = {"HTTP_X_READ_TICKET": start.data["read_ticket"], "HTTP_RANGE": "bytes=0-1"}
+        chunk = self.client.get(url, **headers)
+        self.assertEqual(chunk.status_code, 206)
+        self.assertEqual(chunk.content, b"te")
+
+        plan.collections.remove(collection)
+        denied = self.client.get(url, **headers)
+        self.assertEqual(denied.status_code, 403)
+        self.assertEqual(denied.data["code"], "subscription_required")
+        self.assert_denied(403, "subscription_required")
+        self.assertNotIn("online_read_url", self.client.get(self.detail_url).data)
+
+    def test_plan_coverage_does_not_unlock_confidential_books(self):
+        collection = Collection.objects.create(title="Private", created_by=self.admin)
+        collection.resources.add(self.book)
+        self.subscribe().collections.add(collection)
+        self.grant("view_metadata")
+        self.assert_denied(403, "permission_required")
 
     def test_group_permission_on_collection(self):
         group = Group.objects.create(name="lab")
