@@ -1,31 +1,16 @@
 import useFormFocus from '../hooks/useFormFocus'
-import SectionHeading from '../components/ResourceSectionHeading'
 import ActionIcon from '../components/ActionIcon'
 import ConfirmDialog from '../components/ConfirmDialog'
 import ResourceGroups from '../components/ResourceGroups'
 import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
-  AlertCircle,
-  BookOpen,
-  Building2,
-  Calendar,
-  CheckCircle2,
-  FileText,
-  Globe,
-  Hash,
-  Image as ImageIcon,
-  Info,
-  Layers,
-  RotateCcw,
-  Send,
-  ShieldCheck,
-  Upload,
-  User,
+  AlertCircle, BookOpen, Building2, FileText, ImagePlus, Info,
+  RotateCcw, Save, Send, ShieldCheck, Upload, UserRound,
 } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
@@ -36,6 +21,8 @@ import {
   CALENDAR_OPTIONS,
   LANGUAGE_OPTIONS,
   MAX_RESOURCE_FILE_BYTES,
+  MAX_COVER_IMAGE_BYTES,
+  validateCoverImage,
   STATUS_OPTIONS,
   buildResourceFormData,
   validateDocumentFile,
@@ -80,10 +67,102 @@ const FieldError = ({ name, message }) => {
 }
 
 const Label = ({ htmlFor, children, required = false }) => (
-  <label htmlFor={htmlFor} className="block text-xs font-bold text-slate-800 dark:text-slate-200 mb-2">
-    {children} {required && <span className="text-blue-600 dark:text-cyan-400">*</span>}
+  <label htmlFor={htmlFor} className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">
+    {children} {required && <span className="text-indigo-700 dark:text-cyan-300">*</span>}
   </label>
 )
+
+function SectionHeading({ icon: Icon, title }) {
+  return (
+    <h2 className="mb-6 flex items-center gap-2.5 text-lg font-bold">
+      <Icon aria-hidden="true" size={21} className="shrink-0 text-indigo-700 dark:text-cyan-300" />
+      {title}
+    </h2>
+  )
+}
+
+function UploadField({ name, file, error, onSelect, disabled }) {
+  const cover = name === 'cover_image'
+  const input = useRef(null)
+  const preview = useRef(null)
+  const [dragging, setDragging] = useState(false)
+  const Icon = cover ? ImagePlus : file ? FileText : Upload
+  const label = cover ? 'تصویر جلد' : 'فایل اصلی منبع'
+  const limit = formatFileSize(cover ? MAX_COVER_IMAGE_BYTES : MAX_RESOURCE_FILE_BYTES)
+  const showPreview = cover && file && !error && typeof URL.createObjectURL === 'function'
+
+  useEffect(() => {
+    if (!showPreview) return
+    const url = URL.createObjectURL(file)
+    preview.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file, showPreview])
+
+  function remove() {
+    input.current.value = ''
+    onSelect(name, null)
+    input.current.focus()
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col">
+      <div className="mb-2 flex items-center justify-between gap-2 text-sm">
+        <label htmlFor={name} className="font-semibold">{label}
+          {!cover && <span className="text-indigo-700 dark:text-cyan-300"> *</span>}
+        </label>
+        {cover && <span className="text-xs text-slate-600 dark:text-slate-300">اختیاری</span>}
+      </div>
+      <input ref={input} id={name} name={name} type="file" className="sr-only"
+        data-testid={cover ? 'cover-input' : 'resource-file-input'}
+        accept={cover ? 'image/png,image/jpeg,image/webp' : '.pdf,.epub,application/pdf,application/epub+zip'}
+        aria-label={'انتخاب ' + label} aria-required={!cover} aria-invalid={Boolean(error)}
+        aria-describedby={name + (error ? '-error' : '-hint')}
+        onChange={event => {
+          const selected = event.target.files?.[0]
+          if (selected) onSelect(name, selected)
+        }} />
+      <div className={`file-focus relative flex flex-1 items-center rounded-2xl border border-dashed transition-colors
+        ${cover ? 'min-h-48' : 'min-h-32'}
+        ${error ? 'border-rose-500 dark:border-rose-400' : dragging
+          ? 'border-indigo-600 bg-stone-100 dark:border-cyan-300 dark:bg-zinc-700'
+          : 'border-stone-300 bg-stone-50/70 hover:border-indigo-500 dark:border-zinc-600 dark:bg-black/10 dark:hover:border-cyan-300'}`}
+        onDragOver={event => { event.preventDefault(); if (!disabled) setDragging(true) }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={event => {
+          event.preventDefault()
+          setDragging(false)
+          const selected = event.dataTransfer.files?.[0]
+          if (selected && !disabled) {
+            input.current.value = ''
+            onSelect(name, selected)
+          }
+        }}>
+        <label htmlFor={name} className={`flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-3 self-stretch p-4 text-center
+          ${cover ? '' : 'sm:flex-row sm:gap-5 sm:text-right'} ${file ? 'pt-14' : ''} ${!cover && file ? 'sm:pl-16 sm:pt-4' : ''}`}>
+          {showPreview ? (
+            <img ref={preview} alt="پیش‌نمایش جلد" title={file.name} className="pointer-events-none max-h-44 max-w-full rounded-lg object-contain lg:max-h-48" />
+          ) : (
+            <Icon aria-hidden="true" strokeWidth={1.5} className="pointer-events-none size-8 shrink-0 text-stone-500 dark:text-zinc-300" />
+          )}
+          <span className="pointer-events-none min-w-0 max-w-full space-y-1 text-sm leading-6">
+            {file && !showPreview && <bdi className="block truncate font-bold" title={file.name}>{file.name}</bdi>}
+            <span className="block font-bold text-indigo-700 dark:text-cyan-300">
+              {cover ? (file ? 'تغییر تصویر جلد' : 'انتخاب تصویر جلد') : (file ? 'تغییر فایل' : 'انتخاب فایل')}
+              {!file && !cover && <span className="hidden font-normal text-slate-700 dark:text-slate-200 sm:inline"> یا فایل را اینجا رها کنید</span>}
+            </span>
+            <span id={name + '-hint'} className="block text-xs leading-6 text-slate-600 dark:text-slate-300">
+              {file ? formatFileSize(file.size) : <><bdi dir="ltr">{cover ? 'JPG, PNG, WebP' : 'PDF, EPUB'}</bdi> تا {limit}</>}
+            </span>
+          </span>
+        </label>
+        {file && <div className="absolute left-2 top-2">
+          <ActionIcon action="delete" label={cover ? 'حذف تصویر جلد' : 'حذف فایل'} onClick={remove} disabled={disabled} />
+        </div>}
+      </div>
+      <FieldError name={name} message={error} />
+    </div>
+  )
+}
 
 const CreateResource = () => {
   const navigate = useNavigate()
@@ -95,20 +174,17 @@ const CreateResource = () => {
   const [isLoading, setIsLoading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [confirmReset, setConfirmReset] = useState(false)
-  const [isDragging, setIsDragging] = useState(false)
   const [categories, setCategories] = useState([])
   const [categoriesState, setCategoriesState] = useState('loading')
   const [authors, authorStatus] = useLookupOptions('/authors/?is_author=true')
   const [publishers, publisherStatus] = useLookupOptions('/publishers/')
-  const [coverPreview, setCoverPreview] = useState(null)
 
   const [formRef, focusAfterRender] = useFormFocus()
   const validation = name => ({
     'aria-invalid': Boolean(fieldErrors[name]),
+    'aria-required': ['title', 'category', 'language', 'access_policy'].includes(name) || undefined,
     'aria-describedby': fieldErrors[name] ? name + '-error' : undefined,
   })
-  const fileInputRef = useRef(null)
-  const coverInputRef = useRef(null)
 
   /* ---------------------------------- دسته‌بندی‌ها --------------------------------- */
   useEffect(() => {
@@ -127,7 +203,7 @@ const CreateResource = () => {
           }))
         )
         setCategoriesState('ready')
-      } catch (error) {
+      } catch {
         if (!isActive) return
         setCategoriesState('error')
       }
@@ -138,23 +214,6 @@ const CreateResource = () => {
       isActive = false
     }
   }, [])
-
-  /* -------------------------------- پیش‌نمایش جلد -------------------------------- */
-  useEffect(() => {
-    if (!values.cover_image) {
-      setCoverPreview(null)
-      return undefined
-    }
-    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
-      setCoverPreview(null)
-      return undefined
-    }
-    const objectUrl = URL.createObjectURL(values.cover_image)
-    setCoverPreview(objectUrl)
-    return () => {
-      if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(objectUrl)
-    }
-  }, [values.cover_image])
 
   /* ---------------------------------- کمک‌تابع‌ها ---------------------------------- */
   const setField = (name, value) => {
@@ -172,47 +231,10 @@ const CreateResource = () => {
     setField(name, name === 'publication_year' || name === 'isbn' ? toAsciiDigits(value) : value)
   }
 
-  const acceptResourceFile = (file) => {
-    if (!file) return
-    setValues((prev) => ({ ...prev, file }))
-    setFieldErrors((prev) => {
-      const next = { ...prev }
-      next.file = validateDocumentFile(file)
-      return next
-    })
-  }
-
-  const handleFileChange = (event) => {
-    acceptResourceFile(event.target.files?.[0])
-  }
-
-  const handleCoverChange = (event) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-    setField('cover_image', file)
-  }
-
-  const removeFile = () => {
-    setField('file', null)
-    if (fileInputRef.current) {
-      fileInputRef.current.value = ''
-      fileInputRef.current.focus()
-    }
-  }
-
-  const removeCover = () => {
-    setField('cover_image', null)
-    if (coverInputRef.current) {
-      coverInputRef.current.value = ''
-      coverInputRef.current.focus()
-    }
-  }
-
-  const handleDrop = (event) => {
-    event.preventDefault()
-    setIsDragging(false)
-    const dropped = event.dataTransfer?.files?.[0]
-    if (dropped) acceptResourceFile(dropped)
+  function selectFile(name, file) {
+    const error = !file ? '' : name === 'file' ? validateDocumentFile(file) : validateCoverImage(file)
+    setValues(prev => ({ ...prev, [name]: file }))
+    setFieldErrors(prev => ({ ...prev, [name]: error }))
   }
 
   const handleReset = () => {
@@ -221,14 +243,15 @@ const CreateResource = () => {
     setFieldErrors({})
     setBanner(null)
     setUploadProgress(0)
-    if (fileInputRef.current) fileInputRef.current.value = ''
-    if (coverInputRef.current) coverInputRef.current.value = ''
+    formRef.current.elements.file.value = ''
+    formRef.current.elements.cover_image.value = ''
     toast.success('فرم پاک شد.')
   }
 
   /* ------------------------------------ ارسال ------------------------------------ */
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (isLoading) return
 
     const files = { file: values.file, coverImage: values.cover_image }
     const clientErrors = validateResourceForm(values, files)
@@ -268,7 +291,6 @@ const CreateResource = () => {
       toast.success('منبع جدید با موفقیت ثبت شد و در کاتالوگ نمایش داده می‌شود.')
       navigate('/resources', { replace: true })
     } catch (error) {
-      const status = error?.response?.status
       const payload = error?.response?.data
       const { fieldErrors: serverFieldErrors, formError } = mapServerErrors(payload?.errors ?? payload)
       setFieldErrors(serverFieldErrors)
@@ -276,14 +298,12 @@ const CreateResource = () => {
 
       if (!error?.response && error?.request) {
         setBanner({
-          type: 'network',
           title: 'ارتباط با سرور برقرار نشد',
           description:
-            'اتصال اینترنت را بررسی کنید و دوباره روی «ثبت منبع» بزنید.',
+            'اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.',
         })
       } else {
         setBanner(formError || !Object.keys(serverFieldErrors).length ? {
-          type: status === 403 ? 'forbidden' : 'error',
           title: 'ثبت منبع انجام نشد',
           description: formError || 'لطفاً دوباره تلاش کنید.',
         } : null)
@@ -297,95 +317,33 @@ const CreateResource = () => {
   const fieldClass = (name, extra = '') =>
     `glass-field placeholder:font-normal ${fieldErrors[name] ? 'glass-field-invalid' : ''} ${extra}`.trim()
 
-  const bannerTone = useMemo(() => {
-    if (!banner) return ''
-    if (banner.type === 'duplicate' || banner.type === 'size' || banner.type === 'type') {
-      return 'bg-amber-50/90 dark:bg-amber-500/10 border-amber-300/80 dark:border-amber-400/30 text-amber-900 dark:text-amber-200'
-    }
-    if (banner.type === 'forbidden' || banner.type === 'network') {
-      return 'bg-rose-50/90 dark:bg-rose-500/10 border-rose-300/80 dark:border-rose-400/30 text-rose-900 dark:text-rose-200'
-    }
-    return 'bg-rose-50/90 dark:bg-rose-500/10 border-rose-300/80 dark:border-rose-400/30 text-rose-900 dark:text-rose-200'
-  }, [banner])
-
-  const isSubmitDisabled = isLoading
+  const draft = values.status === 'draft'
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-8">
-      {/* هدر صفحه */}
-      <div className="glass-card glass-rim relative overflow-hidden p-6 sm:p-8 mb-8">
-        <div className="absolute top-0 right-0 w-72 h-72 bg-blue-500/10 dark:bg-blue-500/20 rounded-full blur-[80px] pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-64 h-64 bg-cyan-400/10 dark:bg-cyan-500/15 rounded-full blur-[80px] pointer-events-none" />
-
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+    <div className="mx-auto max-w-7xl px-3 pt-1 text-slate-900 dark:text-slate-100 sm:px-6 sm:pt-3 lg:px-8">
+      <form ref={formRef} onSubmit={handleSubmit} noValidate data-testid="create-resource-form"
+        className="rounded-3xl border border-stone-200/90 bg-white px-5 py-7 shadow-[0_8px_32px_-14px_rgba(47,39,28,0.15)] dark:border-white/10 dark:bg-[#232529] dark:shadow-none sm:p-8 lg:p-10 xl:p-12 dark:[&_.glass-field:not(.glass-field-invalid)]:bg-black/10">
+        <header className="mb-8 flex flex-col gap-2 border-b border-stone-200 pb-7 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div>
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full bg-blue-50 dark:bg-white/10 text-blue-700 dark:text-cyan-300 border border-blue-200/80 dark:border-white/15 mb-3">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              ویژه کتابدار و مدیر کل
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              ثبت منبع دیجیتال جدید
-            </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400 mt-2 font-medium leading-relaxed max-w-xl">
-              فایل اصلی (PDF یا EPUB) را همراه با تصویر جلد و مشخصات توصیفی ثبت کنید. اعتبارسنجی
-              پسوند، نوع واقعی فایل، سقف حجم و کشف فایل تکراری با اثرانگشت SHA-256 در سرور انجام
-              می‌شود.
-            </p>
+            <h1 className="text-2xl font-black leading-relaxed text-slate-950 dark:text-white sm:text-3xl">ثبت منبع دیجیتال جدید</h1>
+            <p className="mt-2 text-sm leading-7 text-slate-600 dark:text-slate-300">فیلدهای ستاره‌دار الزامی هستند.</p>
           </div>
-
-          <div className="shrink-0 text-xs text-slate-600 dark:text-slate-300 font-semibold bg-white/70 dark:bg-white/5 border border-slate-200/90 dark:border-white/10 rounded-2xl px-4 py-3 backdrop-blur-md">
-            <div className="flex items-center gap-2">
-              <User className="w-4 h-4 text-blue-600 dark:text-cyan-400" />
-              <span>ثبت‌کننده: {user?.first_name || user?.username || 'کتابدار'}</span>
-            </div>
-            <div className="flex items-center gap-2 mt-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-              <Hash className="w-3.5 h-3.5" />
-              <span>شناسه اثرانگشت خودکار در سرور</span>
-            </div>
+          <div className="flex min-w-0 items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+            <UserRound size={18} aria-hidden="true" className="shrink-0" />
+            <span className="shrink-0">ثبت‌کننده</span>
+            <bdi className="truncate font-semibold text-slate-900 dark:text-white">{user?.first_name || user?.username || 'کتابدار'}</bdi>
           </div>
-        </div>
-      </div>
+        </header>
 
-      {/* بنر خطای سرور */}
-      {banner && (
-        <div
-          data-testid="form-banner" role="alert"
-          className={`mb-6 rounded-2xl border p-4 backdrop-blur-md flex items-start gap-3 ${bannerTone}`}
-        >
-          {banner.type === 'duplicate' ? (
-            <Hash className="w-5 h-5 shrink-0 mt-0.5" />
-          ) : (
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-          )}
-          <div className="text-sm">
-            <p className="font-black">{banner.title}</p>
-            <p className="mt-1 font-medium leading-relaxed opacity-90">{banner.description}</p>
-          </div>
-        </div>
-      )}
-
-      <form
-        onSubmit={handleSubmit}
-        ref={formRef}
-        data-testid="create-resource-form"
-        className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start"
-        noValidate
-      >
-        {/* ستون اصلی: متادیتا */}
-        <div className="lg:col-span-2 space-y-6">
-          <section className="glass-card p-4 sm:p-7">
-            <SectionHeading
-              icon={BookOpen}
-              title="اطلاعات اصلی"
-              hint="فیلدهای ستاره‌دار الزامی هستند."
-            />
-
-            <div className="space-y-5">
-              <div>
-                <Label htmlFor="title" required>
-                  عنوان منبع
-                </Label>
-                <div className="relative">
+        <fieldset disabled={isLoading} className="min-w-0 space-y-9 md:space-y-10">
+          <section>
+            <SectionHeading icon={BookOpen} title="اطلاعات اصلی" />
+            <div className="mb-6 grid items-stretch gap-6 lg:grid-cols-[minmax(0,1fr)_32%] lg:gap-10 xl:gap-14">
+              <div className="min-w-0 space-y-6">
+                <div>
+                  <Label htmlFor="title" required>
+                    عنوان منبع
+                  </Label>
                   <input
                     id="title"
                     name="title"
@@ -393,120 +351,105 @@ const CreateResource = () => {
                     value={values.title}
                     onChange={handleChange}
                     placeholder="مثال: مبانی مهندسی نرم‌افزار"
-                    className={fieldClass('title', 'pr-11')}
+                    className={fieldClass('title')}
                     {...validation('title')}
                   />
-                  <BookOpen className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+                  <FieldError name="title" message={fieldErrors.title} />
                 </div>
-                <FieldError name="title" message={fieldErrors.title} />
-              </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div>
-                  <Label htmlFor="category" required>
-                    دسته‌بندی موضوعی
-                  </Label>
-                  <div className="relative">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  <div>
+                    <Label htmlFor="category" required>
+                      دسته‌بندی موضوعی
+                    </Label>
                     <GlassSelect id="category" options={categories} value={values.category}
-                      onSelect={value => setField('category', value)} className={fieldClass('category', 'pr-11')}
+                      onSelect={value => setField('category', value)} className={fieldClass('category')}
                       {...validation('category')} placeholder="انتخاب دسته‌بندی" disabled={categoriesState !== 'ready'} />
-                    <Layers className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+                    <FieldError name="category" message={fieldErrors.category} />
+                    {categoriesState === 'error' && (
+                      <p className="text-xs text-amber-700 dark:text-amber-300 mt-1.5 flex items-center gap-1 font-semibold">
+                        <Info className="w-3.5 h-3.5 shrink-0" />
+                        <span>دریافت دسته‌بندی‌ها ناموفق بود؛ اتصال سرور را بررسی کنید.</span>
+                      </p>
+                    )}
+                    {categoriesState === 'ready' && categories.length === 0 && (
+                      <p className="text-xs text-amber-700 dark:text-amber-300 mt-1.5 flex items-center gap-1 font-semibold">
+                        <Info className="w-3.5 h-3.5 shrink-0" />
+                        <span>هیچ دسته‌بندی‌ای در سرور ثبت نشده است.</span>
+                      </p>
+                    )}
                   </div>
-                  <FieldError name="category" message={fieldErrors.category} />
-                  {categoriesState === 'error' && (
-                    <p className="text-xs text-amber-700 dark:text-amber-300 mt-1.5 flex items-center gap-1 font-semibold">
-                      <Info className="w-3.5 h-3.5 shrink-0" />
-                      <span>دریافت دسته‌بندی‌ها ناموفق بود؛ اتصال سرور را بررسی کنید.</span>
-                    </p>
-                  )}
-                  {categoriesState === 'ready' && categories.length === 0 && (
-                    <p className="text-xs text-amber-700 dark:text-amber-300 mt-1.5 flex items-center gap-1 font-semibold">
-                      <Info className="w-3.5 h-3.5 shrink-0" />
-                      <span>هیچ دسته‌بندی‌ای در سرور ثبت نشده است.</span>
-                    </p>
-                  )}
-                </div>
 
-                <div>
-                  <Label htmlFor="language" required>
-                    زبان منبع
-                  </Label>
-                  <div className="relative">
+                  <div>
+                    <Label htmlFor="language" required>
+                      زبان منبع
+                    </Label>
                     <GlassSelect id="language" options={LANGUAGE_OPTIONS} value={values.language}
-                      onSelect={value => setField('language', value)} className={fieldClass('language', 'pr-11')}
+                      onSelect={value => setField('language', value)} className={fieldClass('language')}
                       {...validation('language')} placeholder="انتخاب زبان" />
-                    <Globe className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
+                    <FieldError name="language" message={fieldErrors.language} />
                   </div>
-                  <FieldError name="language" message={fieldErrors.language} />
                 </div>
-              </div>
 
-              <div>
-                <Label htmlFor="description">توضیحات / چکیده</Label>
-                <textarea
-                  id="description"
-                  name="description"
-                  {...validation('description')}
-                  rows={4}
-                  value={values.description}
-                  onChange={handleChange}
-                  placeholder="خلاصه‌ای از محتوای منبع، موضوع و مخاطب آن…"
-                  className={fieldClass('description', 'resize-y leading-relaxed')}
-                />
-                <FieldError name="description" message={fieldErrors.description} />
+                <UploadField name="file" file={values.file} error={fieldErrors.file} onSelect={selectFile} disabled={isLoading} />
               </div>
-
+              <UploadField name="cover_image" file={values.cover_image} error={fieldErrors.cover_image} onSelect={selectFile} disabled={isLoading} />
+            </div>
+            <div>
+              <Label htmlFor="description">توضیحات / چکیده</Label>
+              <textarea
+                id="description"
+                name="description"
+                {...validation('description')}
+                rows={5}
+                value={values.description}
+                onChange={handleChange}
+                placeholder="خلاصه‌ای از محتوای منبع، موضوع و مخاطب آن…"
+                className={fieldClass('description', 'resize-y !leading-8')}
+              />
+              <FieldError name="description" message={fieldErrors.description} />
             </div>
           </section>
 
-          <section className="glass-card p-4 sm:p-7">
+          <section className="border-t border-stone-200 pt-8 dark:border-white/10">
             <SectionHeading icon={Building2} title="پدیدآورندگان و مشخصات نشر" />
-            <div className="space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <div>
                   <Label htmlFor="authors">نویسنده / پدیدآورنده</Label>
-                  <div className="relative">
-                    <GlassSelect id="authors" options={authors} value={values.authors}
-                      onSelect={value => setField('authors', value)} className={fieldClass('authors', 'pr-11')}
-                      {...validation('authors')} placeholder="افزودن نویسنده" multiple removeLabel="حذف نویسنده" disabled={authorStatus !== 'ready'} />
-                    <User className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
-                  </div>
+                  <GlassSelect id="authors" options={authors} value={values.authors}
+                    onSelect={value => setField('authors', value)} className={fieldClass('authors')}
+                    {...validation('authors')} placeholder="افزودن نویسنده" multiple removeLabel="حذف نویسنده" disabled={authorStatus !== 'ready'} />
                   {authorStatus === 'error' && <p role="status">دریافت فهرست ممکن نشد؛ این فیلد اختیاری است.</p>}
                   <FieldError name="authors" message={fieldErrors.authors} />
                 </div>
 
                 <div>
                   <Label htmlFor="publisher">ناشر</Label>
-                  <div className="relative">
-                    <GlassSelect id="publisher" options={publishers} value={values.publisher}
-                      onSelect={value => setField('publisher', value)} className={fieldClass('publisher', 'pr-11')}
-                      {...validation('publisher')} placeholder="انتخاب ناشر" clearLabel="بدون ناشر" disabled={publisherStatus !== 'ready'} />
-                    <Building2 className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
-                  </div>
+                  <GlassSelect id="publisher" options={publishers} value={values.publisher}
+                    onSelect={value => setField('publisher', value)} className={fieldClass('publisher')}
+                    {...validation('publisher')} placeholder="انتخاب ناشر" clearLabel="بدون ناشر" disabled={publisherStatus !== 'ready'} />
                   {publisherStatus === 'error' && <p role="status">دریافت فهرست ممکن نشد؛ این فیلد اختیاری است.</p>}
                   <FieldError name="publisher" message={fieldErrors.publisher} />
                 </div>
               </div>
 
-              <BookMetadataFields values={values} errors={fieldErrors} setField={setField} />
+              <BookMetadataFields wide values={values} errors={fieldErrors} setField={setField} />
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
                 <div>
                   <Label htmlFor="publication_year">سال انتشار</Label>
-                  <div className="relative">
-                    <input
-                      id="publication_year"
-                      name="publication_year"
-                      type="text"
-                      inputMode="numeric"
-                      value={toPersianDigits(values.publication_year)}
-                      onChange={handleChange}
-                      placeholder="مثال: ۱۴۰۲"
-                      className={fieldClass('publication_year', 'pr-11')}
-                      {...validation('publication_year')}
-                    />
-                    <Calendar className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
-                  </div>
+                  <input
+                    id="publication_year"
+                    name="publication_year"
+                    type="text"
+                    inputMode="numeric"
+                    value={toPersianDigits(values.publication_year)}
+                    onChange={handleChange}
+                    placeholder="مثال: ۱۴۰۲"
+                    className={fieldClass('publication_year')}
+                    {...validation('publication_year')}
+                  />
                   <FieldError name="publication_year" message={fieldErrors.publication_year} />
                 </div>
 
@@ -537,7 +480,7 @@ const CreateResource = () => {
             </div>
           </section>
 
-          <section className="glass-card p-4 sm:p-7">
+          <section className="border-t border-stone-200 pt-8 dark:border-white/10">
             <SectionHeading icon={ShieldCheck} title="دسترسی و انتشار" />
             <ResourceGroups values={values} errors={fieldErrors} setField={setField} />
             <div className="space-y-5">
@@ -562,201 +505,50 @@ const CreateResource = () => {
               </div>
             </div>
           </section>
+        </fieldset>
 
-          {/* فایل اصلی */}
-          <section className="glass-card p-4 sm:p-7">
-            <SectionHeading
-              icon={FileText}
-              title="فایل اصلی منبع"
-            />
-
-            <input
-              ref={fileInputRef}
-              id="file"
-              name="file"
-              aria-label="انتخاب فایل اصلی منبع"
-              type={'file'}
-              accept=".pdf,.epub,application/pdf,application/epub+zip"
-              onChange={handleFileChange}
-              className="sr-only"
-              {...validation('file')}
-              data-testid="resource-file-input"
-            />
-
-            {values.file ? (
-              <div className={`file-focus rounded-2xl border bg-white/70 p-4 backdrop-blur-md dark:bg-white/5 ${
-                fieldErrors.file ? 'border-rose-500 dark:border-rose-400' : 'border-slate-200 dark:border-white/10'
-              }`}>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/15 border border-blue-200/80 dark:border-blue-400/30 text-blue-600 dark:text-blue-300 flex items-center justify-center shrink-0">
-                      <FileText className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-slate-900 dark:text-white truncate" dir="auto">
-                        {values.file.name}
-                      </p>
-                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 font-medium">
-                        {formatFileSize(values.file.size)} •{' '}
-                        <span className="uppercase font-mono">
-                          {values.file.name.split('.').pop()}
-                        </span>
-                      </p>
-                    </div>
-                  </div>
-                  <ActionIcon action="delete" label="حذف فایل" onClick={removeFile} disabled={isLoading} />
-                </div>
-                <div className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 font-medium">
-                  <Hash className="w-3.5 h-3.5" />
-                  <span>اثرانگشت SHA-256 محتوا هنگام ثبت در سرور محاسبه و با منابع موجود مقایسه می‌شود.</span>
-                </div>
-              </div>
-            ) : (
+        {banner && (
+          <div data-testid="form-banner" role="alert" className="mt-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm leading-7 text-rose-900 dark:border-rose-400/30 dark:bg-rose-500/10 dark:text-rose-200">
+            <AlertCircle size={20} aria-hidden="true" className="mt-1 shrink-0" />
+            <div className="min-w-0 break-words">
+              <p className="font-bold">{banner.title}</p>
+              <p>{banner.description}</p>
+            </div>
+          </div>
+        )}
+        {isLoading && uploadProgress > 0 && (
+          <div className="mt-4" role="progressbar" aria-label="بارگذاری فایل" aria-valuenow={uploadProgress}>
+            <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <span className="flex items-center gap-1.5">
+                <LoadingDots inline />
+                {uploadProgress >= 99 ? 'در حال اعتبارسنجی و محاسبه اثرانگشت در سرور…' : 'در حال بارگذاری فایل…'}
+              </span>
+              <span dir="ltr">{toPersianDigits(uploadProgress)}٪</span>
+            </div>
+            <div className="h-2 mt-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
               <div
-                className={`file-focus glass-dropzone p-8 text-center ${
-                  isDragging ? 'glass-dropzone-active' : ''
-                } ${fieldErrors.file ? 'border-rose-400 dark:border-rose-400' : ''}`}
-                onDragOver={(event) => {
-                  event.preventDefault()
-                  setIsDragging(true)
-                }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={handleDrop}
-              >
-                <label htmlFor="file" className="flex flex-col items-center gap-3 cursor-pointer">
-                  <div className="w-14 h-14 rounded-2xl bg-white/80 dark:bg-white/10 border border-slate-200 dark:border-white/15 flex items-center justify-center text-blue-600 dark:text-cyan-300 shadow-sm">
-                    <Upload className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-slate-900 dark:text-white">
-                      فایل را اینجا رها کنید یا برای انتخاب کلیک کنید
-                    </p>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 font-medium">
-                      PDF یا EPUB — سقف ۵۰ مگابایت
-                    </p>
-                  </div>
-                </label>
-              </div>
-            )}
-            <FieldError name="file" message={fieldErrors.file} />
-
-            {isLoading && uploadProgress > 0 && (
-              <div className="mt-4" role="progressbar" aria-label="بارگذاری فایل" aria-valuenow={uploadProgress}>
-                <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  <span className="flex items-center gap-1.5">
-                    <LoadingDots inline />
-                    {uploadProgress >= 99 ? 'در حال اعتبارسنجی و محاسبه اثرانگشت در سرور…' : 'در حال بارگذاری فایل…'}
-                  </span>
-                  <span dir="ltr">{toPersianDigits(uploadProgress)}٪</span>
-                </div>
-                <div className="h-2 mt-2 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-blue-600 to-cyan-400 transition-all duration-300"
-                    style={{ width: `${uploadProgress}%` }}
-                  />
-                </div>
-              </div>
-            )}
-          </section>
-        </div>
-
-        {/* ستون کنار: جلد، قوانین، ارسال */}
-        <div className="space-y-6 lg:sticky lg:top-6">
-          <section className="glass-card glass-rim p-6">
-            <SectionHeading icon={ImageIcon} title="تصویر جلد" hint="اختیاری — JPG/PNG/WebP تا ۵ مگابایت" />
-
-            <input
-              ref={coverInputRef}
-              id="cover_image"
-              name="cover_image"
-              {...validation('cover_image')}
-              aria-label="انتخاب تصویر جلد"
-              type={'file'}
-              accept="image/png,image/jpeg,image/webp"
-              onChange={handleCoverChange}
-              className="sr-only"
-              data-testid="cover-input"
-            />
-
-            <div className="file-focus rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-white/5 overflow-hidden">
-              {coverPreview ? (
-                <img src={coverPreview} alt="پیش‌نمایش جلد" className="w-full h-56 bg-white object-contain" />
-              ) : (
-                <label
-                  htmlFor="cover_image"
-                  className="h-56 flex flex-col items-center justify-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300"
-                >
-                  <ImageIcon className="w-10 h-10" />
-                  <span className="text-xs font-semibold">بدون تصویر جلد</span>
-                </label>
-              )}
+                className="h-full rounded-full bg-indigo-700 dark:bg-cyan-300 transition-all duration-300"
+                style={{ width: `${uploadProgress}%` }}
+              />
             </div>
+          </div>
+        )}
 
-            <div className="mt-4 flex items-center gap-2">
-              <label
-                htmlFor="cover_image"
-                className="flex-1 text-center px-3 py-2 rounded-xl text-xs font-bold cursor-pointer bg-white dark:bg-white/10 border border-slate-300 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/15 transition-colors"
-              >
-                {values.cover_image ? 'تغییر تصویر جلد' : 'انتخاب تصویر جلد'}
-              </label>
-              {values.cover_image && (
-                <ActionIcon action="delete" label="حذف تصویر جلد" onClick={removeCover} disabled={isLoading} />
-              )}
-            </div>
-            <FieldError name="cover_image" message={fieldErrors.cover_image} />
-          </section>
-
-          <section className="glass-card p-6">
-            <SectionHeading icon={ShieldCheck} title="قوانین بارگذاری" />
-            <ul className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 font-medium">
-              {[
-                'فقط پسوندهای PDF و EPUB پذیرفته می‌شوند.',
-                'نوع واقعی فایل در سرور بررسی می‌شود.',
-                `سقف حجم فایل ${formatFileSize(MAX_RESOURCE_FILE_BYTES)} است.`,
-                'فایل تکراری با اثرانگشت SHA-256 شناسایی و رد می‌شود.',
-                'نام فایل روی سرور با شناسهٔ تصادفی ذخیره می‌شود.',
-              ].map((rule) => (
-                <li key={rule} className="flex items-start gap-2">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0 mt-0.5" />
-                  <span>{rule}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="glass-card p-6">
-            <button
-              type="submit"
-              disabled={isSubmitDisabled}
-              className="w-full py-3.5 rounded-xl glass-btn-primary flex items-center justify-center gap-2 text-sm font-bold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {isLoading ? (
-                <><LoadingDots inline /><span className="sr-only">در حال پردازش…</span></>
-              ) : (
-                <>
-                  <Send className="w-4 h-4" />
-                  <span>ثبت منبع</span>
-                </>
-              )}
+        <footer className="mt-9 flex flex-col gap-5 border-t border-stone-200 pt-7 dark:border-white/10 md:flex-row md:items-center md:justify-between">
+          <p className="text-sm leading-7 text-slate-600 dark:text-slate-300">
+            {draft ? 'پیش‌نویس تا زمان انتشار در کاتالوگ نمایش داده نمی‌شود.' : 'پس از بررسی نوع فایل و تکراری نبودن آن، منبع در کاتالوگ منتشر می‌شود.'}
+          </p>
+          <div className="flex shrink-0 flex-col gap-3 sm:flex-row-reverse">
+            <button type="submit" disabled={isLoading} className="glass-btn-primary min-h-12 sm:min-w-44">
+              {isLoading ? <><LoadingDots inline />در حال پردازش…</> : draft
+                ? <><Save size={18} aria-hidden="true" />ذخیره پیش‌نویس</>
+                : <><Send size={18} aria-hidden="true" />ثبت منبع</>}
             </button>
-
-            <button
-              type="button"
-              onClick={() => setConfirmReset(true)}
-              disabled={isLoading}
-              className="w-full mt-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer bg-white dark:bg-white/5 border border-slate-300 dark:border-white/15 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/10 transition-colors disabled:opacity-60"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>پاک‌کردن فرم</span>
+            <button type="button" onClick={() => setConfirmReset(true)} disabled={isLoading} className="glass-btn-secondary min-h-12">
+              <RotateCcw size={17} aria-hidden="true" />پاک‌کردن فرم
             </button>
-
-            {!values.file && (
-              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-3 text-center font-medium">
-                برای ثبت منبع، فایل اصلی را انتخاب کنید.
-              </p>
-            )}
-          </section>
-        </div>
+          </div>
+        </footer>
       </form>
       {confirmReset && (
         <ConfirmDialog title="پاک‌کردن فرم" action="تأیید پاک‌کردن" onCancel={() => setConfirmReset(false)} onConfirm={handleReset}>

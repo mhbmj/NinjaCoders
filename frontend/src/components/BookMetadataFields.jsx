@@ -4,7 +4,7 @@ import React from 'react'
 import { LANGUAGE_OPTIONS } from '../utils/resourceValidation'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 
-export default function BookMetadataFields({ values, errors, setField, existing = [] }) {
+export default function BookMetadataFields({ values, errors, setField, existing = [], wide = false }) {
   const [translators, translatorStatus] = useLookupOptions('/authors/?is_translator=true')
   const people = new Map([...existing, ...translators].map(person => [
     String(person.id ?? person), person.name || '#' + toPersianDigits(person.id ?? person),
@@ -24,7 +24,7 @@ export default function BookMetadataFields({ values, errors, setField, existing 
     </p>
   }
   return (
-    <div className="grid gap-5 text-sm font-semibold sm:grid-cols-2">
+    <div className={'grid gap-5 text-sm font-semibold sm:grid-cols-2' + (wide ? ' lg:grid-cols-3 lg:gap-6' : '')}>
       <div>
         <label htmlFor="page_count">تعداد صفحات</label>
         <input {...props('page_count')} inputMode="numeric" dir="ltr" value={toPersianDigits(values.page_count)}
@@ -37,7 +37,7 @@ export default function BookMetadataFields({ values, errors, setField, existing 
           placeholder="انتخاب زبان اصلی" clearLabel="ترجمه‌نشده یا نامشخص" onSelect={value => setField('original_language', value)} />
         {error('original_language')}
       </div>
-      <div className="sm:col-span-2">
+      <div className={wide ? 'sm:col-span-2 lg:col-span-1' : 'sm:col-span-2'}>
         <label htmlFor="translators">مترجمان</label>
           <GlassSelect {...props('translators')} multiple disabled={translatorStatus !== 'ready'} value={selected}
           options={Array.from(people, ([id, name]) => ({ id, name }))} removeLabel="حذف مترجم"
