@@ -2,6 +2,7 @@ import React from 'react'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import client from '../api/axiosClient'
+import toast from 'react-hot-toast'
 import ManagePermissions from '../pages/ManagePermissions'
 
 afterEach(() => vi.restoreAllMocks())
@@ -13,6 +14,7 @@ const permission = {
 }
 
 function setup(list = []) {
+  vi.spyOn(toast, 'success').mockReturnValue('success')
   const sources = {
     '/admin/users/': [{ id: 1, username: 'sara' }],
     '/resources/': [{ id: 2, title: 'کتاب' }],
@@ -64,7 +66,38 @@ it('opens fixed choices below the field even near the bottom and supports keyboa
   fireEvent.keyDown(input, { key: 'ArrowDown' })
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(input).toHaveValue('پیش‌نمایش')
+  expect(screen.getByRole('listbox')).toHaveAttribute('aria-multiselectable', 'true')
+  fireEvent.keyDown(input, { key: 'Escape' })
   expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+it('submits several operations in one request and allows removing just one', async () => {
+  const post = setup()
+  await fill()
+  fireEvent.click(screen.getByRole('option', { name: 'مطالعهٔ آنلاین' }))
+  fireEvent.click(screen.getByRole('option', { name: 'پیش‌نمایش' }))
+  expect(screen.getAllByRole('option', { selected: true })).toHaveLength(3)
+  fireEvent.keyDown(screen.getByLabelText('نوع مجوز'), { key: 'Escape' })
+  fireEvent.click(screen.getByRole('button', { name: 'حذف انتخاب پیش‌نمایش' }))
+  click('اعطای مجوز')
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('۲ مجوز ثبت شد.'))
+  expect(post).toHaveBeenCalledTimes(1)
+  expect(post).toHaveBeenCalledWith(endpoint, {
+    user_id: 1, resource_id: 2, permission_types: ['download', 'online_read'],
+    start_date: expect.any(String), end_date: null,
+  })
+})
+
+it('keeps the selection and identifies the operation that prevents a batch grant', async () => {
+  setup().mockRejectedValueOnce({ response: { status: 409, data: {
+    code: 'duplicate_permission', conflicts: ['download'],
+  } } })
+  await fill()
+  fireEvent.click(screen.getByRole('option', { name: 'پیش‌نمایش' }))
+  fireEvent.blur(screen.getByLabelText('نوع مجوز'))
+  click('اعطای مجوز')
+  expect(await screen.findByRole('alert')).toHaveTextContent('دانلود')
+  expect(screen.getByLabelText('نوع مجوز')).toHaveValue('دانلود، پیش‌نمایش')
 })
 
 it('only submits selected IDs, never the typed search term', async () => {
@@ -85,7 +118,8 @@ it('grants an individual resource permission with no expiry', async () => {
   await fill()
   expect(screen.getByText('هنوز مجوزی ثبت نشده است.')).toBeVisible()
   click('اعطای مجوز')
-  expect(await screen.findByText('مجوز ثبت شد.')).toBeVisible()
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('مجوز ثبت شد.'))
+  expect(screen.queryByText('مجوز ثبت شد.')).toBeNull()
   expect(post).toHaveBeenCalledWith(endpoint, {
     user_id: 1, resource_id: 2, permission_type: 'download', start_date: expect.any(String), end_date: null,
   })
@@ -94,6 +128,8 @@ it('grants an individual resource permission with no expiry', async () => {
 it('discards previous IDs when switching to a group and collection', async () => {
   const post = setup()
   await fill()
+  fireEvent.blur(screen.getByLabelText('نوع مجوز'))
+  fireEvent.click(screen.getByRole('button', { name: 'حذف انتخاب دانلود' }))
   choose('دریافت‌کننده', 'گروه')
   choose('محدودهٔ دسترسی', 'مجموعه')
   await waitFor(() => expect(screen.getByLabelText('انتخاب گروه')).toBeEnabled())
@@ -103,7 +139,7 @@ it('discards previous IDs when switching to a group and collection', async () =>
   setDate('شروع اعتبار', '10', '۱۲ دی ۱۴۰۸')
   setDate('پایان اعتبار', '11', '۱۳ بهمن ۱۴۰۸')
   click('اعطای مجوز')
-  await screen.findByText('مجوز ثبت شد.')
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('مجوز ثبت شد.'))
   expect(post).toHaveBeenCalledWith(endpoint, {
     group_id: 3, collection_id: 4, permission_type: 'online_read',
     start_date: new Date('2030-01-01T12:00').toISOString(), end_date: new Date('2030-02-01T12:00').toISOString(),
@@ -131,7 +167,7 @@ it('keeps form values on duplicate conflicts', async () => {
 it('revokes only after confirmation and refreshes the list', async () => {
   const list = [permission]
   const post = setup(list)
-  await screen.findByText('لغو مجوز')
+  fireEvent.click(await screen.findByRole('button', { name: /دانلود.*فعال/ }))
   click('لغو مجوز')
   click('انصراف')
   expect(post).not.toHaveBeenCalled()
@@ -140,6 +176,39 @@ it('revokes only after confirmation and refreshes the list', async () => {
   click('تأیید لغو')
   await screen.findByText('هنوز مجوزی ثبت نشده است.')
   expect(post).toHaveBeenCalledWith(endpoint + '5/revoke/')
+})
+
+it('keeps the expanded row and shows the actual revoker and Tehran time after confirmation', async () => {
+  const post = setup([permission])
+  post.mockResolvedValueOnce({ data: {
+    ...permission, is_active: false, status: 'revoked', granted_by: { username: 'admin1' },
+    revoked_at: '2026-12-29T10:00:00Z', revoked_by: { username: 'admin2' },
+  } })
+  const trigger = await screen.findByRole('button', { name: /دانلود.*فعال/ })
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByText('لغو مجوز')).toBeNull()
+  fireEvent.click(trigger)
+  click('لغو مجوز')
+  click('تأیید لغو')
+  await screen.findByText('لغوشده')
+  expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByText('admin1')).toBeVisible()
+  expect(screen.getByText('admin2')).toBeVisible()
+  expect(screen.getByText('زمان لغو').nextElementSibling).toHaveTextContent('۱۳:۳۰')
+  expect(screen.queryByText('لغو مجوز')).toBeNull()
+  expect(toast.success).toHaveBeenCalledWith('مجوز «دانلود» لغو شد.')
+  fireEvent.click(trigger)
+  expect(screen.queryByText('admin2')).toBeNull()
+})
+
+it('shows group and collection details without guessing the revoking administrator', async () => {
+  setup([{ ...permission, group: { id: 8, name: 'استادان' }, collection: { id: 7, title: 'علوم' },
+    revoked_at: '2026-12-29T10:00:00Z', granted_by: { username: 'issuer' }, created_at: permission.start_date }])
+  const trigger = await screen.findByRole('button', { name: /استادان.*علوم.*لغوشده/ })
+  fireEvent.click(trigger)
+  expect(screen.getByText('ثبت نشده')).toBeVisible()
+  expect(screen.getAllByText('issuer')).toHaveLength(1)
+  expect(screen.getByText('بدون انقضا')).toBeVisible()
 })
 
 it('does not offer revocation on expired permissions', async () => {
@@ -174,7 +243,7 @@ it('clears the selected expiration before submitting', async () => {
   setDate('پایان اعتبار', '10', '۱۲ دی ۱۴۰۸')
   fireEvent.click(screen.getByLabelText('پاک کردن پایان اعتبار'))
   click('اعطای مجوز')
-  await screen.findByText('مجوز ثبت شد.')
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('مجوز ثبت شد.'))
   expect(post).toHaveBeenCalledWith(endpoint, expect.objectContaining({ end_date: null }))
 })
 
@@ -193,7 +262,7 @@ it('marks a reversed time on the end field and clears it after correction', asyn
   expect(end).not.toHaveClass('glass-field-invalid')
   expect(screen.queryByRole('alert')).toBeNull()
   click('اعطای مجوز')
-  await screen.findByText('مجوز ثبت شد.')
+  await waitFor(() => expect(toast.success).toHaveBeenCalledWith('مجوز ثبت شد.'))
   expect(post).toHaveBeenCalledTimes(1)
 })
 

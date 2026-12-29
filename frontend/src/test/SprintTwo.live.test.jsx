@@ -107,10 +107,11 @@ describe.skipIf(!SPRINT2_URL)('Sprint 2 • React with live Django', () => {
     await verify(true)
     await signIn('admin')
     openPage('/dashboard/permissions')
+    await click(/seed_researcher.*مشاهدهٔ مشخصات.*confidential.*فعال/)
     await click('لغو مجوز')
     await click('تأیید لغو')
-    await screen.findByText('مجوز لغو شد.')
-    await screen.findByText(/^لغوشده ·/)
+    await screen.findByText('مجوز «مشاهدهٔ مشخصات» لغو شد.')
+    await screen.findByText('لغوشده')
     await verify(false)
   }, 30000)
 

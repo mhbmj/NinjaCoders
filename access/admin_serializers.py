@@ -11,11 +11,22 @@ class PermissionGrantSerializer(serializers.Serializer):
     group_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     resource_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
     collection_id = serializers.IntegerField(required=False, allow_null=True, min_value=1)
-    permission_type = serializers.ChoiceField(choices=CustomPermission.PermissionType.choices)
+    permission_type = serializers.ChoiceField(choices=CustomPermission.PermissionType.choices, required=False)
+    permission_types = serializers.ListField(
+        child=serializers.ChoiceField(choices=CustomPermission.PermissionType.choices),
+        required=False,
+        allow_empty=False,
+        max_length=len(CustomPermission.PermissionType),
+    )
     start_date = serializers.DateTimeField(required=False)
     end_date = serializers.DateTimeField(required=False, allow_null=True)
 
     def validate(self, attrs):
+        if ("permission_type" in attrs) == ("permission_types" in attrs):
+            raise serializers.ValidationError({"permission_type": "نوع مجوز را به یک شکل ارسال کنید."})
+        if "permission_types" in attrs and len(set(attrs["permission_types"])) != len(attrs["permission_types"]):
+            raise serializers.ValidationError({"permission_types": "نوع مجوز تکراری است."})
+
         has_user = attrs.get("user_id") is not None
         has_group = attrs.get("group_id") is not None
         if has_user == has_group:
@@ -46,6 +57,7 @@ class AdminPermissionSerializer(serializers.ModelSerializer):
     resource = serializers.SerializerMethodField()
     collection = serializers.SerializerMethodField()
     granted_by = serializers.SerializerMethodField()
+    revoked_by = serializers.SerializerMethodField()
     status = serializers.SerializerMethodField()
 
     class Meta:
@@ -61,6 +73,7 @@ class AdminPermissionSerializer(serializers.ModelSerializer):
             "end_date",
             "is_active",
             "revoked_at",
+            "revoked_by",
             "status",
             "granted_by",
             "created_at",
@@ -91,6 +104,9 @@ class AdminPermissionSerializer(serializers.ModelSerializer):
         if obj.granted_by_id is None:
             return None
         return {"id": obj.granted_by_id, "username": obj.granted_by.username}
+
+    def get_revoked_by(self, obj):
+        return self.context.get("revokers", {}).get(obj.pk)
 
     def get_status(self, obj):
         """وضعیت واقعی بر اساس زمان سرور: revoked / expired / scheduled / active."""

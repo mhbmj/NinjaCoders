@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.permissions import IsAdminUser
-from audit.models import record_action
+from audit.models import AuditLog, record_action
 from resources.models import Collection, DigitalResource
 
 from .admin_serializers import AdminPermissionSerializer, PermissionGrantSerializer
@@ -35,6 +35,20 @@ class AdminPermissionPagination(PageNumberPagination):
     page_size = 20
     page_size_query_param = "page_size"
     max_page_size = 100
+
+
+def _revokers(page):
+    """Fetch successful revocations for this page in one query, newest first."""
+    events = AuditLog.objects.filter(
+        action_type="permission.revoke",
+        target_entity=CustomPermission._meta.db_table,
+        target_id__in=[item.pk for item in page if item.revoked_at],
+        result="success",
+    ).values_list("target_id", "actor_id", "actor__username")
+    actors = {}
+    for pk, actor_id, username in events:
+        actors.setdefault(pk, {"id": actor_id, "username": username})
+    return actors
 
 
 def _positive_int_filter(params, name):
@@ -109,7 +123,7 @@ class AdminPermissionListCreateView(APIView):
 
         paginator = AdminPermissionPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        data = AdminPermissionSerializer(page, many=True).data
+        data = AdminPermissionSerializer(page, many=True, context={"revokers": _revokers(page)}).data
         return paginator.get_paginated_response(data)
 
     def post(self, request):
@@ -124,6 +138,8 @@ class AdminPermissionListCreateView(APIView):
                 status=400,
             )
         data = serializer.validated_data
+        batch = "permission_types" in data
+        operations = data["permission_types"] if batch else [data["permission_type"]]
 
         try:
             with transaction.atomic():
@@ -160,33 +176,43 @@ class AdminPermissionListCreateView(APIView):
                     **target,
                     user=user,
                     group=group,
-                    permission_type=data["permission_type"],
+                    permission_type__in=operations,
                     is_active=True,
                     revoked_at__isnull=True,
                 ).filter(Q(end_date__isnull=True) | Q(end_date__gt=data["start_date"]))
                 if data["end_date"] is not None:
                     duplicates = duplicates.filter(start_date__lt=data["end_date"])
-                if duplicates.exists():
+                conflicts = sorted(set(duplicates.values_list("permission_type", flat=True)))
+                if conflicts and batch:
+                    return Response({
+                        "code": "duplicate_permission",
+                        "detail": "بعضی از مجوزهای انتخاب‌شده در این بازه ثبت شده‌اند.",
+                        "conflicts": conflicts,
+                    }, status=409)
+                if conflicts:
                     raise PermissionApiError(
                         409,
                         "duplicate_permission",
                         "بازهٔ اعتبار با مجوز دیگری برای همین دریافت‌کننده، هدف و عملیات هم‌پوشانی دارد.",
                     )
 
-                permission = CustomPermission.objects.create(
-                    user=user,
-                    group=group,
-                    **target,
-                    permission_type=data["permission_type"],
-                    start_date=data["start_date"],
-                    end_date=data["end_date"],
-                    granted_by=request.user,
-                )
-                record_action(request.user, "permission.grant", permission)
+                granted = []
+                for operation in operations:
+                    permission = CustomPermission.objects.create(
+                        user=user,
+                        group=group,
+                        **target,
+                        permission_type=operation,
+                        start_date=data["start_date"],
+                        end_date=data["end_date"],
+                        granted_by=request.user,
+                    )
+                    record_action(request.user, "permission.grant", permission)
+                    granted.append(permission)
         except PermissionApiError as error:
             return error_response(error)
 
-        return Response(AdminPermissionSerializer(permission).data, status=201)
+        return Response(AdminPermissionSerializer(granted if batch else granted[0], many=batch).data, status=201)
 
 
 class AdminPermissionRevokeView(APIView):
@@ -219,4 +245,5 @@ class AdminPermissionRevokeView(APIView):
         except PermissionApiError as error:
             return error_response(error)
 
-        return Response(AdminPermissionSerializer(permission).data)
+        actor = {"id": request.user.pk, "username": request.user.username}
+        return Response(AdminPermissionSerializer(permission, context={"revokers": {pk: actor}}).data)

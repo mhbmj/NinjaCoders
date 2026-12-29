@@ -117,7 +117,8 @@ export default function GlassSelect({
           aria-activedescendant={open && active ? listId + '-' + index : undefined}
           className={className + ' truncate !pl-10 disabled:opacity-60 ' + (searchable ? 'cursor-text' : 'cursor-pointer select-none')}
           placeholder={open && searchable ? 'جست‌وجو…' : placeholder}
-          value={open && searchable ? query : multiple ? '' : titleOf(selected[0])}
+          value={open && searchable ? query : multiple
+            ? (searchable ? '' : selected.map(titleOf).join('، ')) : titleOf(selected[0])}
           onFocus={event => { if (searchable) event.target.select() }}
           onClick={() => { if (!open) show(); else if (!searchable) close() }}
           onBlur={close} onKeyDown={keyDown}
@@ -141,7 +142,13 @@ export default function GlassSelect({
                   'hover:bg-indigo-50 dark:hover:bg-white/10')}
               onMouseMove={() => setIndex(i)} onClick={() => choose(key)}>
               <span className="min-w-0 break-words">{title}</span>
-              {selected.includes(key) && <Check size={17} className="shrink-0 text-indigo-600 dark:text-cyan-300" />}
+              {multiple && !searchable ? (
+                <span aria-hidden="true" className={'grid size-5 shrink-0 place-items-center rounded-md border ' +
+                  (selected.includes(key) ? 'border-indigo-700 bg-indigo-700 text-white dark:border-cyan-300 dark:bg-cyan-300 dark:text-slate-950'
+                    : 'border-slate-300 dark:border-slate-500')}>
+                  {selected.includes(key) && <Check size={14} strokeWidth={3} />}
+                </span>
+              ) : selected.includes(key) && <Check size={17} className="shrink-0 text-indigo-600 dark:text-cyan-300" />}
             </div>
           ))}
           {!matches.length && <div role="option" aria-disabled="true" className="p-3 text-center">گزینه‌ای پیدا نشد.</div>}
