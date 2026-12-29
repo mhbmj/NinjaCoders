@@ -92,11 +92,13 @@ class AccessMatrixTests(TestCase):
             self.assertFalse(decision.allowed)
             self.assertEqual(decision.reason, "subscription_required")
 
-    def test_active_subscription_allows_reading_and_downloading_members_resource(self):
+    def test_active_subscription_without_coverage_keeps_metadata_only(self):
         give_subscription(self.member)
         resource = make_resource("members")
-        for op in OPERATIONS:
+        for op in (VIEW_METADATA, PREVIEW):
             self.assertTrue(can_access(self.member, resource, op))
+        for op in (ONLINE_READ, DOWNLOAD):
+            self.assertFalse(can_access(self.member, resource, op))
 
     def test_expired_canceled_or_not_started_subscription_grants_nothing(self):
         resource = make_resource("members")

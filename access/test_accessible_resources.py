@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.contrib.auth.models import AnonymousUser, Group
 from django.utils import timezone
 
-from resources.models import DigitalResource
+from resources.models import Collection, DigitalResource
 
 from .services import (
     DOWNLOAD,
@@ -38,10 +38,12 @@ class AccessibleResourcesTests(PermissionTestBase):
         plain = make_user("plain")
 
         subscribed = make_user("subscribed")
-        give_subscription(subscribed)
+        collection = Collection.objects.create(title="covered", created_by=subscribed)
+        collection.resources.add(members)
+        give_subscription(subscribed).plan.collections.add(collection)
 
         expired = make_user("expired")
-        give_subscription(expired, status="active", start_days=-60, end_days=-1)
+        give_subscription(expired, status="active", start_days=-60, end_days=-1).plan.collections.add(collection)
 
         permitted = make_user("permitted")
         self.grant(confidential, DOWNLOAD, user=permitted)
