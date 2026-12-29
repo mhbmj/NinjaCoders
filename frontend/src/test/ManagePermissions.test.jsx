@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import client from '../api/axiosClient'
 import ManagePermissions from '../pages/ManagePermissions'
@@ -30,6 +30,10 @@ function setup(list = []) {
 
 const change = (label, value) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
 const click = text => fireEvent.click(screen.getByText(text))
+function choose(label, name) {
+  fireEvent.click(screen.getByLabelText(label))
+  fireEvent.click(screen.getByRole('option', { name }))
+}
 function setDate(label, month, day, time = '12:00') {
   fireEvent.click(screen.getByRole('button', { name: new RegExp('^' + label) }))
   const calendar = within(screen.getByRole('dialog'))
@@ -41,11 +45,40 @@ function setDate(label, month, day, time = '12:00') {
 }
 
 async function fill() {
-  await screen.findByText(/sara/)
-  change('انتخاب کاربر', '1')
-  change('انتخاب منبع', '2')
-  change('نوع مجوز', 'download')
+  await waitFor(() => expect(screen.getByLabelText('انتخاب کاربر')).toBeEnabled())
+  choose('انتخاب کاربر', 'sara (#1)')
+  choose('انتخاب منبع', 'کتاب (#2)')
+  choose('نوع مجوز', 'دانلود')
 }
+
+it('opens fixed choices below the field even near the bottom and supports keyboard selection', async () => {
+  setup()
+  await screen.findByText('هنوز مجوزی ثبت نشده است.')
+  const input = screen.getByLabelText('نوع مجوز')
+  expect(input).toHaveAttribute('readonly')
+  const bottom = window.innerHeight - 100
+  vi.spyOn(input, 'getBoundingClientRect').mockReturnValue({ top: bottom - 46, bottom, left: 10, width: 240 })
+  fireEvent.keyDown(input, { key: ' ' })
+  expect(screen.getByRole('listbox')).toHaveStyle({ top: (bottom + 6) + 'px' })
+  expect(screen.getByRole('listbox').style.transform).toBe('')
+  fireEvent.keyDown(input, { key: 'ArrowDown' })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(input).toHaveValue('پیش‌نمایش')
+  expect(screen.queryByRole('listbox')).toBeNull()
+})
+
+it('only submits selected IDs, never the typed search term', async () => {
+  const post = setup()
+  await waitFor(() => expect(screen.getByLabelText('انتخاب کاربر')).toBeEnabled())
+  change('انتخاب کاربر', 'sara')
+  expect(screen.getByRole('option', { name: 'sara (#1)' })).toBeVisible()
+  fireEvent.blur(screen.getByRole('combobox', { name: 'انتخاب کاربر' }))
+  choose('انتخاب منبع', 'کتاب (#2)')
+  choose('نوع مجوز', 'دانلود')
+  click('اعطای مجوز')
+  expect(screen.getByLabelText('انتخاب کاربر')).toHaveAccessibleDescription('لطفاً کاربر را انتخاب کنید.')
+  expect(post).not.toHaveBeenCalled()
+})
 
 it('grants an individual resource permission with no expiry', async () => {
   const post = setup()
@@ -61,12 +94,12 @@ it('grants an individual resource permission with no expiry', async () => {
 it('discards previous IDs when switching to a group and collection', async () => {
   const post = setup()
   await fill()
-  change('دریافت‌کننده', 'group')
-  change('محدودهٔ دسترسی', 'collection')
-  await screen.findByText(/استادان/)
-  change('انتخاب گروه', '3')
-  change('انتخاب مجموعه', '4')
-  change('نوع مجوز', 'online_read')
+  choose('دریافت‌کننده', 'گروه')
+  choose('محدودهٔ دسترسی', 'مجموعه')
+  await waitFor(() => expect(screen.getByLabelText('انتخاب گروه')).toBeEnabled())
+  choose('انتخاب گروه', 'استادان (#3)')
+  choose('انتخاب مجموعه', 'علمی (#4)')
+  choose('نوع مجوز', 'مطالعهٔ آنلاین')
   setDate('شروع اعتبار', '10', '۱۲ دی ۱۴۰۸')
   setDate('پایان اعتبار', '11', '۱۳ بهمن ۱۴۰۸')
   click('اعطای مجوز')
@@ -92,7 +125,7 @@ it('keeps form values on duplicate conflicts', async () => {
   await fill()
   click('اعطای مجوز')
   expect(await screen.findByRole('alert')).toHaveTextContent('قبلاً ثبت')
-  expect(screen.getByLabelText('انتخاب کاربر')).toHaveValue('1')
+  expect(screen.getByLabelText('انتخاب کاربر')).toHaveValue('sara (#1)')
 })
 
 it('revokes only after confirmation and refreshes the list', async () => {
@@ -214,14 +247,14 @@ it('maps server date errors to their own fields in Persian', async () => {
 
 it('marks missing selections and clears only the corrected field', async () => {
   const post = setup()
-  await screen.findByText(/sara/)
+  await waitFor(() => expect(screen.getByLabelText('انتخاب کاربر')).toBeEnabled())
   click('اعطای مجوز')
   expect(post).not.toHaveBeenCalled()
   expect(screen.getAllByRole('alert')).toHaveLength(3)
   expect(screen.getByLabelText('انتخاب کاربر')).toHaveFocus()
   expect(screen.getByLabelText('انتخاب منبع')).toHaveClass('glass-field-invalid')
   expect(screen.getByLabelText('نوع مجوز')).toHaveAccessibleDescription('لطفاً نوع مجوز را انتخاب کنید.')
-  change('انتخاب کاربر', '1')
+  choose('انتخاب کاربر', 'sara (#1)')
   expect(screen.getByLabelText('انتخاب کاربر')).toHaveAttribute('aria-invalid', 'false')
   expect(screen.getAllByRole('alert')).toHaveLength(2)
 })
@@ -235,8 +268,8 @@ it('maps field errors and drops obsolete errors after switching scope', async ()
   await screen.findByText('این منبع بایگانی شده است.')
   expect(screen.getByLabelText('انتخاب کاربر')).toHaveAccessibleDescription('کاربر انتخاب‌شده معتبر نیست.')
   expect(screen.getByLabelText('نوع مجوز')).toHaveAccessibleDescription('نوع مجوز انتخاب‌شده معتبر نیست.')
-  change('محدودهٔ دسترسی', 'collection')
-  await screen.findByText(/علمی/)
+  choose('محدودهٔ دسترسی', 'مجموعه')
+  await waitFor(() => expect(screen.getByLabelText('انتخاب مجموعه')).toBeEnabled())
   expect(screen.queryByText('این منبع بایگانی شده است.')).toBeNull()
   expect(screen.getByLabelText('انتخاب مجموعه')).toHaveAttribute('aria-invalid', 'false')
 })
@@ -244,9 +277,9 @@ it('maps field errors and drops obsolete errors after switching scope', async ()
 it('validates group and collection without requiring user or resource', async () => {
   const post = setup()
   await fill()
-  change('دریافت‌کننده', 'group')
-  change('محدودهٔ دسترسی', 'collection')
-  await screen.findByText(/علمی/)
+  choose('دریافت‌کننده', 'گروه')
+  choose('محدودهٔ دسترسی', 'مجموعه')
+  await waitFor(() => expect(screen.getByLabelText('انتخاب مجموعه')).toBeEnabled())
   click('اعطای مجوز')
   expect(screen.getByLabelText('انتخاب گروه')).toHaveAccessibleDescription('لطفاً گروه را انتخاب کنید.')
   expect(screen.getByLabelText('انتخاب مجموعه')).toHaveAccessibleDescription('لطفاً مجموعه را انتخاب کنید.')

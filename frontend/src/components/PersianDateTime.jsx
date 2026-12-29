@@ -11,6 +11,9 @@ const persian = new Intl.DateTimeFormat('fa-IR-u-ca-persian-nu-latn', {
 const display = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
   day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })
+const displayDay = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  day: 'numeric', month: 'long', year: 'numeric',
+})
 
 function parts(date) {
   return Object.fromEntries(persian.formatToParts(date)
@@ -28,11 +31,11 @@ function monthStart(year, month) {
 const invalid = ' glass-field-invalid !border-rose-500 focus:!ring-rose-500/20'
 const errorStyle = 'mt-1.5 text-xs font-medium leading-6 text-rose-700 dark:text-rose-300'
 
-function Calendar({ label, value, close, choose }) {
+function Calendar({ label, value, close, choose, dateOnly, getToday }) {
   const id = useId()
   const [attempted, setAttempted] = useState(false)
   const dialog = useRef(null)
-  const [today] = useState(() => new Date())
+  const [today] = useState(() => getToday ? getToday() : new Date())
   const initial = value || today
   const [selected, setSelected] = useState(() => parts(initial))
   const [time, setTime] = useState(() => initial.toTimeString().slice(0, 5))
@@ -51,14 +54,16 @@ function Calendar({ label, value, close, choose }) {
   }, [])
 
   const missingDay = attempted && !day
-  const invalidTime = !time || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)
+  const invalidTime = !dateOnly && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)
   function apply() {
     setAttempted(true)
     if (!day || invalidTime) return
-    const [hour, minute] = time.split(':').map(Number)
     const date = new Date(first)
     date.setDate(first.getDate() + day - 1)
-    date.setHours(hour, minute, 0, 0)
+    if (!dateOnly) {
+      const [hour, minute] = time.split(':').map(Number)
+      date.setHours(hour, minute, 0, 0)
+    }
     choose(date)
   }
 
@@ -97,34 +102,38 @@ function Calendar({ label, value, close, choose }) {
         {missingDay && <p role="alert" id={id + '-day'} className={errorStyle}>یک روز از ماه انتخاب کنید.</p>}
         <div className="flex items-center justify-between border-t border-slate-200 pt-3 dark:border-white/10">
           <button type="button" className="font-bold text-indigo-700 dark:text-cyan-300" onClick={() => setSelected(current)}>امروز</button>
-          <label className="flex items-center gap-3">ساعت<input type="time" dir="ltr" aria-invalid={invalidTime}
+          {!dateOnly && <label className="flex items-center gap-3">ساعت<input type="time" dir="ltr" aria-invalid={invalidTime}
             aria-describedby={invalidTime ? id + '-time' : undefined}
-            className={'glass-field dark:[color-scheme:dark]' + (invalidTime ? invalid : '')} value={time} onChange={e => setTime(e.target.value)} /></label>
+            className={'glass-field dark:[color-scheme:dark]' + (invalidTime ? invalid : '')} value={time} onChange={e => setTime(e.target.value)} /></label>}
+          {dateOnly && <span aria-live="polite" className="text-slate-600 dark:text-slate-300">
+            {day ? fa(day + ' ' + months[month - 1] + ' ' + year) : 'یک روز انتخاب کنید'}
+          </span>}
         </div>
         {invalidTime && <p role="alert" id={id + '-time'} className={errorStyle + ' text-left'}>ساعت و دقیقه را کامل وارد کنید.</p>}
-        <button type="button" className="glass-btn-primary w-full" onClick={apply}>انتخاب تاریخ و ساعت</button>
+        <button type="button" className="glass-btn-primary w-full" onClick={apply}>{dateOnly ? 'انتخاب تاریخ' : 'انتخاب تاریخ و ساعت'}</button>
       </div>
     </dialog>, document.body)
 }
 
-export default function PersianDateTime({ label, value, error, onChange }) {
+export default function PersianDateTime({ label, value, error, onChange, dateOnly = false, required = false, getToday }) {
   const id = useId()
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
+  const text = value ? (dateOnly ? displayDay : display).format(value) : ''
   return (
     <div className="min-w-0">
-      <span>{label}</span>
+      <span className={dateOnly ? 'text-sm font-semibold' : undefined}>{label}</span>
       <div className="relative mt-2">
-        <button type="button" aria-label={label + (value ? '، ' + display.format(value) : '')} aria-haspopup="dialog"
+        <button type="button" aria-label={label + (text ? '، ' + text : '')} aria-haspopup="dialog" aria-expanded={open}
           aria-invalid={Boolean(error)} aria-describedby={error ? id : undefined}
-          className={'glass-field flex items-center gap-2 pl-10 text-right' + (error ? invalid : '')} onClick={() => setOpen(true)}>
+          className={'glass-field flex items-center gap-2 text-right' + (required ? '' : ' pl-10') + (error ? invalid : '')} onClick={() => setOpen(true)}>
           <CalendarDays size={18} className="shrink-0 text-indigo-700 dark:text-cyan-300" />
-          {value ? display.format(value) : 'انتخاب تاریخ و ساعت'}
+          {text || (dateOnly ? 'انتخاب تاریخ' : 'انتخاب تاریخ و ساعت')}
         </button>
-        {value && <button type="button" aria-label={'پاک کردن ' + label} className="absolute inset-y-0 left-0 px-3" onClick={() => onChange(null)}><X size={16} /></button>}
+        {value && !required && <button type="button" aria-label={'پاک کردن ' + label} className="absolute inset-y-0 left-0 px-3" onClick={() => onChange(null)}><X size={16} /></button>}
       </div>
       {error && <p role="alert" id={id} className={errorStyle}>{error}</p>}
-      {open && <Calendar label={label} value={value} close={close} choose={date => { onChange(date); close() }} />}
+      {open && <Calendar label={label} value={value} getToday={getToday} dateOnly={dateOnly} close={close} choose={date => { onChange(date); close() }} />}
     </div>
   )
 }

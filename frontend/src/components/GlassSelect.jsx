@@ -6,7 +6,8 @@ const normalize = text => String(text).toLowerCase().replace(/ي/g, 'ی').replac
 
 export default function GlassSelect({
   id, options, value, onSelect, multiple = false, placeholder = 'انتخاب کنید',
-  clearLabel, removeLabel = 'حذف', className = 'glass-field', disabled, ...props
+  clearLabel, removeLabel = 'حذف', className = 'glass-field', disabled,
+  searchable = true, customLabel, ...props
 }) {
   const input = useRef(null)
   const menu = useRef(null)
@@ -21,7 +22,11 @@ export default function GlassSelect({
   const selected = multiple ? value : [String(value ?? '')]
   const titleOf = key => items.find(item => item.key === key)?.title ?? key
   const term = normalize(query)
-  const matches = term ? items.filter(item => normalize(item.title).includes(term)) : items
+  const matches = term ? items.filter(item => normalize(item.title).includes(term) ||
+    (customLabel && normalize(item.key).includes(term))) : items
+  if (customLabel && term && !items.some(item => item.key === query.trim())) {
+    matches.push({ key: query.trim(), title: customLabel + ' «' + query.trim() + '»' })
+  }
   const active = matches[index]
 
   useLayoutEffect(() => {
@@ -31,34 +36,45 @@ export default function GlassSelect({
       const box = input.current.getBoundingClientRect()
       const top = viewport?.offsetTop ?? 0
       const below = top + (viewport?.height ?? window.innerHeight) - box.bottom
-      const above = box.top - top
-      const flip = below < 240 && above > below
       Object.assign(menu.current.style, {
         left: box.left + 'px', width: box.width + 'px',
-        top: (flip ? box.top - 6 : box.bottom + 6) + 'px',
-        transform: flip ? 'translateY(-100%)' : 'none',
-        maxHeight: Math.max(48, Math.min(280, (flip ? above : below) - 16)) + 'px',
+        top: (box.bottom + 6) + 'px',
+        maxHeight: Math.max(48, Math.min(280, below - 16)) + 'px',
       })
     }
-    place()
+    function makeRoom() {
+      const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? window.innerHeight)
+      if (bottom - input.current.getBoundingClientRect().bottom < Math.min(240, menu.current.scrollHeight + 16)) {
+        input.current.scrollIntoView?.({ block: 'center', behavior: 'instant' })
+      }
+      place()
+    }
+    makeRoom()
     window.addEventListener('scroll', place, true)
-    window.addEventListener('resize', place)
-    viewport?.addEventListener('resize', place)
+    window.addEventListener('resize', makeRoom)
+    viewport?.addEventListener('resize', makeRoom)
+    viewport?.addEventListener('scroll', place)
     return () => {
       window.removeEventListener('scroll', place, true)
-      window.removeEventListener('resize', place)
-      viewport?.removeEventListener('resize', place)
+      window.removeEventListener('resize', makeRoom)
+      viewport?.removeEventListener('resize', makeRoom)
+      viewport?.removeEventListener('scroll', place)
     }
   }, [open])
 
   useLayoutEffect(() => {
-    if (open) menu.current.children[index]?.scrollIntoView?.({ block: 'nearest' })
+    if (open) menu.current.children[index]?.scrollIntoView?.({ block: 'nearest', container: 'nearest' })
   }, [open, index, query])
 
   function close() {
     setOpen(false)
     setQuery('')
     setIndex(0)
+  }
+
+  function show() {
+    if (!searchable) setIndex(Math.max(0, items.findIndex(item => selected.includes(item.key))))
+    setOpen(true)
   }
 
   function choose(key) {
@@ -83,9 +99,9 @@ export default function GlassSelect({
       setIndex(!matches.length ? 0 : open ? (index + step + matches.length) % matches.length :
         step === 1 ? 0 : matches.length - 1)
       setOpen(true)
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' || (!searchable && event.key === ' ')) {
       event.preventDefault()
-      if (!open) setOpen(true)
+      if (!open) show()
       else if (active) choose(active.key)
     } else if (event.key === 'Escape' && open) {
       event.preventDefault()
@@ -97,12 +113,13 @@ export default function GlassSelect({
     <>
       <div className="relative">
         <input {...props} id={id} ref={input} disabled={disabled} role="combobox" autoComplete="off"
-          aria-autocomplete="list" aria-expanded={open} aria-controls={open ? listId : undefined}
+          readOnly={!searchable} aria-autocomplete={searchable ? 'list' : 'none'} aria-expanded={open} aria-controls={open ? listId : undefined}
           aria-activedescendant={open && active ? listId + '-' + index : undefined}
-          className={className + ' cursor-text truncate !pl-10 disabled:opacity-60'}
-          placeholder={open ? 'جست‌وجو…' : placeholder}
-          value={open ? query : multiple ? '' : titleOf(selected[0])}
-          onFocus={event => event.target.select()} onClick={() => setOpen(true)}
+          className={className + ' truncate !pl-10 disabled:opacity-60 ' + (searchable ? 'cursor-text' : 'cursor-pointer select-none')}
+          placeholder={open && searchable ? 'جست‌وجو…' : placeholder}
+          value={open && searchable ? query : multiple ? '' : titleOf(selected[0])}
+          onFocus={event => { if (searchable) event.target.select() }}
+          onClick={() => { if (!open) show(); else if (!searchable) close() }}
           onBlur={close} onKeyDown={keyDown}
           onChange={event => { setOpen(true); setIndex(0); setQuery(event.target.value) }} />
         <ChevronDown aria-hidden="true" size={17} className={'pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 motion-safe:transition-transform ' +
@@ -123,7 +140,7 @@ export default function GlassSelect({
                 (i === index ? 'bg-indigo-100 text-indigo-900 dark:bg-cyan-400/15 dark:text-cyan-100' :
                   'hover:bg-indigo-50 dark:hover:bg-white/10')}
               onMouseMove={() => setIndex(i)} onClick={() => choose(key)}>
-              <span className="break-words">{title}</span>
+              <span className="min-w-0 break-words">{title}</span>
               {selected.includes(key) && <Check size={17} className="shrink-0 text-indigo-600 dark:text-cyan-300" />}
             </div>
           ))}

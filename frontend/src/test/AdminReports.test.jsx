@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import AdminReports from '../pages/AdminReports'
@@ -37,14 +37,49 @@ it('uses server metrics and preserves sort and dates across pages', async () => 
   show(<AdminReports />)
   expect(await screen.findByText('اثر 1')).toBeVisible()
   expect(screen.getByText('۱۰۳')).toBeVisible()
-  fireEvent.change(screen.getByLabelText('مرتب‌سازی منابع'), { target: { value: '-successful_downloads' } })
+  fireEvent.click(screen.getByLabelText('مرتب‌سازی منابع'))
+  fireEvent.click(screen.getByRole('option', { name: 'بیشترین دانلود موفق' }))
   fireEvent.click(await screen.findByText('بعدی'))
   expect(await screen.findByText('اثر 2')).toBeVisible()
   expect(get).toHaveBeenCalledWith('/admin/reports/popular-resources/', expect.objectContaining({
     params: expect.objectContaining({ page: 2, ordering: '-successful_downloads', date_from: get.mock.calls[0][1].params.date_from }),
   }))
-  fireEvent.change(screen.getByLabelText('تا تاریخ میلادی'), { target: { value: '2000-01-01' } })
-  expect(screen.getByText('اعمال فیلتر')).toBeDisabled()
+})
+
+function chooseDate(label, year, month, day) {
+  fireEvent.click(screen.getByRole('button', { name: new RegExp('^' + label) }))
+  const picker = within(screen.getByRole('dialog', { name: 'تقویم ' + label }))
+  expect(picker.queryByLabelText('ساعت')).toBeNull()
+  fireEvent.change(picker.getByLabelText('سال شمسی'), { target: { value: year } })
+  fireEvent.change(picker.getByLabelText('ماه شمسی'), { target: { value: month } })
+  fireEvent.click(picker.getByLabelText(day))
+  fireEvent.click(picker.getByRole('button', { name: 'انتخاب تاریخ' }))
+}
+
+it.each([false, true])('selects Persian report dates and submits the corresponding calendar days (audit=%s)', async audit => {
+  const get = vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { results: [], current: {}, period: {} } })
+  show(<AdminReports audit={audit} />)
+  await screen.findByText('در این بازه موردی پیدا نشد.')
+  const apply = screen.getByText('اعمال فیلتر')
+  chooseDate('تاریخ شروع', '1404', '1', '۱ فروردین ۱۴۰۴')
+  chooseDate('تاریخ پایان', '1403', '12', '۳۰ اسفند ۱۴۰۳')
+  expect(apply).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('تاریخ پایان قبل از شروع است.')
+  chooseDate('تاریخ شروع', '1403', '12', '۳۰ اسفند ۱۴۰۳')
+  expect(apply).toBeEnabled()
+  chooseDate('تاریخ پایان', '1404', '1', '۱ فروردین ۱۴۰۴')
+  expect(screen.getByText('۳۰ اسفند ۱۴۰۳')).toBeVisible()
+  expect(screen.getByText('۱ فروردین ۱۴۰۴')).toBeVisible()
+  fireEvent.click(screen.getByText('۱ فروردین ۱۴۰۴'))
+  fireEvent.click(screen.getByLabelText('ماه بعد'))
+  fireEvent.click(screen.getByLabelText('بستن تقویم'))
+  expect(screen.getByText('۱ فروردین ۱۴۰۴')).toBeVisible()
+  get.mockClear()
+  fireEvent.click(apply)
+  await waitFor(() => expect(get).toHaveBeenCalledTimes(audit ? 1 : 2))
+  for (const [, { params }] of get.mock.calls) {
+    expect(params).toMatchObject({ date_from: '2025-03-20', date_to: '2025-03-21' })
+  }
 })
 
 it('filters audit rows by actor and action and never renders arbitrary event payloads', async () => {
@@ -59,7 +94,8 @@ it('filters audit rows by actor and action and never renders arbitrary event pay
   expect(screen.queryByText('private-value')).toBeNull()
   fireEvent.change(screen.getByLabelText('عامل عملیات'), { target: { value: 'op' } })
   fireEvent.click(await screen.findByText('operator'))
-  fireEvent.change(screen.getByLabelText('نوع عملیات'), { target: { value: 'resource.archived' } })
+  fireEvent.click(screen.getByLabelText('نوع عملیات'))
+  fireEvent.click(screen.getByRole('option', { name: 'بایگانی منبع' }))
   fireEvent.click(screen.getByText('اعمال فیلتر'))
   await waitFor(() => expect(get).toHaveBeenLastCalledWith('/admin/audit-logs/', expect.objectContaining({
     params: expect.objectContaining({ actor_id: 8, action_type: 'resource.archived', page: 1 }),
@@ -81,7 +117,8 @@ it('filters processing in the list and submits only the current failed attempt',
   const post = vi.spyOn(axiosClient, 'post').mockRejectedValueOnce({ response: { status: 409 } })
   show(<ManageResources />)
   await screen.findByText('خطای استخراج')
-  fireEvent.change(screen.getByLabelText('وضعیت پردازش'), { target: { value: 'failed' } })
+  fireEvent.click(screen.getByLabelText('وضعیت پردازش'))
+  fireEvent.click(screen.getByRole('option', { name: 'ناموفق' }))
   fireEvent.click(await screen.findByLabelText('تلاش مجدد برای مثال'))
   expect(await screen.findByRole('status')).toHaveTextContent('وضعیت فایل تغییر')
   expect(post).toHaveBeenCalledWith('/resources/7/processing/retry/', { attempt_id: 'current' }, expect.anything())

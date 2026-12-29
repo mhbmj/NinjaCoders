@@ -6,6 +6,7 @@ import { useTheme } from '../context/ThemeContext'
 import { ReaderError, startReading } from '../api/reader'
 import { toPersianDigits as fa, toAsciiDigits } from '../utils/digits'
 import LoadingDots from '../components/LoadingDots'
+import GlassSelect from '../components/GlassSelect'
 import './OnlineReader.css'
 
 function PdfPage({ page, zoom, fail }) {
@@ -168,6 +169,11 @@ function ReaderSession({ id, title }) {
         <ArrowRight size={20} /><span className="hidden sm:inline">جزئیات کتاب</span>
       </Link>
       <h1 className="truncate" dir="auto">{title || 'مطالعه آنلاین'}</h1>
+      {book && !pdf && <div className="reader-chapters">
+        <GlassSelect id="reader-chapter" aria-label="فهرست فصل‌ها" value={index} disabled={!page}
+          searchable={false} onSelect={key => move(Number(key))}
+          options={book.labels.map((label, i) => ({ value: i, label: fa(i + 1) + '. ' + (label || 'بخش ' + fa(i + 1)) }))} />
+      </div>}
       <div className="reader-tools">
         {book && <span className="reader-format">{book.type.toUpperCase()}</span>}
         <button onClick={toggleTheme} aria-label={isDark ? 'تم روشن' : 'تم تاریک'}>
@@ -194,12 +200,10 @@ function ReaderSession({ id, title }) {
           <label>صفحه <input name="page" key={index} inputMode="numeric" disabled={!page} defaultValue={fa(index + 1)}
             onFocus={event => event.target.select()} onBlur={event => { event.target.value = fa(index + 1) }} /></label>
           <span> از {fa(count)}</span>
-        </form> : <select aria-label="فهرست فصل‌ها" value={index} disabled={!page} onChange={event => move(Number(event.target.value))}>
-          {book.labels.map((label, i) => <option value={i} key={i}>{fa(i + 1)}. {label || 'بخش ' + fa(i + 1)}</option>)}
-        </select>}
+        </form> : <span aria-live="polite">{unit} {fa(index + 1)} از {fa(count)}</span>}
         <button disabled={!page || index + 1 >= count} onClick={() => move(index + 1)} aria-label={unit + ' بعدی'} title="بعدی (←)"><ChevronLeft /></button>
       </div>
-      <span className="sr-only" aria-live="polite">{unit} {fa(index + 1)} از {fa(count)}</span>
+      {pdf && <span className="sr-only" aria-live="polite">{unit} {fa(index + 1)} از {fa(count)}</span>}
       <div className="reader-tools">
         <button disabled={zoom <= 70} onClick={() => adjust(-10)} aria-label={pdf ? 'کوچک‌نمایی' : 'کاهش اندازه متن'}><Minus size={18} /></button>
         <button className="reader-scale" onClick={() => setZoom(100)} aria-label="بازنشانی اندازه" title="اندازه اصلی">{fa(zoom)}٪</button>

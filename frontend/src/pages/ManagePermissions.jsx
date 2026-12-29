@@ -1,4 +1,5 @@
 import PersianDateTime from '../components/PersianDateTime'
+import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
 import ConfirmDialog from '../components/ConfirmDialog'
 import React, { useEffect, useRef, useState } from 'react'
@@ -16,7 +17,6 @@ const operations = {
 }
 const button = 'glass-btn-secondary'
 const warning = 'text-sm text-rose-700 dark:text-rose-300'
-const field = 'glass-field mt-2 w-full min-w-0 dark:[color-scheme:dark]'
 
 function message(error) {
   const { status, data } = error.response ?? {}
@@ -60,46 +60,51 @@ function useList(url) {
       <button type="button" className={button} disabled={!result.next} onClick={() => load(page + 1)}>بعدی</button>
     </div>
   )
-  return { rows: result?.rows, controls, load, unavailable: result?.unavailable }
+  return { rows: result?.rows, controls, load, unavailable: result?.unavailable, page }
 }
 
-function PermissionSelect({ name, error, clear, children, ...props }) {
+function PermissionSelect({ name, error, clear, ...props }) {
+  const [value, setValue] = useState('')
   const errorId = name + '-error'
-  return <>
-    <select {...props} required name={name} defaultValue="" onChange={() => clear(name)}
-      className={field + (error ? ' glass-field-invalid' : '')}
-      aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined}>
-      {children}
-    </select>
+  return <div className="mt-2">
+    <input type="hidden" name={name} value={value} />
+    <GlassSelect {...props} id={name} value={value}
+      onSelect={key => { setValue(key); clear(name) }}
+      className={'glass-field' + (error ? ' glass-field-invalid' : '')}
+      aria-required="true" aria-invalid={Boolean(error)} aria-describedby={error ? errorId : undefined} />
     {error && <p id={errorId} role="alert" className={warning + ' mt-2'}>{error}</p>}
-  </>
+  </div>
 }
 
 function Options({ kind, error, clear }) {
   const [label, url] = choices[kind]
-  const { rows, controls, unavailable } = useList(url)
+  const { rows, controls, page } = useList(url)
   return <>
-    <PermissionSelect disabled={unavailable} aria-label={'انتخاب ' + label} name={kind + '_id'} error={error} clear={clear}>
-      <option value="">{rows?.length === 0 ? 'موردی پیدا نشد' : 'انتخاب ' + label}</option>
-      {rows?.map(item => <option key={item.id} value={item.id}>
-        {item.username || item.title || item.name || label} (#{item.id})
-      </option>)}
-    </PermissionSelect>
+    <PermissionSelect key={page} disabled={!rows?.length} aria-label={'انتخاب ' + label}
+      name={kind + '_id'} error={error} clear={clear}
+      placeholder={rows?.length === 0 ? 'موردی پیدا نشد' : 'انتخاب ' + label}
+      options={(rows ?? []).map(item => ({
+        id: item.id, label: (item.username || item.title || item.name || label) + ' (#' + item.id + ')',
+      }))} />
     {controls}
   </>
 }
 
 function Picker({ label, kinds, errors, clear }) {
   const [kind, setKind] = useState(kinds[0])
+  const id = kinds[0] + '-kind'
   return <div className="min-w-0">
-    <label>{label}
-      <select className={field} value={kind} onChange={event => {
-        clear(kind + '_id')
-        setKind(event.target.value)
-      }}>
-        {kinds.map(key => <option key={key} value={key}>{choices[key][0]}</option>)}
-      </select>
-    </label>
+    <label htmlFor={id}>{label}</label>
+    <div className="mt-2">
+      <GlassSelect id={id} placeholder={label} value={kind} searchable={false}
+        options={kinds.map(value => ({ value, label: choices[value][0] }))}
+        onSelect={key => {
+          if (key !== kind) {
+            clear(kind + '_id')
+            setKind(key)
+          }
+        }} />
+    </div>
     <Options key={kind} kind={kind} error={errors[kind + '_id']} clear={clear} />
   </div>
 }
@@ -215,10 +220,11 @@ export default function ManagePermissions() {
     for (const [key, label] of Object.entries(selectionLabels)) {
       if (body[key] === '') missing[key] = 'لطفاً ' + label + ' را انتخاب کنید.'
     }
-    if (range || Object.keys(missing).length) {
+    const firstMissing = Object.keys(missing)[0]
+    if (range || firstMissing) {
       setFeedback(null)
       setErrors({ ...errors, ...missing, range })
-      form.elements.namedItem(Object.keys(missing)[0] || '')?.focus()
+      if (firstMissing) form.querySelector('#' + firstMissing)?.focus()
       return
     }
     setErrors({})
@@ -241,10 +247,9 @@ export default function ManagePermissions() {
           <Picker errors={errors} clear={clearSelection} label="محدودهٔ دسترسی" kinds={['resource', 'collection']} />
           <div className="sm:col-span-2">
             <label htmlFor="permission_type">نوع مجوز</label>
-            <PermissionSelect id="permission_type" name="permission_type" error={errors.permission_type} clear={clearSelection}>
-              <option value="">انتخاب عملیات</option>
-              {Object.entries(operations).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
-            </PermissionSelect>
+            <PermissionSelect name="permission_type" error={errors.permission_type} clear={clearSelection}
+              placeholder="انتخاب عملیات" searchable={false}
+              options={Object.entries(operations).map(([value, label]) => ({ value, label }))} />
           </div>
           <PersianDateTime label="شروع اعتبار" value={dates.start_date} error={errors.start_date}
             onChange={date => changeDate('start_date', date)} />
