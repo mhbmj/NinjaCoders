@@ -33,8 +33,8 @@ it('offers plans without assuming the user lacks a subscription', async () => {
 it('checks read and download independently', async () => {
   open({ access_policy: 'confidential', access: {
     online_read: { allowed: true }, download: { allowed: false, reason: 'permission_required' },
-  }, online_read_url: '/read/8', download_url: '/file/8' })
-  expect(await screen.findByRole('link', { name: 'مطالعه آنلاین' })).toHaveAttribute('href', expect.stringContaining('/read/8'))
+  }, online_read_url: '/api/resources/8/read/', download_url: '/file/8' })
+  expect(await screen.findByRole('link', { name: 'مطالعه آنلاین' })).toHaveAttribute('href', '/resources/8/read')
   expect(screen.getByText('دانلود')).toBeDisabled()
   expect(screen.getByText(/برای دانلود مجوز اختصاصی/)).toBeVisible()
 })
@@ -47,12 +47,15 @@ it.each(['javascript:alert(1)', '//other.example/file', '', undefined])('disable
 it('requests a fresh link and retrieves the file with the authenticated client', async () => {
   open({ access: { download: { allowed: true }, online_read: { allowed: false, reason: 'subscription_required' } },
     download_link_url: '/api/resources/8/download-link/' })
-  axiosClient.post.mockResolvedValueOnce({ data: { download_url: '/api/files/download/?token=ticket' } })
+  axiosClient.post.mockImplementation(async url => url === '/resources/8/download-link/'
+    ? { data: { download_url: '/api/files/download/?token=ticket' } }
+    : { status: 204 })
   axiosClient.get.mockResolvedValueOnce({ data: new Blob(['book']) })
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
   const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:book')
   try {
     fireEvent.click(await screen.findByRole('button', { name: 'دانلود' }))
+    expect(screen.getByText('مطالعه آنلاین')).toBeDisabled()
     await waitFor(() => expect(click).toHaveBeenCalledOnce())
     expect(axiosClient.get).toHaveBeenCalledWith('/files/download/', expect.objectContaining({
       responseType: 'blob', params: { token: 'ticket' },
