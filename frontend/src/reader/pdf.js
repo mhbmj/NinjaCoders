@@ -18,5 +18,5 @@ export async function openPdf(source, fail) {
   })
   signal.addEventListener('abort', () => { void task.destroy() }, { once: true })
   const pdf = await task.promise
-  return { type: 'pdf', count: pdf.numPages, load: index => pdf.getPage(index + 1) }
+  return { type: 'pdf', count: pdf.numPages, load: index => pdf.getPage(index + 1), release: page => page.cleanup() }
 }
