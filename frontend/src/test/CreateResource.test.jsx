@@ -361,6 +361,33 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     expect(axiosClient.post).not.toHaveBeenCalled()
   })
 
+  it('replaces a dropped file and restores keyboard focus after removal', () => {
+    renderCreateResource()
+    const input = screen.getByLabelText('انتخاب فایل اصلی منبع')
+    const drop = (target, file) => fireEvent.drop(target, { dataTransfer: { files: [file] } })
+    drop(screen.getByText('انتخاب فایل'), makeFile('first.pdf', 'application/pdf', '%PDF-1.4'))
+    expect(screen.getByText('first.pdf')).toBeVisible()
+    drop(screen.getByText('تغییر فایل'), makeFile('second.epub', 'application/epub+zip', 'epub'))
+    expect(screen.queryByText('first.pdf')).toBeNull()
+    expect(screen.getByText('second.epub')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'حذف فایل' }))
+    expect(input).toHaveFocus()
+    expect(screen.queryByText('second.epub')).toBeNull()
+    expect(axiosClient.post).not.toHaveBeenCalled()
+  })
+
+  it('shows a cover error immediately and clears it on a valid replacement', () => {
+    renderCreateResource()
+    const input = screen.getByLabelText('انتخاب تصویر جلد')
+    fireEvent.change(input, { target: { files: [makeFile('cover.gif', 'image/gif', 'gif')] } })
+    expect(input).toHaveAccessibleDescription(/JPG/)
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByAltText('پیش‌نمایش جلد')).toBeNull()
+    fireEvent.change(input, { target: { files: [makeFile('cover.png', 'image/png', 'png')] } })
+    expect(input).toHaveAttribute('aria-invalid', 'false')
+    expect(screen.getByAltText('پیش‌نمایش جلد')).toBeVisible()
+  })
+
   it('پیش‌نمایش جلد را پس از انتخاب تصویر نشان می‌دهد', async () => {
     renderCreateResource()
     fireEvent.change(screen.getByLabelText('انتخاب تصویر جلد'), {
@@ -440,7 +467,7 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
       target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4 test')] },
     })
-    fireEvent.click(screen.getByRole('button', { name: /ثبت منبع|ذخیره پیش‌نویس/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره پیش‌نویس' }))
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/dashboard/resources/8/edit', expect.anything()))
     expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('پیش‌نویس'))
   })
