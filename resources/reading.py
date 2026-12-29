@@ -11,7 +11,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from access.services import ONLINE_READ, VIEW_METADATA, can_access, check_access, has_custom_permission
+from access.services import ONLINE_READ, VIEW_METADATA, can_access, check_access
 from .models import DigitalResource
 
 TICKET_SALT = "resources.online-read.v1"
@@ -35,10 +35,6 @@ def _is_readable_state(resource):
 
 def _permission(user, resource):
     decision = check_access(user, resource, ONLINE_READ)
-    # تا وقتی PlanCollection نداریم، اشتراک به‌تنهایی پوشش منبع را اثبات نمی‌کند.
-    if decision.reason == "subscription":
-        granted = has_custom_permission(user, resource, ONLINE_READ)
-        return {"allowed": granted, "reason": "custom_permission" if granted else "subscription_required"}
     return {"allowed": decision.allowed, "reason": decision.reason}
 
 
