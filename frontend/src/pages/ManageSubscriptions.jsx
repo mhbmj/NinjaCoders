@@ -1,4 +1,5 @@
 import GlassSelect from '../components/GlassSelect'
+import PlanCoverage from '../components/PlanCoverage'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
 import { Search, X, CreditCard, UsersRound, ArrowRightLeft } from 'lucide-react'
@@ -256,6 +257,7 @@ export default function ManageSubscriptions() {
   return (
     <section className="min-w-0 space-y-5">
       <h1 className="text-2xl font-black">مدیریت اشتراک‌ها</h1>
+      <PlanCoverage />
       <div className="glass-card overflow-hidden">
         {user ? <Account key={user.id} user={user} back={() => setUser(null)} /> :
           <UserPicker select={setUser} query={query} setQuery={setQuery} />}
