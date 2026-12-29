@@ -1,3 +1,4 @@
+import FeedbackPanel from '../components/FeedbackPanel'
 import LibraryArtwork from '../components/LibraryArtwork'
 import ResourceCover from '../components/ResourceCover'
 import LoadingDots from '../components/LoadingDots'
@@ -21,15 +22,15 @@ export default function Dashboard() {
 
   useEffect(() => {
     const controller = new AbortController()
-    axiosClient.get('/resources/', { params: { page: 1, page_size: 5 }, signal: controller.signal })
+    axiosClient.get('/resources/', { params: { page: 1, page_size: 5 }, inlineFeedback: true, signal: controller.signal })
       .then(({ data }) => {
         if (controller.signal.aborted) return
         const rows = Array.isArray(data) ? data : data.results
         if (!Array.isArray(rows)) throw new Error('Invalid resource list')
         setSummary({ rows: rows.slice(0, 5), count: data.count ?? (data.next ? null : rows.length) })
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setSummary({ error: true })
+      .catch(error => {
+        if (!controller.signal.aborted) setSummary({ error: error.response?.status || true })
       })
     return () => controller.abort()
   }, [attempt])
@@ -53,12 +54,10 @@ export default function Dashboard() {
           </Link>
         </div>
         {!summary ? <LoadingDots label="در حال دریافت منابع…" /> : summary.error ? (
-          <div role="alert" className="py-4">
-            دریافت منابع ممکن نشد.
-            <button type="button" className="min-h-11 px-3 font-semibold text-indigo-700 dark:text-cyan-300"
-              onClick={() => { setSummary(null); setAttempt(value => value + 1) }}>تلاش دوباره</button>
-          </div>
-        ) : !summary.rows.length ? <p className="py-6">هنوز منبعی ثبت نشده است.</p> : (
+          <FeedbackPanel kind={summary.error === 403 ? 'forbidden' : 'error'}
+            message={summary.error === 403 ? 'اجازه مشاهده این فهرست را ندارید.' : 'دریافت منابع ممکن نشد.'}
+            onRetry={() => { setSummary(null); setAttempt(value => value + 1) }} />
+        ) : !summary.rows.length ? <FeedbackPanel message="هنوز منبعی ثبت نشده است." /> : (
           <ul className="mt-2 border-t border-stone-200 dark:border-white/10 divide-y divide-slate-200 dark:divide-white/10">
             {summary.rows.map(row => (
               <li key={row.id}>

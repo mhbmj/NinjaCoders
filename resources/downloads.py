@@ -10,7 +10,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from access.services import DOWNLOAD, VIEW_METADATA, can_access, check_access, has_custom_permission
+from access.services import DOWNLOAD, VIEW_METADATA, can_access, check_access
 from .models import DigitalResource
 
 TOKEN_SALT = "resources.private-download.v1"
@@ -21,11 +21,6 @@ def download_access(user, resource):
     if resource.status != DigitalResource.Status.PUBLISHED or not resource.file_path:
         return {"allowed": False, "reason": "resource_unavailable"}
     decision = check_access(user, resource, DOWNLOAD)
-    # Until PlanCollection is implemented, a plan alone cannot prove coverage
-    # for the actual file. A separate download grant still authorizes release.
-    if decision.reason == "subscription":
-        granted = has_custom_permission(user, resource, DOWNLOAD)
-        return {"allowed": granted, "reason": "custom_permission" if granted else "subscription_required"}
     return {"allowed": decision.allowed, "reason": decision.reason}
 
 

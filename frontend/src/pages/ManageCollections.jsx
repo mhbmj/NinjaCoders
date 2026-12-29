@@ -1,4 +1,5 @@
 import LoadingDots from '../components/LoadingDots'
+import FeedbackPanel from '../components/FeedbackPanel'
 import ConfirmDialog from '../components/ConfirmDialog'
 import React, { useEffect, useRef, useState } from 'react'
 import { FolderOpen, Tags, LockKeyhole, Plus } from 'lucide-react'
@@ -145,7 +146,7 @@ function Manager({ type, busy, setBusy }) {
     async function load() {
       const rows = []
       for (; ; page++) {
-        const { data } = await client.get(type.path, { params: { page }, signal })
+        const { data } = await client.get(type.path, { params: { page }, signal, inlineFeedback: true })
         if (signal.aborted) return
         const batch = Array.isArray(data) ? data : data.results
         if (!Array.isArray(batch) || (!batch.length && data.next)) throw new Error('Invalid list')
@@ -156,7 +157,7 @@ function Manager({ type, busy, setBusy }) {
     }
     load().catch(reason => {
       if (!signal.aborted) setList(reason.response?.status === 404 && page === 1
-        ? { unavailable: true } : { error: errorText(reason) })
+        ? { unavailable: true } : { error: errorText(reason), forbidden: reason.response?.status === 403 })
     })
     return () => controller.abort()
   }, [type, revision])
@@ -214,11 +215,10 @@ function Manager({ type, busy, setBusy }) {
       {!remove && error && <p role="alert" className={danger}>{error}</p>}
       {busy && !remove && <LoadingDots label="در حال دریافت مشخصات…" className="absolute inset-0 z-10 !mt-0 rounded-[inherit] bg-white/70 backdrop-blur-sm dark:bg-slate-950/70" />}
       {!list ? <LoadingDots label="در حال دریافت…" /> : list.error ? (
-        <div className="flex flex-wrap items-center gap-3">
-          <p role="alert" className={danger}>{list.error}</p>
+        <FeedbackPanel kind={list.forbidden ? 'forbidden' : 'error'} message={list.error}>
           <button className={outline} onClick={refresh}>تلاش مجدد</button>
-        </div>
-      ) : !visible.length ? <p className="py-8 text-center">{query ? 'نتیجه‌ای پیدا نشد.' : type === types.tags ? 'هنوز برچسبی ثبت نشده است.' : 'هنوز مجموعه‌ای ثبت نشده است.'}</p> :
+        </FeedbackPanel>
+      ) : !visible.length ? <FeedbackPanel message={query ? 'نتیجه‌ای پیدا نشد.' : type === types.tags ? 'هنوز برچسبی ثبت نشده است.' : 'هنوز مجموعه‌ای ثبت نشده است.'} /> :
         <ul className="divide-y divide-slate-200 dark:divide-white/10">
           {visible.map(row => (
             <li key={row.id} className="flex flex-wrap items-center gap-3 py-4">

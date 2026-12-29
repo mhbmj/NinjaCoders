@@ -13,6 +13,9 @@ class SubscriptionPlan(models.Model):
     price = models.DecimalField(max_digits=10, decimal_places=2)
     download_limit = models.PositiveIntegerField()
     is_active = models.BooleanField(default=True)
+    collections = models.ManyToManyField(
+        "resources.Collection", through="PlanCollection", related_name="subscription_plans", blank=True
+    )
 
     class Meta:
         db_table = "subscription_plans"
@@ -26,6 +29,17 @@ class SubscriptionPlan(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class PlanCollection(models.Model):
+    plan = models.ForeignKey(SubscriptionPlan, on_delete=models.CASCADE)
+    collection = models.ForeignKey("resources.Collection", on_delete=models.CASCADE)
+
+    class Meta:
+        db_table = "plan_collections"
+        constraints = [
+            models.UniqueConstraint(fields=["plan", "collection"], name="unique_plan_collection"),
+        ]
 
 
 class UserSubscription(models.Model):

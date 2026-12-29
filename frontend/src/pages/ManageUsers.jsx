@@ -2,7 +2,8 @@ import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Search, RotateCcw, SearchX, CheckCircle2 } from 'lucide-react'
+import { Search, RotateCcw, CheckCircle2 } from 'lucide-react'
+import FeedbackPanel from '../components/FeedbackPanel'
 import client from '../api/axiosClient'
 import UserDirectory, { DirectoryHeader } from '../components/UserDirectory'
 import { roles, states } from '../utils/accountLabels'
@@ -57,6 +58,7 @@ function Editor({ account, cancel, saved }) {
             <div key={key}>
               <label htmlFor={key} className="mb-2 block font-semibold">{label}</label>
               <GlassSelect id={key} className={'glass-field ' + (errors[key] ? 'glass-field-invalid' : '')}
+                aria-describedby={errors[key] ? key + '-error' : undefined}
                 value={values[key] !== 'GUEST' && options[values[key]] ? values[key] : ''}
                 placeholder={options[values[key]] || 'نامشخص'} aria-invalid={Boolean(errors[key])}
                 options={Object.entries(options).filter(([id]) => id !== 'GUEST').map(([id, label]) => ({ id, label }))}
@@ -64,7 +66,7 @@ function Editor({ account, cancel, saved }) {
                   setValues({ ...values, [key]: value })
                   setErrors({ ...errors, [key]: '', general: '' })
                 }} />
-              {errors[key] && <p role="alert" className={alert}>{errors[key]}</p>}
+              {errors[key] && <p id={key + '-error'} role="alert" className={alert}>{errors[key]}</p>}
             </div>
           ))}
         </div>
@@ -100,7 +102,7 @@ function UserList({ page, search, role, statusFilter, navigate }) {
     const params = { page, search }
     if (role) params.role = role
     if (statusFilter) params.account_status = statusFilter
-    client.get('/admin/users/', { params, signal: controller.signal })
+    client.get('/admin/users/', { params, signal: controller.signal, inlineFeedback: true })
       .then(({ data }) => {
         if (controller.signal.aborted) return
         const rows = Array.isArray(data) ? data : data.results
@@ -110,7 +112,7 @@ function UserList({ page, search, role, statusFilter, navigate }) {
       .catch(error => {
         if (controller.signal.aborted) return
         const status = error.response?.status
-        setResult({ error: status === 404 ? 'سرویس مدیریت کاربران هنوز در دسترس نیست.'
+        setResult({ forbidden: status === 403, error: status === 404 ? 'سرویس مدیریت کاربران هنوز در دسترس نیست.'
           : status === 403 ? 'اجازهٔ مشاهدهٔ کاربران را ندارید.' : 'دریافت کاربران ناموفق بود.' })
       })
     return () => controller.abort()
@@ -118,10 +120,8 @@ function UserList({ page, search, role, statusFilter, navigate }) {
 
   if (!result) return <LoadingDots label="در حال دریافت کاربران…" />
   if (result.error) return (
-    <div className="flex flex-wrap items-center justify-center gap-3 p-6">
-      <p role="alert" className={alert}>{result.error}</p>
-      <button className={secondary} onClick={() => { setResult(null); setAttempt(attempt + 1) }}>تلاش دوباره</button>
-    </div>
+    <FeedbackPanel kind={result.forbidden ? 'forbidden' : 'error'} message={result.error}
+      onRetry={() => { setResult(null); setAttempt(attempt + 1) }} />
   )
 
   return (
@@ -144,9 +144,7 @@ function UserList({ page, search, role, statusFilter, navigate }) {
           setSuccess(true)
         }} />}
       </UserDirectory>
-      {!result.rows.length && <p role="status" className="flex flex-col items-center gap-3 py-10 text-slate-600 dark:text-slate-300">
-        <SearchX size={32} />کاربری پیدا نشد.
-      </p>}
+      {!result.rows.length && <FeedbackPanel message="کاربری پیدا نشد." />}
       {(page > 1 || result.next) && (
         <nav className="flex items-center justify-between border-t border-slate-200 p-4 text-sm dark:border-white/10" aria-label="صفحه‌بندی کاربران">
           <button className={secondary} disabled={page === 1 || editing !== null} onClick={() => navigate(page - 1)}>قبلی</button>

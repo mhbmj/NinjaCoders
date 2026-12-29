@@ -1,6 +1,7 @@
+import FeedbackPanel from '../components/FeedbackPanel'
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpen, BookOpenCheck, ChevronLeft, ChevronRight, Download, Eye, Library, Users } from 'lucide-react'
+import { BookOpenCheck, ChevronLeft, ChevronRight, Download, Eye, Library, Users } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import LoadingDots from '../components/LoadingDots'
 import PersianDateTime from '../components/PersianDateTime'
@@ -43,7 +44,7 @@ function ActorField({ value, onChange }) {
     const timer = setTimeout(async () => {
       try {
         const { data } = await axiosClient.get('/admin/users/', {
-          params: { search: query }, signal: controller.signal, inlineForbidden: true,
+          params: { search: query }, signal: controller.signal, inlineFeedback: true,
         })
         if (!controller.signal.aborted) setPeople((data.results ?? data).slice(0, 6))
       } catch {
@@ -96,10 +97,11 @@ function Filters({ audit, initial, apply, busy, errors }) {
         <div className="grid min-w-0 gap-1.5">
           <label htmlFor="report-action">نوع عملیات</label>
           <GlassSelect id="report-action" maxLength={50} clearLabel="همه" value={draft.action_type}
+            aria-describedby={errors?.action_type?.[0] ? 'report-action-error' : undefined}
             customLabel="استفاده از کد" placeholder="نوع عملیات" aria-invalid={Boolean(errors?.action_type?.[0])}
             options={[...actions].map(([value, label]) => ({ value, label }))}
             onSelect={key => change('action_type', key || undefined)} />
-          {errors?.action_type?.[0] && <small role="alert">{errors.action_type[0]}</small>}
+          {errors?.action_type?.[0] && <small id="report-action-error" role="alert">{errors.action_type[0]}</small>}
         </div>
       </>}
       <button className="glass-btn-primary" disabled={reversed || busy || actorQuery}>اعمال فیلتر</button>
@@ -174,7 +176,7 @@ export default function AdminReports({ audit }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    const options = { signal: controller.signal, inlineForbidden: true }
+    const options = { signal: controller.signal, inlineFeedback: true }
     const params = { ...filters, page, page_size: 10, ordering: audit ? '-created_at' : ordering }
     Promise.all([
       axiosClient.get(audit ? '/admin/audit-logs/' : '/admin/reports/popular-resources/', { ...options, params }),
@@ -201,18 +203,17 @@ export default function AdminReports({ audit }) {
     <Filters audit={audit} initial={filters} busy={busy} errors={result?.fields}
       apply={next => { setResult(null); setFilters({ ...next }); setPage(1) }} />
     {busy ? <LoadingDots label="در حال دریافت گزارش…" /> : result.error ? (
-      <div className="glass-card p-6 text-center" role="alert">
-        <p>{result.error === 403 ? 'اجازه مشاهده این گزارش را ندارید.' : result.error === 400
-          ? 'فیلترهای گزارش را بررسی کنید.' : 'دریافت گزارش ممکن نشد.'}</p>
-        {result.error !== 403 && <button className="glass-btn-secondary mt-4" onClick={() => { setResult(null); setPage(1); setAttempt(n => n + 1) }}>تلاش دوباره</button>}
-      </div>
+      <FeedbackPanel kind={result.error === 403 ? 'forbidden' : 'error'}
+        message={result.error === 403 ? 'اجازه مشاهده این گزارش را ندارید.' : result.error === 400
+          ? 'فیلترهای گزارش را بررسی کنید.' : 'دریافت گزارش ممکن نشد.'}
+        onRetry={result.error === 400 ? undefined : () => { setResult(null); setPage(1); setAttempt(n => n + 1) }} />
     ) : <>
       <p className="text-sm leading-7">از {day.format(new Date(filters.date_from))} تا {day.format(new Date(filters.date_to))} به وقت تهران</p>
       {!audit && <Summary {...result.summary} />}
       <section className="glass-card report-list">
         {audit ? <Audit rows={result.list.results} /> : <Popular rows={result.list.results} page={page}
           ordering={ordering} sort={value => { setResult(null); setOrdering(value); setPage(1) }} />}
-        {!result.list.results.length && <div role="status" className="grid justify-items-center gap-3 py-10"><BookOpen />در این بازه موردی پیدا نشد.</div>}
+        {!result.list.results.length && <FeedbackPanel message="در این بازه موردی پیدا نشد." />}
         {(page > 1 || result.list.next) && <nav aria-label="صفحه‌بندی گزارش">
           <button className="glass-btn-secondary" disabled={page === 1} onClick={() => { setResult(null); setPage(page - 1) }}><ChevronRight size={16}/>قبلی</button>
           <span>صفحه {number(page)}</span>

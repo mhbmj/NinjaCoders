@@ -49,15 +49,19 @@ def _is_manager(user):
     return getattr(user, "role", None) in MANAGER_ROLES
 
 
-def _has_active_subscription(user):
-    """اشتراک فعال با زمان سرور: start_date <= الان < end_date."""
+def _covered_memberships(user):
+    """Only resources in a collection linked to a currently valid plan."""
+    from resources.models import CollectionResource
+
     now = timezone.now()
-    return UserSubscription.objects.filter(
+    plans = UserSubscription.objects.filter(
         user=user,
+        plan__is_active=True,
         status=UserSubscription.Status.ACTIVE,
         start_date__lte=now,
         end_date__gt=now,
-    ).exists()
+    ).values("plan_id")
+    return CollectionResource.objects.filter(collection__subscription_plans__in=plans)
 
 
 def _valid_permissions(user, operation):
@@ -81,11 +85,9 @@ def _valid_permissions(user, operation):
 
 
 def has_covering_subscription(user, resource):
-    """
-    فعلاً هر اشتراک فعال همه‌ی منابع members را پوشش می‌دهد.
-    بعد از آمدن مدل Collection، پوشش به مجموعه‌های طرح (PlanCollection) محدود می‌شود.
-    """
-    return _has_active_subscription(user)
+    if not _is_authenticated(user) or not _account_is_active(user):
+        return False
+    return _covered_memberships(user).filter(resource_id=resource.pk).exists()
 
 
 def _permitted_resources(user, operation):
@@ -208,9 +210,10 @@ def accessible_resources(user, queryset, operation):
 
     conditions = Q(effective_policy=POLICY_PUBLIC)
     conditions |= Q(effective_policy=POLICY_CONFIDENTIAL) & permitted
-    if operation in LIGHT_OPERATIONS or _has_active_subscription(user):
+    if operation in LIGHT_OPERATIONS:
         conditions |= Q(effective_policy=POLICY_MEMBERS)
     else:
-        conditions |= Q(effective_policy=POLICY_MEMBERS) & permitted
+        covered = Q(pk__in=_covered_memberships(user).values("resource_id"))
+        conditions |= Q(effective_policy=POLICY_MEMBERS) & (permitted | covered)
 
     return published.filter(conditions)

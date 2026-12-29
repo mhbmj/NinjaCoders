@@ -1,3 +1,4 @@
+import FeedbackPanel from '../components/FeedbackPanel'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
@@ -10,18 +11,19 @@ import featuredBack from '../assets/featured-back.png'
 
 function CatalogPreview() {
   const [resources, setResources] = useState(null)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState(null)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
-    axiosClient.get('/resources/', { params: { page_size: 4 }, signal: controller.signal })
+    axiosClient.get('/resources/', { params: { page_size: 4 }, inlineFeedback: true, signal: controller.signal })
       .then(({ data }) => {
         if (!controller.signal.aborted) setResources((data.results ?? data).slice(0, 4))
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true)
+      .catch(error => {
+        if (!controller.signal.aborted) setFailed(error.response?.status || true)
       })
     return () => controller.abort()
-  }, [])
+  }, [attempt])
 
   return (
     <section aria-labelledby="shelf-heading">
@@ -31,9 +33,11 @@ function CatalogPreview() {
           مشاهدهٔ همهٔ منابع <ArrowLeft size={17} aria-hidden="true" />
         </Link>
       </div>
-      {failed ? <p role="alert">دریافت منابع ممکن نشد.</p> :
+      {failed ? <FeedbackPanel kind={failed === 403 ? 'forbidden' : 'error'}
+        message={failed === 403 ? 'اجازه مشاهده این فهرست را ندارید.' : 'دریافت منابع ممکن نشد.'}
+        onRetry={() => { setFailed(null); setAttempt(n => n + 1) }} /> :
         resources === null ? <LoadingDots label="در حال دریافت منابع…" className="min-h-64" /> :
-          resources.length ? <ResourceGrid resources={resources} /> : <p role="status">هنوز منبعی ثبت نشده است.</p>}
+          resources.length ? <ResourceGrid resources={resources} /> : <FeedbackPanel message="هنوز منبعی ثبت نشده است." />}
     </section>
   )
 }

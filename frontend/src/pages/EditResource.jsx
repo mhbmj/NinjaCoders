@@ -4,6 +4,7 @@ import ResourceGroups from '../components/ResourceGroups'
 import ResourceFilePicker from '../components/ResourceFilePicker'
 import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
+import FeedbackPanel from '../components/FeedbackPanel'
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
@@ -305,11 +306,11 @@ function ResourceEditor({ id, detailState }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    axiosClient.get(`/resources/${id}/`, { signal: controller.signal }).then(({ data }) => {
+    axiosClient.get(`/resources/${id}/`, { signal: controller.signal, inlineFeedback: true }).then(({ data }) => {
       if (!controller.signal.aborted) setResource(data)
     }).catch(error => {
       if (controller.signal.aborted) return
-      setError(error.response?.status === 404 ? 'منبع پیدا نشد.' : 'دریافت اطلاعات منبع ممکن نشد.')
+      setError(error.response?.status || true)
     })
     return () => controller.abort()
   }, [id, attempt])
@@ -320,13 +321,9 @@ function ResourceEditor({ id, detailState }) {
         <Link to={detailPath} state={detailState} className={secondary}>بازگشت به جزئیات</Link>
         <h1 className="mb-6 mt-2 text-2xl font-bold">ویرایش منبع</h1>
         {error ? (
-          <div>
-            <p role="alert" className="text-rose-700 dark:text-rose-300">{error}</p>
-            <button type="button" className={secondary} onClick={() => {
-              setError('')
-              setAttempt(current => current + 1)
-            }}>تلاش دوباره</button>
-          </div>
+          <FeedbackPanel kind={error === 403 ? 'forbidden' : 'error'}
+            message={error === 403 ? 'اجازه ویرایش این منبع را ندارید.' : error === 404 ? 'منبع پیدا نشد.' : 'دریافت اطلاعات منبع ممکن نشد.'}
+            onRetry={reload} />
         ) : resource ? (
           <EditForm reload={reload} resource={resource} detailPath={detailPath} detailState={detailState} />
         ) : (

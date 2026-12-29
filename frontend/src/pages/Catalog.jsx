@@ -1,9 +1,10 @@
+import FeedbackPanel from '../components/FeedbackPanel'
 import ResourceListFeedback from '../components/ResourceListFeedback'
 import LoadingDots from '../components/LoadingDots'
 import { toPersianDigits } from '../utils/digits'
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { BookOpen, PlusCircle, SlidersHorizontal, ChevronDown } from 'lucide-react'
+import { PlusCircle, SlidersHorizontal, ChevronDown } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { fetchCatalog, readFilters } from '../api/catalog'
 import CatalogFilters from '../components/CatalogFilters'
@@ -163,25 +164,12 @@ export default function Catalog() {
         ) : search || hasFilters ? (
           <ResourceListFeedback onClear={() => setParams({})} />
         ) : (
-          /* Empty state */
-          <div className="glass-card p-12 text-center max-w-lg mx-auto my-12">
-            <div className="w-16 h-16 rounded-2xl bg-blue-50 border border-blue-200/80 dark:bg-cyan-500/10 dark:border-cyan-400/30 flex items-center justify-center text-blue-600 dark:text-cyan-300 mx-auto mb-4 shadow-sm backdrop-blur-xl">
-              <BookOpen className="w-8 h-8" />
-            </div>
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">{isLibrarian ? 'هنوز منبعی ثبت نشده است' : 'فهرست منابع خالی است'}</h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400 mb-6 leading-relaxed">
-              {isLibrarian ? 'اولین کتاب یا سند دیجیتال را بارگذاری کنید.' : 'در حال حاضر منبعی برای نمایش وجود ندارد.'}
-            </p>
-            {isLibrarian && (
-              <Link
-                to="/create-resource"
-                className="glass-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm"
-              >
-                <PlusCircle className="w-4 h-4" />
-                <span>بارگذاری اولین کتاب</span>
-              </Link>
-            )}
-          </div>
+          <FeedbackPanel message={isLibrarian ? 'هنوز منبعی ثبت نشده است' : 'فهرست منابع خالی است'}
+            detail={isLibrarian ? 'اولین کتاب یا سند دیجیتال را بارگذاری کنید.' : 'در حال حاضر منبعی برای نمایش وجود ندارد.'}>
+            {isLibrarian && <Link to="/create-resource" className="glass-btn-primary">
+              <PlusCircle size={16} aria-hidden="true" />بارگذاری اولین کتاب
+            </Link>}
+          </FeedbackPanel>
         )}
         {!isLoading && !error && !unavailable && !missingPage && (page > 1 || hasNext) && (
           <nav aria-label="صفحه‌بندی کاتالوگ" className="flex justify-center gap-6 my-6">
