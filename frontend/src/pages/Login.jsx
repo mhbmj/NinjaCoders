@@ -1,4 +1,5 @@
 import AuthLayout from '../components/AuthLayout'
+import useFormFocus from '../hooks/useFormFocus'
 import LoadingDots from '../components/LoadingDots'
 import React, { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -6,6 +7,7 @@ import { Eye, EyeOff, LogIn, Lock, User, AlertCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 const Login = () => {
+  const [formRef, focusAfterRender] = useFormFocus()
   const [formData, setFormData] = useState({
     username: '',
     password: '',
@@ -53,6 +55,7 @@ const Login = () => {
     const clientErrors = validateForm()
     if (Object.keys(clientErrors).length > 0) {
       setFieldErrors(clientErrors)
+      focusAfterRender()
       return
     }
 
@@ -74,14 +77,14 @@ const Login = () => {
     ${
       fieldErrors[fieldName]
         ? 'bg-rose-50 dark:bg-rose-500/10 border-2 border-rose-500 text-slate-900 dark:text-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
-        : 'bg-white dark:bg-slate-900/70 border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:border-indigo-600 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-cyan-400/40'
+        : 'bg-white dark:bg-slate-900/70 border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-600 dark:placeholder:text-slate-400 focus:border-indigo-600 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-cyan-400/40'
     }
   `
 
   return (
     <AuthLayout title="ورود به حساب کاربری">
       {/* Form */}
-      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <form ref={formRef} onSubmit={handleSubmit} className="space-y-5" noValidate>
         {/* Username / Email */}
         <div>
           <label htmlFor="login-username" className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">
@@ -104,7 +107,7 @@ const Login = () => {
             <User className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
           </div>
           {fieldErrors.username && (
-            <p id="login-username-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+            <p id="login-username-error" role="alert" className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               <span>{fieldErrors.username}</span>
             </p>
@@ -144,13 +147,13 @@ const Login = () => {
               type="button"
               aria-label={showPassword ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور'}
               onClick={() => setShowPassword(!showPassword)}
-              className="absolute left-1 top-1/2 -translate-y-1/2 grid size-11 place-items-center text-slate-500 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
+              className="absolute left-1 top-1/2 -translate-y-1/2 grid size-11 place-items-center text-slate-600 hover:text-slate-700 dark:text-slate-300 dark:hover:text-white transition-colors cursor-pointer"
             >
               {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
           </div>
           {fieldErrors.password && (
-            <p id="login-password-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+            <p id="login-password-error" role="alert" className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold">
               <AlertCircle className="w-3.5 h-3.5 shrink-0" />
               <span>{fieldErrors.password}</span>
             </p>

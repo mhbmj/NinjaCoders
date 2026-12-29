@@ -1,3 +1,4 @@
+import useFormFocus from '../hooks/useFormFocus'
 import SectionHeading from '../components/ResourceSectionHeading'
 import ActionIcon from '../components/ActionIcon'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -64,12 +65,13 @@ const INITIAL_VALUES = {
   cover_image: null,
 }
 
-const FieldError = ({ message }) => {
+const FieldError = ({ name, message }) => {
   if (!message) return null
   return (
     <p
+      id={name + '-error'}
       role="alert"
-      className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold"
+      className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold"
     >
       <AlertCircle className="w-3.5 h-3.5 shrink-0" />
       <span>{message}</span>
@@ -100,6 +102,11 @@ const CreateResource = () => {
   const [publishers, publisherStatus] = useLookupOptions('/publishers/')
   const [coverPreview, setCoverPreview] = useState(null)
 
+  const [formRef, focusAfterRender] = useFormFocus()
+  const validation = name => ({
+    'aria-invalid': Boolean(fieldErrors[name]),
+    'aria-describedby': fieldErrors[name] ? name + '-error' : undefined,
+  })
   const fileInputRef = useRef(null)
   const coverInputRef = useRef(null)
 
@@ -187,12 +194,18 @@ const CreateResource = () => {
 
   const removeFile = () => {
     setField('file', null)
-    if (fileInputRef.current) fileInputRef.current.value = ''
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+      fileInputRef.current.focus()
+    }
   }
 
   const removeCover = () => {
     setField('cover_image', null)
-    if (coverInputRef.current) coverInputRef.current.value = ''
+    if (coverInputRef.current) {
+      coverInputRef.current.value = ''
+      coverInputRef.current.focus()
+    }
   }
 
   const handleDrop = (event) => {
@@ -221,6 +234,7 @@ const CreateResource = () => {
     const clientErrors = validateResourceForm(values, files)
     if (Object.keys(clientErrors).length > 0) {
       setFieldErrors(clientErrors)
+      focusAfterRender()
       setBanner(null)
       toast.error('لطفاً خطاهای مشخص‌شده در فرم را اصلاح کنید.')
       return
@@ -258,6 +272,7 @@ const CreateResource = () => {
       const payload = error?.response?.data
       const { fieldErrors: serverFieldErrors, formError } = mapServerErrors(payload?.errors ?? payload)
       setFieldErrors(serverFieldErrors)
+      focusAfterRender()
 
       if (!error?.response && error?.request) {
         setBanner({
@@ -280,7 +295,7 @@ const CreateResource = () => {
 
   /* ----------------------------------- استایل‌ها ----------------------------------- */
   const fieldClass = (name, extra = '') =>
-    `glass-field placeholder:font-normal placeholder:text-[#68758a] dark:placeholder:text-[#8b9ab0] ${fieldErrors[name] ? 'glass-field-invalid' : ''} ${extra}`.trim()
+    `glass-field placeholder:font-normal ${fieldErrors[name] ? 'glass-field-invalid' : ''} ${extra}`.trim()
 
   const bannerTone = useMemo(() => {
     if (!banner) return ''
@@ -323,7 +338,7 @@ const CreateResource = () => {
               <User className="w-4 h-4 text-blue-600 dark:text-cyan-400" />
               <span>ثبت‌کننده: {user?.first_name || user?.username || 'کتابدار'}</span>
             </div>
-            <div className="flex items-center gap-2 mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-2 mt-1.5 text-[11px] text-slate-600 dark:text-slate-300">
               <Hash className="w-3.5 h-3.5" />
               <span>شناسه اثرانگشت خودکار در سرور</span>
             </div>
@@ -334,7 +349,7 @@ const CreateResource = () => {
       {/* بنر خطای سرور */}
       {banner && (
         <div
-          data-testid="form-banner"
+          data-testid="form-banner" role="alert"
           className={`mb-6 rounded-2xl border p-4 backdrop-blur-md flex items-start gap-3 ${bannerTone}`}
         >
           {banner.type === 'duplicate' ? (
@@ -351,6 +366,7 @@ const CreateResource = () => {
 
       <form
         onSubmit={handleSubmit}
+        ref={formRef}
         data-testid="create-resource-form"
         className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start"
         noValidate
@@ -378,11 +394,11 @@ const CreateResource = () => {
                     onChange={handleChange}
                     placeholder="مثال: مبانی مهندسی نرم‌افزار"
                     className={fieldClass('title', 'pr-11')}
-                    aria-invalid={Boolean(fieldErrors.title)}
+                    {...validation('title')}
                   />
                   <BookOpen className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                 </div>
-                <FieldError message={fieldErrors.title} />
+                <FieldError name="title" message={fieldErrors.title} />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -393,10 +409,10 @@ const CreateResource = () => {
                   <div className="relative">
                     <GlassSelect id="category" options={categories} value={values.category}
                       onSelect={value => setField('category', value)} className={fieldClass('category', 'pr-11')}
-                      aria-invalid={Boolean(fieldErrors.category)} placeholder="انتخاب دسته‌بندی" disabled={categoriesState !== 'ready'} />
+                      {...validation('category')} placeholder="انتخاب دسته‌بندی" disabled={categoriesState !== 'ready'} />
                     <Layers className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   </div>
-                  <FieldError message={fieldErrors.category} />
+                  <FieldError name="category" message={fieldErrors.category} />
                   {categoriesState === 'error' && (
                     <p className="text-xs text-amber-700 dark:text-amber-300 mt-1.5 flex items-center gap-1 font-semibold">
                       <Info className="w-3.5 h-3.5 shrink-0" />
@@ -418,10 +434,10 @@ const CreateResource = () => {
                   <div className="relative">
                     <GlassSelect id="language" options={LANGUAGE_OPTIONS} value={values.language}
                       onSelect={value => setField('language', value)} className={fieldClass('language', 'pr-11')}
-                      aria-invalid={Boolean(fieldErrors.language)} placeholder="انتخاب زبان" />
+                      {...validation('language')} placeholder="انتخاب زبان" />
                     <Globe className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   </div>
-                  <FieldError message={fieldErrors.language} />
+                  <FieldError name="language" message={fieldErrors.language} />
                 </div>
               </div>
 
@@ -430,13 +446,14 @@ const CreateResource = () => {
                 <textarea
                   id="description"
                   name="description"
+                  {...validation('description')}
                   rows={4}
                   value={values.description}
                   onChange={handleChange}
                   placeholder="خلاصه‌ای از محتوای منبع، موضوع و مخاطب آن…"
                   className={fieldClass('description', 'resize-y leading-relaxed')}
                 />
-                <FieldError message={fieldErrors.description} />
+                <FieldError name="description" message={fieldErrors.description} />
               </div>
 
             </div>
@@ -451,11 +468,11 @@ const CreateResource = () => {
                   <div className="relative">
                     <GlassSelect id="authors" options={authors} value={values.authors}
                       onSelect={value => setField('authors', value)} className={fieldClass('authors', 'pr-11')}
-                      aria-invalid={Boolean(fieldErrors.authors)} placeholder="افزودن نویسنده" multiple removeLabel="حذف نویسنده" disabled={authorStatus !== 'ready'} />
+                      {...validation('authors')} placeholder="افزودن نویسنده" multiple removeLabel="حذف نویسنده" disabled={authorStatus !== 'ready'} />
                     <User className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   </div>
                   {authorStatus === 'error' && <p role="status">دریافت فهرست ممکن نشد؛ این فیلد اختیاری است.</p>}
-                  <FieldError message={fieldErrors.authors} />
+                  <FieldError name="authors" message={fieldErrors.authors} />
                 </div>
 
                 <div>
@@ -463,11 +480,11 @@ const CreateResource = () => {
                   <div className="relative">
                     <GlassSelect id="publisher" options={publishers} value={values.publisher}
                       onSelect={value => setField('publisher', value)} className={fieldClass('publisher', 'pr-11')}
-                      aria-invalid={Boolean(fieldErrors.publisher)} placeholder="انتخاب ناشر" clearLabel="بدون ناشر" disabled={publisherStatus !== 'ready'} />
+                      {...validation('publisher')} placeholder="انتخاب ناشر" clearLabel="بدون ناشر" disabled={publisherStatus !== 'ready'} />
                     <Building2 className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   </div>
                   {publisherStatus === 'error' && <p role="status">دریافت فهرست ممکن نشد؛ این فیلد اختیاری است.</p>}
-                  <FieldError message={fieldErrors.publisher} />
+                  <FieldError name="publisher" message={fieldErrors.publisher} />
                 </div>
               </div>
 
@@ -486,19 +503,19 @@ const CreateResource = () => {
                       onChange={handleChange}
                       placeholder="مثال: ۱۴۰۲"
                       className={fieldClass('publication_year', 'pr-11')}
-                      aria-invalid={Boolean(fieldErrors.publication_year)}
+                      {...validation('publication_year')}
                     />
                     <Calendar className="pointer-events-none w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
                   </div>
-                  <FieldError message={fieldErrors.publication_year} />
+                  <FieldError name="publication_year" message={fieldErrors.publication_year} />
                 </div>
 
                 <div>
                   <Label htmlFor="calendar_type">نوع تقویم</Label>
                   <GlassSelect id="calendar_type" options={CALENDAR_OPTIONS} value={values.calendar_type}
                     onSelect={value => setField('calendar_type', value)} className={fieldClass('calendar_type')}
-                    aria-invalid={Boolean(fieldErrors.calendar_type)} placeholder="انتخاب تقویم" />
-                  <FieldError message={fieldErrors.calendar_type} />
+                    {...validation('calendar_type')} placeholder="انتخاب تقویم" />
+                  <FieldError name="calendar_type" message={fieldErrors.calendar_type} />
                 </div>
 
                 <div>
@@ -506,6 +523,7 @@ const CreateResource = () => {
                   <input
                     id="isbn"
                     name="isbn"
+                    {...validation('isbn')}
                     type="text"
                     dir="ltr"
                     value={toPersianDigits(values.isbn)}
@@ -513,7 +531,7 @@ const CreateResource = () => {
                     placeholder="اختیاری"
                     className={fieldClass('isbn', 'text-left font-mono placeholder:font-sans placeholder:text-right')}
                   />
-                  <FieldError message={fieldErrors.isbn} />
+                  <FieldError name="isbn" message={fieldErrors.isbn} />
                 </div>
               </div>
             </div>
@@ -530,16 +548,16 @@ const CreateResource = () => {
                   </Label>
                   <GlassSelect id="access_policy" options={ACCESS_POLICY_OPTIONS} value={values.access_policy}
                     onSelect={value => setField('access_policy', value)} className={fieldClass('access_policy')}
-                    aria-invalid={Boolean(fieldErrors.access_policy)} placeholder="انتخاب سیاست دسترسی" />
-                  <FieldError message={fieldErrors.access_policy} />
+                    {...validation('access_policy')} placeholder="انتخاب سیاست دسترسی" />
+                  <FieldError name="access_policy" message={fieldErrors.access_policy} />
                 </div>
 
                 <div>
                   <Label htmlFor="status">وضعیت انتشار</Label>
                   <GlassSelect id="status" options={STATUS_OPTIONS} value={values.status}
                     onSelect={value => setField('status', value)} className={fieldClass('status')}
-                    aria-invalid={Boolean(fieldErrors.status)} placeholder="انتخاب وضعیت" />
-                  <FieldError message={fieldErrors.status} />
+                    {...validation('status')} placeholder="انتخاب وضعیت" />
+                  <FieldError name="status" message={fieldErrors.status} />
                 </div>
               </div>
             </div>
@@ -561,12 +579,12 @@ const CreateResource = () => {
               accept=".pdf,.epub,application/pdf,application/epub+zip"
               onChange={handleFileChange}
               className="sr-only"
-              aria-invalid={Boolean(fieldErrors.file)}
+              {...validation('file')}
               data-testid="resource-file-input"
             />
 
             {values.file ? (
-              <div className={`rounded-2xl border bg-white/70 p-4 backdrop-blur-md dark:bg-white/5 ${
+              <div className={`file-focus rounded-2xl border bg-white/70 p-4 backdrop-blur-md dark:bg-white/5 ${
                 fieldErrors.file ? 'border-rose-500 dark:border-rose-400' : 'border-slate-200 dark:border-white/10'
               }`}>
                 <div className="flex items-start justify-between gap-3">
@@ -578,7 +596,7 @@ const CreateResource = () => {
                       <p className="text-sm font-bold text-slate-900 dark:text-white truncate" dir="auto">
                         {values.file.name}
                       </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-medium">
+                      <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 font-medium">
                         {formatFileSize(values.file.size)} •{' '}
                         <span className="uppercase font-mono">
                           {values.file.name.split('.').pop()}
@@ -588,14 +606,14 @@ const CreateResource = () => {
                   </div>
                   <ActionIcon action="delete" label="حذف فایل" onClick={removeFile} disabled={isLoading} />
                 </div>
-                <div className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                <div className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 font-medium">
                   <Hash className="w-3.5 h-3.5" />
                   <span>اثرانگشت SHA-256 محتوا هنگام ثبت در سرور محاسبه و با منابع موجود مقایسه می‌شود.</span>
                 </div>
               </div>
             ) : (
               <div
-                className={`glass-dropzone p-8 text-center ${
+                className={`file-focus glass-dropzone p-8 text-center ${
                   isDragging ? 'glass-dropzone-active' : ''
                 } ${fieldErrors.file ? 'border-rose-400 dark:border-rose-400' : ''}`}
                 onDragOver={(event) => {
@@ -613,17 +631,17 @@ const CreateResource = () => {
                     <p className="text-sm font-bold text-slate-900 dark:text-white">
                       فایل را اینجا رها کنید یا برای انتخاب کلیک کنید
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 font-medium">
                       PDF یا EPUB — سقف ۵۰ مگابایت
                     </p>
                   </div>
                 </label>
               </div>
             )}
-            <FieldError message={fieldErrors.file} />
+            <FieldError name="file" message={fieldErrors.file} />
 
             {isLoading && uploadProgress > 0 && (
-              <div className="mt-4">
+              <div className="mt-4" role="progressbar" aria-label="بارگذاری فایل" aria-valuenow={uploadProgress}>
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
                   <span className="flex items-center gap-1.5">
                     <LoadingDots inline />
@@ -651,6 +669,7 @@ const CreateResource = () => {
               ref={coverInputRef}
               id="cover_image"
               name="cover_image"
+              {...validation('cover_image')}
               aria-label="انتخاب تصویر جلد"
               type={'file'}
               accept="image/png,image/jpeg,image/webp"
@@ -659,13 +678,13 @@ const CreateResource = () => {
               data-testid="cover-input"
             />
 
-            <div className="rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-white/5 overflow-hidden">
+            <div className="file-focus rounded-2xl border border-slate-200 dark:border-white/10 bg-slate-50/80 dark:bg-white/5 overflow-hidden">
               {coverPreview ? (
                 <img src={coverPreview} alt="پیش‌نمایش جلد" className="w-full h-56 bg-white object-contain" />
               ) : (
                 <label
                   htmlFor="cover_image"
-                  className="h-56 flex flex-col items-center justify-center gap-2 cursor-pointer text-slate-400 dark:text-slate-500"
+                  className="h-56 flex flex-col items-center justify-center gap-2 cursor-pointer text-slate-700 dark:text-slate-300"
                 >
                   <ImageIcon className="w-10 h-10" />
                   <span className="text-xs font-semibold">بدون تصویر جلد</span>
@@ -684,7 +703,7 @@ const CreateResource = () => {
                 <ActionIcon action="delete" label="حذف تصویر جلد" onClick={removeCover} disabled={isLoading} />
               )}
             </div>
-            <FieldError message={fieldErrors.cover_image} />
+            <FieldError name="cover_image" message={fieldErrors.cover_image} />
           </section>
 
           <section className="glass-card p-6">
@@ -732,7 +751,7 @@ const CreateResource = () => {
             </button>
 
             {!values.file && (
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-3 text-center font-medium">
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-3 text-center font-medium">
                 برای ثبت منبع، فایل اصلی را انتخاب کنید.
               </p>
             )}
