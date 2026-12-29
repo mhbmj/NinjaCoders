@@ -5,6 +5,8 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import ActionIcon from '../components/ActionIcon'
 import axiosClient from '../api/axiosClient'
 import ArchiveResourceButton from '../components/ArchiveResourceButton'
+import BatchDrafts from '../components/BatchDrafts'
+import { RefreshCw, RotateCcw } from 'lucide-react'
 import { toPersianDigits } from '../utils/digits'
 
 const statuses = {
@@ -13,6 +15,35 @@ const statuses = {
   archived: ['بایگانی‌شده', 'bg-slate-200 text-slate-800 dark:bg-slate-700 dark:text-slate-100'],
 }
 const secondary = 'glass-btn-secondary'
+const stages = { pending: 'در صف', processing: 'در حال پردازش', ready: 'آماده', failed: 'ناموفق' }
+
+function Processing({ resource, refresh }) {
+  const [busy, setBusy] = useState(false)
+  const state = resource.processing
+  if (state === undefined) return null
+  const failed = state?.status === 'failed'
+  async function retry() {
+    if (busy) return
+    setBusy(true)
+    try {
+      await axiosClient.post(`/resources/${resource.id}/processing/retry/`, { attempt_id: state.attempt_id }, { inlineForbidden: true })
+      refresh('درخواست پردازش مجدد ثبت شد.')
+    } catch (error) {
+      refresh(error.response?.status === 409 ? 'وضعیت فایل تغییر کرده است. فهرست به‌روز شد.'
+        : error.response?.status === 403 ? 'اجازه پردازش مجدد این فایل را ندارید.'
+          : 'پاسخ قطعی دریافت نشد. وضعیت تازه فایل را بررسی کنید.')
+    } finally { setBusy(false) }
+  }
+  return <div className={`mt-2 text-xs leading-6 ${failed ? 'text-rose-800 dark:text-rose-300' : 'text-slate-600 dark:text-slate-300'}`}>
+    استخراج متن • {stages[state?.status] || 'بدون پردازش'}
+    {failed && <p>{state.error_message || 'متن فایل استخراج نشد.'}</p>}
+    {failed && resource.status !== 'archived' && state.can_retry === true && state.attempt_id &&
+      <button type="button" aria-label={'تلاش مجدد برای ' + resource.title} disabled={busy} onClick={retry}
+        className="inline-flex min-h-11 items-center gap-1 font-bold text-indigo-800 dark:text-cyan-200">
+        <RotateCcw size={14} />{busy ? 'در حال ارسال…' : 'تلاش مجدد'}
+      </button>}
+  </div>
+}
 
 export default function ManageResources() {
   const [params, setParams] = useSearchParams()
@@ -20,6 +51,8 @@ export default function ManageResources() {
   const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1)
   const term = params.get('search') || ''
   const status = Object.hasOwn(statuses, params.get('status')) ? params.get('status') : ''
+  const processing = Object.hasOwn(stages, params.get('processing_status')) ? params.get('processing_status') : ''
+  const [notice, setNotice] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [response, setResponse] = useState(null)
   const [categories, setCategories] = useState(new Map())
@@ -39,7 +72,8 @@ export default function ManageResources() {
 
   useEffect(() => {
     const controller = new AbortController()
-    axiosClient.get('/resources/', { params: { page, search: term || undefined, status: status || undefined }, inlineForbidden: true, signal: controller.signal }).then(({ data }) => {
+    const query = { page, search: term || undefined, status: status || undefined, include_processing: true, processing_status: processing || undefined }
+    axiosClient.get('/resources/', { params: query, inlineForbidden: true, signal: controller.signal }).then(({ data }) => {
       if (controller.signal.aborted) return
       const rows = Array.isArray(data) ? data : data.results
       if (page > 1 && !rows.length) {
@@ -57,7 +91,13 @@ export default function ManageResources() {
       if (!controller.signal.aborted) setResponse({ search, state: 'error', status: error?.response?.status })
     })
     return () => controller.abort()
-  }, [page, attempt, search, term, status])
+  }, [page, attempt, search, term, status, processing])
+
+  function refresh(message = '') {
+    setNotice(message)
+    setResponse(null)
+    setAttempt(value => value + 1)
+  }
 
   const changePage = nextPage => {
     setResponse(null)
@@ -70,7 +110,8 @@ export default function ManageResources() {
   const applyFilters = form => {
     const next = new URLSearchParams()
     const values = new FormData(form)
-    for (const key of ['search', 'status']) {
+    setNotice('')
+    for (const key of ['search', 'status', 'processing_status']) {
       const value = values.get(key).trim()
       if (value) next.set(key, value)
     }
@@ -92,20 +133,32 @@ export default function ManageResources() {
   return (
     <div dir="rtl">
       <section className="glass-card p-4 text-slate-900 dark:text-slate-100 sm:p-8" aria-labelledby="manage-resources-title">
-        <h1 id="manage-resources-title" className="mb-6 mt-2 text-xl font-bold sm:text-2xl">مدیریت منابع</h1>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <h1 id="manage-resources-title" className="text-xl font-bold sm:text-2xl">مدیریت منابع</h1>
+          <button type="button" onClick={() => refresh()} disabled={result.state === 'loading'} className="glass-btn-secondary">
+            <RefreshCw size={16}/>به‌روزرسانی
+          </button>
+        </div>
+        <BatchDrafts refresh={refresh} />
 
         <form role="search" key={search} className="mb-5 flex flex-wrap gap-2"
           onSubmit={event => { event.preventDefault(); applyFilters(event.currentTarget) }}>
           <input type="search" name="search" aria-label="جست‌وجوی منابع" placeholder="عنوان، نویسنده یا شابک"
-            className="glass-field min-w-0 basis-full sm:flex-1" maxLength={255} defaultValue={term} />
+            className="glass-field min-w-0 basis-full" maxLength={255} defaultValue={term} />
           <select name="status" aria-label="وضعیت انتشار" className="glass-field min-w-0 w-auto flex-1 sm:flex-none dark:[color-scheme:dark]"
             defaultValue={status} onChange={event => applyFilters(event.target.form)}>
             <option value="">همهٔ وضعیت‌ها</option>
             {Object.entries(statuses).map(([key, [title]]) => <option key={key} value={key}>{title}</option>)}
           </select>
-          <button type="submit" className="glass-btn-primary">جست‌وجو</button>
-          {(term || status) && <button type="button" className={secondary} onClick={() => setParams({})}>پاک کردن فیلترها</button>}
+          <select name="processing_status" aria-label="وضعیت پردازش" className="glass-field min-w-0 basis-full sm:w-auto sm:basis-auto dark:[color-scheme:dark]"
+            defaultValue={processing} onChange={event => applyFilters(event.target.form)}>
+            <option value="">همه مراحل پردازش</option>
+            {Object.entries(stages).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+          </select>
+          <button type="submit" className="glass-btn-primary max-sm:flex-1">جست‌وجو</button>
+          {(term || status || processing) && <button type="button" className={secondary} onClick={() => { setParams({}); setNotice('') }}>پاک کردن فیلترها</button>}
         </form>
+        {notice && <p role="status" className="mb-4 text-sm">{notice}</p>}
 
         {result.state === 'loading' && <LoadingDots label="در حال دریافت منابع…" />}
         {result.state === 'error' && (
@@ -119,7 +172,7 @@ export default function ManageResources() {
         {result.state === 'ready' && (
           <>
             {result.rows.length === 0 ? (
-              <p className="rounded-xl border border-slate-200 p-5 dark:border-slate-700">{term || status ? 'منبعی با این مشخصات پیدا نشد.' : 'هنوز منبعی ثبت نشده است.'}</p>
+              <p className="rounded-xl border border-slate-200 p-5 dark:border-slate-700">{term || status || processing ? 'منبعی با این مشخصات پیدا نشد.' : 'هنوز منبعی ثبت نشده است.'}</p>
             ) : (
               <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
                 <table className="block w-full table-fixed text-start text-sm sm:table">
@@ -151,6 +204,7 @@ export default function ManageResources() {
                           <td className="col-span-2 break-words px-2 pb-2 text-slate-600 dark:text-slate-300 sm:px-4 sm:py-3">{category}</td>
                           <td className="col-span-2 px-2 py-1 sm:py-3 sm:px-4">
                             <span className={`inline-block rounded-full px-2 py-1 text-xs font-medium ${color}`}>{label}</span>
+                            <Processing resource={resource} refresh={refresh} />
                           </td>
                           <td className="col-span-2 break-words px-2 py-3">
                             {resource.status !== 'archived' && <div className="flex flex-wrap items-center gap-1">

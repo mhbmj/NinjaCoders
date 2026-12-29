@@ -1,0 +1,106 @@
+import React from 'react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, expect, it, vi } from 'vitest'
+import AdminReports from '../pages/AdminReports'
+import ManageResources from '../pages/ManageResources'
+import BatchDrafts from '../components/BatchDrafts'
+import App from '../App'
+import axiosClient from '../api/axiosClient'
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  localStorage.clear()
+  window.history.replaceState({}, '', '/')
+})
+
+function show(element) {
+  return render(<MemoryRouter>{element}</MemoryRouter>)
+}
+
+it.each(['/dashboard/reports', '/dashboard/audit-logs'])('prevents a librarian from loading %s', async path => {
+  localStorage.setItem('access_token', 'test')
+  window.history.replaceState({}, '', path)
+  const get = vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { role: 'LIBRARIAN' } })
+  render(<App />)
+  expect(await screen.findByText('دسترسی به این بخش مجاز نیست')).toBeVisible()
+  expect(get.mock.calls.map(([url]) => url)).toEqual(['/auth/me/'])
+  expect(screen.queryByText('گزارش‌های مدیریتی')).toBeNull()
+})
+
+it('uses server metrics and preserves sort and dates across pages', async () => {
+  const get = vi.spyOn(axiosClient, 'get').mockImplementation(async (url, { params }) => ({
+    data: url.endsWith('summary/') ? { current: { users_total: 90 }, period: { page_views: 103 } }
+      : { next: params.page === 1 ? 'next' : null,
+        results: [{ resource_id: 1, title: 'اثر ' + params.page, successful_downloads: 4, page_views: 11 }] },
+  }))
+  show(<AdminReports />)
+  expect(await screen.findByText('اثر 1')).toBeVisible()
+  expect(screen.getByText('۱۰۳')).toBeVisible()
+  fireEvent.change(screen.getByLabelText('مرتب‌سازی منابع'), { target: { value: '-successful_downloads' } })
+  fireEvent.click(await screen.findByText('بعدی'))
+  expect(await screen.findByText('اثر 2')).toBeVisible()
+  expect(get).toHaveBeenCalledWith('/admin/reports/popular-resources/', expect.objectContaining({
+    params: expect.objectContaining({ page: 2, ordering: '-successful_downloads', date_from: get.mock.calls[0][1].params.date_from }),
+  }))
+  fireEvent.change(screen.getByLabelText('تا تاریخ میلادی'), { target: { value: '2000-01-01' } })
+  expect(screen.getByText('اعمال فیلتر')).toBeDisabled()
+})
+
+it('filters audit rows by actor and action and never renders arbitrary event payloads', async () => {
+  const get = vi.spyOn(axiosClient, 'get').mockImplementation(async url => ({
+    data: { results: url === '/admin/users/' ? [{ username: 'operator', id: 8 }] : [{
+      id: 1, action_type: 'resource.archived', created_at: '2026-12-29T11:24:00Z', result: 'success',
+      target_id: 4, actor_id: 8, target_entity: 'digital_resources', details: 'private-value',
+    }] },
+  }))
+  show(<AdminReports audit />)
+  await screen.findByText('بایگانی منبع', { selector: 'bdi' })
+  expect(screen.queryByText('private-value')).toBeNull()
+  fireEvent.change(screen.getByLabelText('عامل عملیات'), { target: { value: 'op' } })
+  fireEvent.click(await screen.findByText('operator'))
+  fireEvent.change(screen.getByLabelText('نوع عملیات'), { target: { value: 'resource.archived' } })
+  fireEvent.click(screen.getByText('اعمال فیلتر'))
+  await waitFor(() => expect(get).toHaveBeenLastCalledWith('/admin/audit-logs/', expect.objectContaining({
+    params: expect.objectContaining({ actor_id: 8, action_type: 'resource.archived', page: 1 }),
+  })))
+})
+
+it('shows a permission error without the report or a retry button', async () => {
+  vi.spyOn(axiosClient, 'get').mockRejectedValue({ response: { status: 403 } })
+  show(<AdminReports />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('اجازه مشاهده')
+  expect(screen.queryByText('کل منابع')).toBeNull()
+})
+
+it('filters processing in the list and submits only the current failed attempt', async () => {
+  const get = vi.spyOn(axiosClient, 'get').mockImplementation(async url => ({
+    data: url === '/categories/' ? [] : { results: [{ id: 7, title: 'مثال', status: 'published',
+      processing: { status: 'failed', error_message: 'خطای استخراج', can_retry: true, attempt_id: 'current' } }] },
+  }))
+  const post = vi.spyOn(axiosClient, 'post').mockRejectedValueOnce({ response: { status: 409 } })
+  show(<ManageResources />)
+  await screen.findByText('خطای استخراج')
+  fireEvent.change(screen.getByLabelText('وضعیت پردازش'), { target: { value: 'failed' } })
+  fireEvent.click(await screen.findByLabelText('تلاش مجدد برای مثال'))
+  expect(await screen.findByRole('status')).toHaveTextContent('وضعیت فایل تغییر')
+  expect(post).toHaveBeenCalledWith('/resources/7/processing/retry/', { attempt_id: 'current' }, expect.anything())
+  expect(get).toHaveBeenCalledWith('/resources/', expect.objectContaining({
+    params: expect.objectContaining({ include_processing: true, processing_status: 'failed', page: 1 }),
+  }))
+  expect(get.mock.calls.some(([url]) => url.includes('/processing/'))).toBe(false)
+})
+
+it('keeps individual draft results and never resends successful rows', async () => {
+  const post = vi.spyOn(axiosClient, 'post').mockRejectedValueOnce({ response: { status: 409 } })
+    .mockResolvedValueOnce({ data: { id: 77 } })
+  show(<BatchDrafts refresh={vi.fn()} />)
+  fireEvent.click(screen.getByText('ثبت گروهی پیش‌نویس‌ها'))
+  const files = ['bad.txt', 'old.pdf', 'new.epub'].map(name => new File(['content'], name))
+  fireEvent.change(screen.getByLabelText('فایل‌های PDF و EPUB'), { target: { files } })
+  fireEvent.click(screen.getByText('ثبت فایل‌های معتبر'))
+  expect(await screen.findByText('ثبت شد · ویرایش')).toHaveAttribute('href', '/dashboard/resources/77/edit')
+  expect(screen.getByText('این فایل قبلاً ثبت شده است.')).toBeVisible()
+  expect(screen.getByText('ثبت فایل‌های معتبر')).toBeDisabled()
+  expect(post).toHaveBeenCalledTimes(2)
+})

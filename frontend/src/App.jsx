@@ -23,6 +23,7 @@ import Subscriptions from './pages/Subscriptions'
 const ManageCollections = React.lazy(() => import('./pages/ManageCollections'))
 const ManagePermissions = React.lazy(() => import('./pages/ManagePermissions'))
 const OnlineReader = React.lazy(() => import('./pages/OnlineReader'))
+const AdminReports = React.lazy(() => import('./pages/AdminReports'))
 
 function App() {
   return (
@@ -51,6 +52,15 @@ function App() {
                 </ProtectedRoute>
               }>
                 <Route index element={<Dashboard />} />
+                {['reports', 'audit-logs'].map(path => (
+                  <Route key={path} path={path} element={
+                    <ProtectedRoute allowedRoles={['ADMIN']}>
+                      <React.Suspense fallback={<LoadingDots />}>
+                        <AdminReports audit={path === 'audit-logs'} />
+                      </React.Suspense>
+                    </ProtectedRoute>
+                  } />
+                ))}
                 <Route path="collections" element={
                   <React.Suspense fallback={<LoadingDots label="در حال بارگذاری…" />}>
                     <ManageCollections />
