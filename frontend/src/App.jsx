@@ -22,6 +22,7 @@ import Subscriptions from './pages/Subscriptions'
 
 const ManageCollections = React.lazy(() => import('./pages/ManageCollections'))
 const ManagePermissions = React.lazy(() => import('./pages/ManagePermissions'))
+const OnlineReader = React.lazy(() => import('./pages/OnlineReader'))
 
 function App() {
   return (
@@ -32,6 +33,13 @@ function App() {
             <Routes>
               <Route path="/resources" element={<Catalog />} />
               <Route path="/resources/:id" element={<ResourceDetail />} />
+              <Route path="/resources/:id/read" element={
+                <ProtectedRoute allowedRoles={['MEMBER', 'RESEARCHER', 'LIBRARIAN', 'ADMIN']}>
+                  <React.Suspense fallback={<LoadingDots label="در حال بارگذاری کتاب‌خوان…" />}>
+                    <OnlineReader />
+                  </React.Suspense>
+                </ProtectedRoute>
+              } />
               <Route path="/" element={<Home />} />
               <Route path="/subscriptions" element={<Subscriptions />} />
               <Route path="/login" element={<Login />} />

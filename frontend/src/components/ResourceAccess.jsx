@@ -70,10 +70,12 @@ export default function ResourceAccess({ resource, signedIn }) {
   const policy = resource.effective_access_policy || resource.access_policy
   if (resource.status === 'draft' || resource.status === 'archived') return null
 
-  // Proposed detail response: access[operation] = { allowed, reason }.
   const items = actions.map(action => {
     const decision = resource.access?.[action.key]
-    const href = signedIn && decision?.allowed === true && trustedLink(resource[action.url])
+    const target = action.key === 'online_read'
+      ? resource.online_read_url === `/api/resources/${resource.id}/read/` && `/resources/${resource.id}/read`
+      : trustedLink(resource[action.url])
+    const href = signedIn && decision?.allowed === true && target
     return { ...action, href, reason: decision?.allowed === false ? decision.reason : null }
   })
   const needsPlan = items.some(item => item.reason === 'subscription_required')
@@ -91,7 +93,7 @@ export default function ResourceAccess({ resource, signedIn }) {
           const content = <><Icon size={17} aria-hidden="true" />{label}</>
           if (href && key === 'download') return <DownloadButton key={key} resource={resource}>{content}</DownloadButton>
           return href
-            ? <a key={key} href={href} className="glass-btn-primary">{content}</a>
+            ? <Link key={key} to={href} state={{ title: resource.title }} className="glass-btn-primary">{content}</Link>
             : <button key={key} type="button" disabled className="glass-btn-secondary px-1">{content}</button>
         })}
       </div>
