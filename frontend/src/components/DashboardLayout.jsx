@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom'
 import { ChartNoAxesCombined, History, ChevronDown, CreditCard, FolderOpen, KeyRound, LayoutDashboard, Library, PanelRight, Plus, Users } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -20,14 +20,20 @@ const adminLinks = [
 function PanelMenu() {
   const { isAdmin } = useAuth()
   const [collapsed, setCollapsed] = useState(false)
+  const trigger = useRef(null)
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
   const groups = isAdmin ? [links, reports, adminLinks] : [links]
   const currentLabel = groups.flat().find(([to]) => location.pathname === to)?.[1] || 'منوی پنل'
 
   return (
-    <aside className={`glass-card shrink-0 p-2 lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto ${collapsed ? 'lg:w-[4.25rem]' : 'lg:w-64'}`}>
-      <button type="button" aria-controls="panel-links" aria-expanded={mobileOpen}
+    <aside onKeyDown={event => {
+      if (event.key === 'Escape' && mobileOpen) {
+        setMobileOpen(false)
+        trigger.current.focus()
+      }
+    }} className={`glass-card shrink-0 p-2 lg:sticky lg:top-28 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto ${collapsed ? 'lg:w-[4.25rem]' : 'lg:w-64'}`}>
+      <button ref={trigger} type="button" aria-controls="panel-links" aria-expanded={mobileOpen}
         aria-label={currentLabel + (mobileOpen ? '، بستن منوی پنل' : '، باز کردن منوی پنل')}
         onClick={() => setMobileOpen(!mobileOpen)}
         className="flex min-h-11 w-full items-center justify-between px-3 text-sm font-bold lg:hidden">
@@ -46,7 +52,7 @@ function PanelMenu() {
       <nav id="panel-links" aria-label="منوی پنل" className={mobileOpen ? 'mt-2' : 'mt-2 hidden lg:block'}>
         {groups.map((group, index) => (
           <div key={group[0][0]} className="space-y-1 border-t border-stone-200 py-2 dark:border-white/10">
-            {index > 0 && <p className={`px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 ${collapsed ? 'lg:hidden' : ''}`}>{index === 1 ? 'آمار و نظارت' : 'مدیریت دسترسی'}</p>}
+            {index > 0 && <p className={`px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 ${collapsed ? 'lg:hidden' : ''}`}>{index === 1 ? 'آمار و نظارت' : 'مدیریت دسترسی'}</p>}
             {group.map(([to, label, Icon]) => (
               <NavLink key={to} to={to} end={to === '/dashboard'} title={label} aria-label={label}
                 onClick={() => setMobileOpen(false)}
@@ -69,6 +75,15 @@ function PanelMenu() {
 export default function DashboardLayout() {
   const { pathname } = useLocation()
   const overview = useMatch('/dashboard')
+  const content = useRef(null)
+  const previous = useRef(pathname)
+  useLayoutEffect(() => {
+    if (previous.current !== pathname) {
+      previous.current = pathname
+      content.current.focus()
+      content.current.scrollIntoView?.({ block: 'start' })
+    }
+  }, [pathname])
   const { isAdmin } = useAuth()
   return (
     <div dir="rtl" className="mx-auto max-w-7xl px-3 py-3 text-slate-900 dark:text-slate-100 sm:px-6 lg:px-8">
@@ -85,7 +100,8 @@ export default function DashboardLayout() {
       )}
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start">
         <PanelMenu />
-        <div key={'content:' + pathname} className="page-enter min-w-0 flex-1"><Outlet /></div>
+        <div ref={content} id="panel-content" tabIndex={-1} role="region" aria-label="محتوای پنل"
+          key={'content:' + pathname} className="page-enter min-w-0 flex-1"><Outlet /></div>
       </div>
     </div>
   )

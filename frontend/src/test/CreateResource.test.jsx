@@ -315,6 +315,13 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.click(screen.getByRole('button', { name: /ثبت منبع/ }))
 
     expect(await screen.findByText('عنوان منبع الزامی است.')).toBeInTheDocument()
+    const title = screen.getByLabelText(/عنوان منبع/)
+    expect(title).toHaveFocus()
+    expect(title).toHaveAccessibleDescription('عنوان منبع الزامی است.')
+    expect(screen.getByLabelText('انتخاب فایل اصلی منبع')).toHaveAccessibleDescription('بارگذاری فایل اصلی منبع الزامی است.')
+    fireEvent.change(title, { target: { value: 'ریاضی' } })
+    expect(title).not.toHaveAttribute('aria-describedby')
+    expect(title).toHaveFocus()
     expect(screen.queryByText('نام حداقل یک نویسنده الزامی است.')).toBeNull()
     expect(screen.getByText('انتخاب دسته‌بندی الزامی است.')).toBeInTheDocument()
     expect(screen.getByText('بارگذاری فایل اصلی منبع الزامی است.')).toBeInTheDocument()
@@ -455,6 +462,7 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.click(screen.getByRole('button', { name: /ثبت منبع/ }))
 
     expect(await screen.findByText('منبعی با این عنوان وجود دارد.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/عنوان منبع/)).toHaveFocus()
     const body = axiosClient.post.mock.calls[0][1]
     expect(body.has('authors')).toBe(false)
     expect(body.has('publisher')).toBe(false)

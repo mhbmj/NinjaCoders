@@ -1,4 +1,5 @@
 import AuthLayout from '../components/AuthLayout'
+import useFormFocus from '../hooks/useFormFocus'
 import ActionIcon from '../components/ActionIcon'
 import LoadingDots from '../components/LoadingDots'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
@@ -18,7 +19,13 @@ import {
 import { useAuth } from '../context/AuthContext'
 import toast from 'react-hot-toast'
 
+function emailError(value) {
+  if (!value) return 'وارد کردن آدرس ایمیل الزامی است.'
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return 'فرمت آدرس ایمیل معتبر نیست (مثال: example@email.com).'
+}
+
 const Register = () => {
+  const [formRef, focusAfterRender] = useFormFocus()
   // مرحله فعلی: ۱ = دریافت ایمیل/موبایل، ۲ = اطلاعات تکمیلی و رمز
   const [step, setStep] = useState(1)
   const [authMethod, setAuthMethod] = useState('email') // 'email' | 'phone'
@@ -27,7 +34,6 @@ const Register = () => {
     identifier: '',
     username: '',
     email: '',
-    phone_number: '',
     first_name: '',
     last_name: '',
     password: '',
@@ -56,7 +62,7 @@ const Register = () => {
     if (score <= 1) {
       return {
         label: 'خیلی ضعیف',
-        textColor: 'text-rose-600 dark:text-rose-400',
+        textColor: 'text-rose-700 dark:text-rose-300',
         barColor: 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.5)]',
         width: '25%',
       }
@@ -64,7 +70,7 @@ const Register = () => {
     if (score === 2) {
       return {
         label: 'متوسط',
-        textColor: 'text-amber-600 dark:text-amber-400',
+        textColor: 'text-amber-800 dark:text-amber-300',
         barColor: 'bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]',
         width: '50%',
       }
@@ -79,7 +85,7 @@ const Register = () => {
     }
     return {
       label: 'بسیار قوی',
-      textColor: 'text-emerald-600 dark:text-emerald-400',
+      textColor: 'text-emerald-800 dark:text-emerald-300',
       barColor: 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]',
       width: '100%',
     }
@@ -109,11 +115,8 @@ const Register = () => {
     const errors = {}
 
     if (authMethod === 'email') {
-      if (!value) {
-        errors.identifier = 'وارد کردن آدرس ایمیل الزامی است.'
-      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-        errors.identifier = 'فرمت آدرس ایمیل معتبر نیست (مثال: example@email.com).'
-      }
+      const error = emailError(value)
+      if (error) errors.identifier = error
     } else {
       if (!value) {
         errors.identifier = 'وارد کردن شماره موبایل الزامی است.'
@@ -124,24 +127,23 @@ const Register = () => {
 
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors)
+      focusAfterRender()
       return
-    }
-
-    // ذخیره در فیلد مربوطه
-    if (authMethod === 'email') {
-      setFormData((prev) => ({ ...prev, email: value }))
-    } else {
-      setFormData((prev) => ({ ...prev, phone_number: value }))
     }
 
     setFieldErrors({})
     setStep(2)
+    focusAfterRender(authMethod === 'phone' ? 'input[name="email"]' : 'input[name="first_name"]')
   }
 
   // اعتبارسنجی مرحله دوم (اطلاعات تکمیلی و رمز عبور)
   const validateStep2 = () => {
     const errors = {}
 
+    if (authMethod === 'phone') {
+      const error = emailError(formData.email.trim())
+      if (error) errors.email = error
+    }
     if (!formData.username.trim()) {
       errors.username = 'وارد کردن نام کاربری الزامی است.'
     } else if (!/^[a-zA-Z0-9_]+$/.test(formData.username.trim())) {
@@ -171,6 +173,7 @@ const Register = () => {
     const clientErrors = validateStep2()
     if (Object.keys(clientErrors).length > 0) {
       setFieldErrors(clientErrors)
+      focusAfterRender()
       toast.error('لطفاً خطاهای مشخص‌شده در فرم را اصلاح کنید.')
       return
     }
@@ -178,8 +181,8 @@ const Register = () => {
     setIsLoading(true)
     const result = await register({
       username: formData.username.trim(),
-      email: formData.email ? formData.email.trim() : formData.identifier.trim(),
-      phone_number: formData.phone_number ? formData.phone_number.trim() : '',
+      email: (authMethod === 'email' ? formData.identifier : formData.email).trim(),
+      phone_number: authMethod === 'phone' ? formData.identifier.trim() : '',
       first_name: formData.first_name.trim(),
       last_name: formData.last_name.trim(),
       password: formData.password,
@@ -193,7 +196,13 @@ const Register = () => {
       Object.entries(result.fieldErrors).forEach(([key, val]) => {
         serverErrors[key] = Array.isArray(val) ? val[0] : val
       })
+      const identifierError = serverErrors[authMethod === 'email' ? 'email' : 'phone_number']
+      if (identifierError) {
+        serverErrors.identifier = identifierError
+        setStep(1)
+      }
       setFieldErrors(serverErrors)
+      focusAfterRender()
     }
   }
 
@@ -202,7 +211,7 @@ const Register = () => {
     ${
       fieldErrors[fieldName]
         ? 'bg-rose-50 dark:bg-rose-500/10 border-2 border-rose-500 text-slate-900 dark:text-white focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20'
-        : 'bg-white dark:bg-slate-900/70 border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:border-indigo-600 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-cyan-400/40'
+        : 'bg-white dark:bg-slate-900/70 border border-slate-300 dark:border-white/15 text-slate-900 dark:text-white placeholder:text-slate-600 dark:placeholder:text-slate-400 focus:border-indigo-600 dark:focus:border-cyan-400 focus:ring-2 focus:ring-blue-500/20 dark:focus:ring-cyan-400/40'
     }
   `
 
@@ -210,7 +219,7 @@ const Register = () => {
     <AuthLayout step={step} title={step === 1 ? 'ثبت‌نام و ساخت حساب کاربری' : 'تکمیل مشخصات حساب'}>
       {/* ======================= مرحله اول: ایمیل یا شماره موبایل ======================= */}
       {step === 1 && (
-        <form onSubmit={handleNextStep} className="space-y-5" noValidate>
+        <form ref={formRef} onSubmit={handleNextStep} className="space-y-5" noValidate>
           {/* Field styled exactly like Login */}
           <div>
             <label htmlFor="register-identifier" className="block text-sm font-semibold text-slate-800 dark:text-slate-200 mb-2">
@@ -224,7 +233,7 @@ const Register = () => {
                 name="identifier"
                 autoComplete={authMethod === 'email' ? 'email' : 'tel'}
                 aria-invalid={Boolean(fieldErrors.identifier)}
-                aria-describedby={fieldErrors.identifier ? 'register-identifier-error' : undefined}
+                aria-describedby={fieldErrors.identifier ? 'register-identifier-error' : authMethod === 'phone' ? 'register-phone-hint' : undefined}
                 value={authMethod === 'phone' ? toPersianDigits(formData.identifier) : formData.identifier}
                 onChange={handleChange}
                 required
@@ -240,8 +249,11 @@ const Register = () => {
                 <Phone className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
               )}
             </div>
+            {authMethod === 'phone' && <p id="register-phone-hint" className="mt-2 text-xs leading-6 text-slate-700 dark:text-slate-300">
+              در مرحلهٔ بعد، ایمیل حساب را هم وارد کنید.
+            </p>}
             {fieldErrors.identifier && (
-              <p id="register-identifier-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+              <p id="register-identifier-error" role="alert" className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{fieldErrors.identifier}</span>
               </p>
@@ -267,15 +279,16 @@ const Register = () => {
               type="button"
               onClick={() => {
                 setAuthMethod(authMethod === 'email' ? 'phone' : 'email')
-                setFormData((prev) => ({ ...prev, identifier: '' }))
+                setFormData((prev) => ({ ...prev, identifier: '', email: '' }))
                 setFieldErrors({})
+                focusAfterRender('input[name="identifier"]')
               }}
               className="text-indigo-700 dark:text-cyan-300 min-h-11 font-bold cursor-pointer"
             >
               {authMethod === 'email' ? 'ثبت‌نام با موبایل' : 'ثبت‌نام با ایمیل'}
             </button>
 
-            <span className="text-slate-300 dark:text-slate-700">|</span>
+            <span aria-hidden="true" className="h-4 border-s border-slate-300 dark:border-slate-600" />
 
             <button
               type="button"
@@ -308,7 +321,7 @@ const Register = () => {
 
       {/* ======================= مرحله دوم: اطلاعات هویتی و رمز عبور ======================= */}
       {step === 2 && (
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+        <form ref={formRef} onSubmit={handleSubmit} className="space-y-4" noValidate>
           {/* Badge نمایش شناسه مرحله اول با امکان ویرایش */}
           <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-blue-50/80 dark:bg-white/5 border border-blue-200/80 dark:border-white/10 text-xs">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -321,8 +334,25 @@ const Register = () => {
               </span>
             </div>
             <ActionIcon action="edit" label={authMethod === 'email' ? 'ویرایش ایمیل' : 'ویرایش شماره موبایل'}
-              onClick={() => setStep(1)} />
+              onClick={() => { setStep(1); focusAfterRender('input[name="identifier"]') }} />
           </div>
+
+          {authMethod === 'phone' && <div>
+            <label htmlFor="register-email" className="mb-2 block text-sm font-semibold text-slate-800 dark:text-slate-200">
+              آدرس ایمیل <span className="text-indigo-700 dark:text-cyan-300">*</span>
+            </label>
+            <div className="relative">
+              <input id="register-email" name="email" type="email" dir="ltr" autoComplete="email" required
+                value={formData.email} onChange={handleChange} placeholder="name@example.com"
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? 'register-email-error' : undefined}
+                className={getInputClass('email', 'pr-11 pl-4 text-left font-mono')} />
+              <Mail aria-hidden="true" className="absolute right-4 top-3.5 size-4 text-slate-500 dark:text-slate-300" />
+            </div>
+            {fieldErrors.email && <p id="register-email-error" role="alert" className="mt-1.5 text-xs font-semibold text-rose-700 dark:text-rose-300">
+              {fieldErrors.email}
+            </p>}
+          </div>}
 
           {/* First Name & Last Name (Side by Side) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
@@ -345,7 +375,7 @@ const Register = () => {
                 <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5" />
               </div>
               {fieldErrors.first_name && (
-                <p id="register-first_name-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                <p id="register-first_name-error" role="alert" className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{fieldErrors.first_name}</span>
                 </p>
@@ -371,7 +401,7 @@ const Register = () => {
                 <User className="w-4 h-4 text-slate-400 absolute right-3.5 top-3.5" />
               </div>
               {fieldErrors.last_name && (
-                <p id="register-last_name-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+                <p id="register-last_name-error" role="alert" className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{fieldErrors.last_name}</span>
                 </p>
@@ -401,7 +431,7 @@ const Register = () => {
               <User className="w-4 h-4 text-slate-400 absolute right-4 top-3.5" />
             </div>
             {fieldErrors.username && (
-              <p id="register-username-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+              <p id="register-username-error" role="alert" className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{fieldErrors.username}</span>
               </p>
@@ -432,7 +462,7 @@ const Register = () => {
                 type="button"
                 aria-label={showPassword ? 'پنهان کردن رمز عبور' : 'نمایش رمز عبور'}
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute left-1 top-1/2 -translate-y-1/2 grid size-11 place-items-center text-slate-500 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
+                className="absolute left-1 top-1/2 -translate-y-1/2 grid size-11 place-items-center text-slate-600 hover:text-slate-700 dark:text-slate-300 dark:hover:text-white transition-colors cursor-pointer"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
@@ -459,7 +489,7 @@ const Register = () => {
             )}
 
             {fieldErrors.password && (
-              <p id="register-password-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+              <p id="register-password-error" role="alert" className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{fieldErrors.password}</span>
               </p>
@@ -490,7 +520,7 @@ const Register = () => {
                 type="button"
                 aria-label={showConfirmPassword ? 'پنهان کردن تکرار رمز عبور' : 'نمایش تکرار رمز عبور'}
                 onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                className="absolute left-1 top-1/2 -translate-y-1/2 grid size-11 place-items-center text-slate-500 hover:text-slate-700 dark:hover:text-white transition-colors cursor-pointer"
+                className="absolute left-1 top-1/2 -translate-y-1/2 grid size-11 place-items-center text-slate-600 hover:text-slate-700 dark:text-slate-300 dark:hover:text-white transition-colors cursor-pointer"
               >
                 {showConfirmPassword ? (
                   <EyeOff className="w-4 h-4" />
@@ -500,7 +530,7 @@ const Register = () => {
               </button>
             </div>
             {fieldErrors.confirmPassword && (
-              <p id="register-confirmPassword-error" role="alert" className="text-xs text-rose-600 dark:text-rose-400 mt-1.5 flex items-center gap-1 font-semibold">
+              <p id="register-confirmPassword-error" role="alert" className="text-xs text-rose-700 dark:text-rose-300 mt-1.5 flex items-center gap-1 font-semibold">
                 <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>{fieldErrors.confirmPassword}</span>
               </p>

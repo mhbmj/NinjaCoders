@@ -15,7 +15,9 @@ export default function MainLayout({ children }) {
         <a href="#main-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:right-3 focus:z-[110] focus:rounded-xl focus:bg-indigo-800 focus:px-4 focus:py-3 focus:text-white"
           onClick={event => {
             event.preventDefault()
-            document.getElementById('main-content').focus()
+            const target = document.getElementById('panel-content') ?? document.getElementById('main-content')
+            target.focus()
+            target.scrollIntoView?.({ block: 'start' })
           }}>رفتن به محتوای اصلی</a>
         <Navbar />
       </>}

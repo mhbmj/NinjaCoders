@@ -99,12 +99,9 @@ describe.skipIf(!SPRINT2_URL)('Sprint 2 • React with live Django', () => {
     await verify(false)
     await signIn('admin')
     openPage('/dashboard/permissions')
-    for (const [label, name] of [['انتخاب کاربر', /seed_researcher/], ['انتخاب منبع', /confidential/]]) {
-      const field = await screen.findByLabelText(label)
-      const option = await within(field).findByRole('option', { name })
-      fireEvent.change(field, { target: { value: option.value } })
-    }
-    fireEvent.change(screen.getByLabelText('نوع مجوز'), { target: { value: 'view_metadata' } })
+    await choose('انتخاب کاربر', /seed_researcher/)
+    await choose('انتخاب منبع', /confidential/)
+    await choose('نوع مجوز', 'مشاهدهٔ مشخصات')
     await click('اعطای مجوز')
     await screen.findByText('مجوز ثبت شد.')
     await verify(true)

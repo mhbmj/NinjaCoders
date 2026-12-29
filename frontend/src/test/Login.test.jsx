@@ -58,6 +58,16 @@ describe('تست‌های جامع فرم ورود (Login Component)', () => {
     }
   }
 
+  it('focuses the first invalid input only on submission', () => {
+    const { usernameInput, passwordInput, submitButton } = renderComponent()
+    fireEvent.click(submitButton)
+    expect(usernameInput).toHaveFocus()
+    fireEvent.change(usernameInput, { target: { value: 'test' } })
+    expect(usernameInput).toHaveFocus()
+    fireEvent.click(submitButton)
+    expect(passwordInput).toHaveFocus()
+  })
+
   it('۱. رندر اولیه: فیلدهای ورود، دکمه ورود و لینک ثبت‌نام به درستی نمایش داده می‌شوند', () => {
     const { usernameInput, passwordInput, submitButton } = renderComponent()
 
