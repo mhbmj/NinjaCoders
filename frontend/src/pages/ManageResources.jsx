@@ -1,6 +1,7 @@
 import ResourceListFeedback from '../components/ResourceListFeedback'
 import LoadingDots from '../components/LoadingDots'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
+import GlassSelect from '../components/GlassSelect'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import ActionIcon from '../components/ActionIcon'
 import axiosClient from '../api/axiosClient'
@@ -46,6 +47,7 @@ function Processing({ resource, refresh }) {
 }
 
 export default function ManageResources() {
+  const searchField = useRef(null)
   const [params, setParams] = useSearchParams()
   const { search } = useLocation()
   const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1)
@@ -107,12 +109,11 @@ export default function ManageResources() {
     setParams(next)
   }
 
-  const applyFilters = form => {
+  const applyFilters = (changes = {}) => {
     const next = new URLSearchParams()
-    const values = new FormData(form)
+    const values = { search: searchField.current.value.trim(), status, processing_status: processing, ...changes }
     setNotice('')
-    for (const key of ['search', 'status', 'processing_status']) {
-      const value = values.get(key).trim()
+    for (const [key, value] of Object.entries(values)) {
       if (value) next.set(key, value)
     }
     setParams(next)
@@ -142,19 +143,17 @@ export default function ManageResources() {
         <BatchDrafts refresh={refresh} />
 
         <form role="search" key={search} className="mb-5 flex flex-wrap gap-2"
-          onSubmit={event => { event.preventDefault(); applyFilters(event.currentTarget) }}>
-          <input type="search" name="search" aria-label="جست‌وجوی منابع" placeholder="عنوان، نویسنده یا شابک"
+          onSubmit={event => { event.preventDefault(); applyFilters() }}>
+          <input ref={searchField} type="search" name="search" aria-label="جست‌وجوی منابع" placeholder="عنوان، نویسنده یا شابک"
             className="glass-field min-w-0 basis-full" maxLength={255} defaultValue={term} />
-          <select name="status" aria-label="وضعیت انتشار" className="glass-field min-w-0 w-auto flex-1 sm:flex-none dark:[color-scheme:dark]"
-            defaultValue={status} onChange={event => applyFilters(event.target.form)}>
-            <option value="">همهٔ وضعیت‌ها</option>
-            {Object.entries(statuses).map(([key, [title]]) => <option key={key} value={key}>{title}</option>)}
-          </select>
-          <select name="processing_status" aria-label="وضعیت پردازش" className="glass-field min-w-0 basis-full sm:w-auto sm:basis-auto dark:[color-scheme:dark]"
-            defaultValue={processing} onChange={event => applyFilters(event.target.form)}>
-            <option value="">همه مراحل پردازش</option>
-            {Object.entries(stages).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
-          </select>
+          <div className="grid min-w-0 basis-full gap-2 sm:grid-cols-2 xl:flex-1">
+            <GlassSelect id="resource-status" aria-label="وضعیت انتشار" value={status} searchable={false}
+              clearLabel="همهٔ وضعیت‌ها" options={Object.entries(statuses).map(([value, [label]]) => ({ value, label }))}
+              onSelect={value => applyFilters({ status: value })} />
+            <GlassSelect id="processing-status" aria-label="وضعیت پردازش" value={processing} searchable={false}
+              clearLabel="همه مراحل پردازش" options={Object.entries(stages).map(([value, label]) => ({ value, label }))}
+              onSelect={value => applyFilters({ processing_status: value })} />
+          </div>
           <button type="submit" className="glass-btn-primary max-sm:flex-1">جست‌وجو</button>
           {(term || status || processing) && <button type="button" className={secondary} onClick={() => { setParams({}); setNotice('') }}>پاک کردن فیلترها</button>}
         </form>
