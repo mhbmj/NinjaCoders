@@ -138,4 +138,5 @@ SIMPLE_JWT = {
 
 from corsheaders.defaults import default_headers
 
-CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key")
+CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key", "range", "x-read-ticket")
+CORS_EXPOSE_HEADERS = ["Content-Range", "Accept-Ranges", "Retry-After"]

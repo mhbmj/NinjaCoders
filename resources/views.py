@@ -24,6 +24,7 @@ from access.services import (
 )
 
 from .downloads import download_access
+from .reading import read_access
 from .catalog import filter_catalog
 from .models import DigitalResource, Category, Author, Publisher
 from .serializers import (
@@ -178,7 +179,10 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
         data = self.get_serializer(resource).data
 
         decision = download_access(request.user, resource)
-        data["access"] = {"download": decision}
+        reading = read_access(request.user, resource)
+        data["access"] = {"online_read": reading, "download": decision}
+        if reading["allowed"]:
+            data["online_read_url"] = reverse("resource-read", args=[resource.pk])
 
         if decision["allowed"]:
             data["download_link_url"] = reverse(
