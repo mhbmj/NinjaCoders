@@ -45,6 +45,15 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
   const fromManagement = typeof managementQuery === 'string'
   const [resource, setResource] = useState(null)
   const [message, setMessage] = useState('')
+  const [viewKey] = useState(() => globalThis.crypto?.randomUUID?.())
+
+  useEffect(() => {
+    if (!viewKey || resource?.status !== 'published' || String(resource.id) !== id) return
+    // Recording a view must not block reading the detail page.
+    axiosClient.post(`/resources/${id}/views/`, {}, {
+      headers: { 'Idempotency-Key': viewKey }, inlineError: true,
+    })?.catch(() => {})
+  }, [resource, id, viewKey])
 
   useEffect(() => {
     const controller = new AbortController()

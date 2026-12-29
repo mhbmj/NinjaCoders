@@ -9,6 +9,16 @@ import axiosClient from '../api/axiosClient'
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ isLibrarian: false }) }))
 vi.mock('../api/axiosClient', () => ({ default: { get: vi.fn() } }))
 
+it('preserves the typed query until a spelling suggestion is selected', async () => {
+  axiosClient.get.mockResolvedValueOnce({ data: { results: [], suggestions: ['کتاب'], correction: 'کتاب' } })
+    .mockResolvedValueOnce({ data: { results: [], count: 0 } })
+  render(<MemoryRouter initialEntries={['/resources?search=کتبا']}><Catalog /></MemoryRouter>)
+  const suggestion = await screen.findByRole('button', { name: 'کتاب' })
+  expect(screen.getByDisplayValue('کتبا')).toBeVisible()
+  fireEvent.click(suggestion)
+  expect(await screen.findByDisplayValue('کتاب')).toBeVisible()
+})
+
 it('shows translated book details and replaces a broken cover without losing metadata', async () => {
   axiosClient.get.mockResolvedValueOnce({ data: {
     id: 8, title: 'کتاب ترجمه', cover_image: '/missing.png', page_count: 320,

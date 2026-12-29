@@ -35,8 +35,10 @@ export default function Catalog() {
     return () => media.removeEventListener('change', resize)
   }, [])
   const isLoading = response?.params !== params || response?.attempt !== attempt
-  const { results: resources = [], count: total = resources.length, next: hasNext, error, unavailable } =
+  const { results: resources = [], count: total = resources.length, next: hasNext, error, unavailable, suggestions, correction } =
     isLoading ? {} : response.data
+  const alternatives = [...new Set([correction, ...(Array.isArray(suggestions) ? suggestions : [])]
+    .filter(term => typeof term === 'string' && term.trim() && term !== search))].slice(0, 5)
   const trigger = useRef(null)
   const results = useRef(null)
   const filters = readFilters(params)
@@ -142,6 +144,11 @@ export default function Catalog() {
           </span>}
         </h2>
 
+        {search && alternatives.length > 0 && <div className="mb-5 flex flex-wrap items-center gap-2 text-sm" aria-label="پیشنهادهای جست‌وجو">
+          <span>منظورتان این بود؟</span>
+          {alternatives.map(term => <button key={term} type="button" className="glass-btn-secondary break-all"
+            onClick={() => { clearTimeout(searchTimer.current); setParams({ ...filters, search: term }) }}>{term}</button>)}
+        </div>}
         {/* Resource Grid / Loading / Empty State */}
         {isLoading ? (
           <LoadingDots label="در حال دریافت منابع…" className="min-h-72" />

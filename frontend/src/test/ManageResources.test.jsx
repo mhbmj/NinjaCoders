@@ -211,7 +211,7 @@ it('filters before pagination and offers direct editing for editable rows', asyn
   expect(link).toHaveAttribute('href', '/dashboard/resources/1/edit')
   expect(screen.queryByRole('link', { name: 'ویرایش کتاب قدیمی' })).toBeNull()
   expect(get).toHaveBeenLastCalledWith('/resources/', expect.objectContaining({
-    params: { page: 1, search: 'کتاب', status: 'draft' },
+    params: { page: 1, search: 'کتاب', status: 'draft', include_processing: true },
   }))
   await user.click(screen.getByText('صفحهٔ بعد'))
   expect(new URLSearchParams(window.location.search).get('status')).toBe('draft')

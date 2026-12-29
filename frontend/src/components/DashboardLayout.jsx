@@ -1,12 +1,16 @@
 import React, { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useMatch } from 'react-router-dom'
-import { ChevronDown, CreditCard, FolderOpen, KeyRound, LayoutDashboard, Library, PanelRight, Plus, Users } from 'lucide-react'
+import { ChartNoAxesCombined, History, ChevronDown, CreditCard, FolderOpen, KeyRound, LayoutDashboard, Library, PanelRight, Plus, Users } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 const links = [
   ['/dashboard', 'پیشخوان', LayoutDashboard],
   ['/dashboard/resources', 'مدیریت منابع', Library],
   ['/dashboard/collections', 'مجموعه‌ها و برچسب‌ها', FolderOpen],
+]
+const reports = [
+  ['/dashboard/reports', 'گزارش‌های مدیریتی', ChartNoAxesCombined],
+  ['/dashboard/audit-logs', 'تاریخچه عملیات', History],
 ]
 const adminLinks = [
   ['/dashboard/users', 'مدیریت کاربران', Users],
@@ -18,7 +22,7 @@ function PanelMenu() {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const location = useLocation()
-  const groups = isAdmin ? [links, adminLinks] : [links]
+  const groups = isAdmin ? [links, reports, adminLinks] : [links]
   const currentLabel = groups.flat().find(([to]) => location.pathname === to)?.[1] || 'منوی پنل'
 
   return (
@@ -42,7 +46,7 @@ function PanelMenu() {
       <nav id="panel-links" aria-label="منوی پنل" className={mobileOpen ? 'mt-2' : 'mt-2 hidden lg:block'}>
         {groups.map((group, index) => (
           <div key={group[0][0]} className="space-y-1 border-t border-stone-200 py-2 dark:border-white/10">
-            {index === 1 && <p className={`px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 ${collapsed ? 'lg:hidden' : ''}`}>مدیریت دسترسی</p>}
+            {index > 0 && <p className={`px-3 py-2 text-xs font-medium text-slate-500 dark:text-slate-400 ${collapsed ? 'lg:hidden' : ''}`}>{index === 1 ? 'آمار و نظارت' : 'مدیریت دسترسی'}</p>}
             {group.map(([to, label, Icon]) => (
               <NavLink key={to} to={to} end={to === '/dashboard'} title={label} aria-label={label}
                 onClick={() => setMobileOpen(false)}
