@@ -107,6 +107,24 @@ def has_custom_permission(user, resource, operation):
     ).exists()
 
 
+def personal_library_resources(user, queryset):
+    """Only explicit reading/download grants and active plan coverage form the shelf.
+
+    A public policy or staff role can enable an action, but is not a personal
+    assignment. Confidential titles still require metadata visibility.
+    """
+    if not _is_authenticated(user) or not _account_is_active(user):
+        return queryset.none()
+    visible = accessible_resources(user, queryset, VIEW_METADATA)
+    covered = Q(effective_policy=POLICY_MEMBERS, pk__in=_covered_memberships(user).values("resource_id"))
+    assigned = _permitted_resources(user, ONLINE_READ) | _permitted_resources(user, DOWNLOAD)
+    return visible.filter(covered | assigned).annotate(
+        via_plan=covered,
+        online_read=Q(pk__in=accessible_resources(user, queryset, ONLINE_READ).values("pk")),
+        download=Q(pk__in=accessible_resources(user, queryset, DOWNLOAD).values("pk")),
+    )
+
+
 def check_access(user, resource, operation):
     """
     ترتیب بررسی: وضعیت حساب، نقش مدیریتی، وضعیت انتشار منبع، سیاست منبع، اشتراک، مجوز اختصاصی.
