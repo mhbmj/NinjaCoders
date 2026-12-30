@@ -64,17 +64,18 @@ def _covered_memberships(user):
     return CollectionResource.objects.filter(collection__subscription_plans__in=plans)
 
 
-def _valid_permissions(user, operation):
+def active_personal_permissions(user):
     """
-    مجوزهای اختصاصی معتبر برای همین عملیات: فعال، لغو نشده، شروع‌شده و منقضی‌نشده.
+    مجوزهای اختصاصی معتبر: فعال، لغو نشده، شروع‌شده و منقضی‌نشده.
     مستقل از اشتراک است. مجوز می‌تواند مستقیم برای کاربر یا برای یکی از گروه‌های او باشد.
     منبع واحد قاعده‌ی اعتبار؛ هم can_access و هم accessible_resources از همین استفاده می‌کنند.
     """
+    if not _is_authenticated(user) or not _account_is_active(user):
+        return CustomPermission.objects.none()
     now = timezone.now()
     group_ids = user.groups.values_list("id", flat=True)
     return (
         CustomPermission.objects.filter(
-            permission_type=operation,
             is_active=True,
             revoked_at__isnull=True,
             start_date__lte=now,
@@ -82,6 +83,10 @@ def _valid_permissions(user, operation):
         .filter(Q(end_date__isnull=True) | Q(end_date__gt=now))
         .filter(Q(user=user) | Q(group__in=group_ids))
     )
+
+
+def _valid_permissions(user, operation):
+    return active_personal_permissions(user).filter(permission_type=operation)
 
 
 def has_covering_subscription(user, resource):

@@ -79,8 +79,55 @@ class LibrarySummaryTests(APITestCase):
         self.grant(book)
         data = self.client.get(self.url).data
         self.assertEqual(data["counts"], {"all": 1, "online_read": 1, "download": 1})
+        grants = data["results"][0]["grants"]
+        self.assertCountEqual(
+            [(g["source"], g["scope"], g["operations"]) for g in grants],
+            [("direct", "resource", ["online_read"]), ("group", "collection", ["download"])],
+        )
         self.member.groups.clear()
-        self.assertFalse(self.client.get(self.url).data["results"][0]["download"])
+        row = self.client.get(self.url).data["results"][0]
+        self.assertFalse(row["download"])
+        self.assertEqual([g["source"] for g in row["grants"]], ["direct"])
+
+    def test_only_current_users_valid_grants_are_described_even_with_overlapping_access(self):
+        book = self.book()
+        self.collection.resources.add(book)
+        sub = self.subscribe()
+        direct = self.grant(book, "download", end_date=self.now + timedelta(hours=5))
+        self.grant(book, "preview", end_date=self.now)
+        self.grant(book, "online_read", revoked_at=self.now)
+        CustomPermission.objects.create(user=self.owner, resource=book, permission_type="preview")
+        response = self.client.get(self.url)
+        data = response.json()
+        self.assertIn("server_time", data)
+        grants = data["results"][0]["grants"]
+        self.assertEqual(len(grants), 2)
+        download, plan = grants
+        self.assertEqual(download["operations"], ["download"])
+        self.assertEqual(download["source"], "direct")
+        self.assertEqual(plan["source"], "subscription")
+        self.assertEqual(plan["operations"], ["online_read", "download"])
+        self.assertEqual(plan["end_date"], data["subscription"]["end_date"])
+        self.assertLess(direct.end_date, sub.end_date)
+        self.assertNotEqual(download["end_date"], plan["end_date"])
+        self.assertEqual(set(download), {"operations", "scope", "source", "start_date", "end_date"})
+        direct.revoked_at = timezone.now()
+        direct.save()
+        self.assertEqual(self.client.get(self.url).json()["results"][0]["grants"], [plan])
+
+    def test_shared_collection_grants_do_not_leak_between_books_or_add_per_book_queries(self):
+        from .library import page_grants
+
+        one, two, outside = self.book(), self.book(), self.book()
+        self.collection.resources.add(one, two, outside)
+        CustomPermission.objects.create(user=self.member, collection=self.collection, permission_type="online_read")
+        self.grant(one, "download")
+        with self.assertNumQueries(1):
+            grants = page_grants(self.member, [one, two], None)
+        self.assertEqual(set(grants), {one.pk, two.pk})
+        self.assertEqual(len(grants[one.pk]), 2)
+        self.assertEqual(len(grants[two.pk]), 1)
+        self.assertIsNone(grants[two.pk][0]["end_date"])
 
     def test_plan_covers_only_eligible_books_and_expiration_preserves_explicit_grants(self):
         direct, covered = self.book(), self.book(policy="inherit")
