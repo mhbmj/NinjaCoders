@@ -1,7 +1,7 @@
 import FeedbackPanel from '../components/FeedbackPanel'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpenCheck, ChevronLeft, ChevronRight, Download, Eye, Library, Users } from 'lucide-react'
+import { BookOpenCheck, CalendarRange, ChevronLeft, ChevronRight, Clock3, Download, Eye, Library, TrendingUp, Users } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import LoadingDots from '../components/LoadingDots'
 import PersianDateTime from '../components/PersianDateTime'
@@ -74,15 +74,18 @@ function Filters({ audit, initial, apply, busy, errors }) {
   const [actorQuery, setActorQuery] = useState(false)
   const reversed = draft.date_to < draft.date_from
   const change = (key, value) => setDraft(prev => ({ ...prev, [key]: value }))
-  return <form className="glass-card report-filters" onSubmit={event => {
+  return <form className={audit ? 'glass-card report-filters' : 'glass-card report-filters report-toolbar'} onSubmit={event => {
     event.preventDefault()
     if (!reversed && !busy && !actorQuery) apply(draft)
   }}>
-    <div className="report-period">
-      {[1, 7, 30].map(days => <button key={days} type="button" aria-pressed={period === days}
-        onClick={() => { setPeriod(days); setDraft({ ...draft, ...recent(days) }) }}>
-        {days === 1 ? 'امروز' : number(days) + ' روز اخیر'}
-      </button>)}
+    <div>
+      {!audit && <span className="report-shortcut-label">انتخاب سریع</span>}
+      <div className="report-period" role="group" aria-label="انتخاب سریع بازه">
+        {[1, 7, 30].map(days => <button key={days} type="button" aria-pressed={period === days}
+          onClick={() => { setPeriod(days); setDraft({ ...draft, ...recent(days) }) }}>
+          {days === 1 ? 'امروز' : number(days) + ' روز اخیر'}
+        </button>)}
+      </div>
     </div>
     <div className={audit ? 'report-inputs report-audit-inputs' : 'report-inputs'}>
       {['date_from', 'date_to'].map(key => (
@@ -113,15 +116,21 @@ function Summary({ current, period }) {
   return <section aria-label="آمار کتابخانه" className="report-summary">
     <div className="report-inventory">
       <h2>وضعیت فعلی کتابخانه</h2>
-      <div><Users size={21} aria-hidden="true" />کل کاربران<strong>{number(current.users_total)}</strong>
-        <small>{number(current.users_active)} کاربر فعال</small></div>
-      <div><Library size={21} aria-hidden="true" />کل منابع<strong>{number(current.resources_total)}</strong>
-        <small>{number(current.by_status?.published)} عنوان منتشرشده</small></div>
+      <div>
+        <Users size={22} aria-hidden="true" />
+        <span>کل کاربران</span><strong>{number(current.users_total)}</strong>
+        <small>{number(current.users_active)} کاربر فعال</small>
+      </div>
+      <div>
+        <Library size={22} aria-hidden="true" />
+        <span>کل منابع</span><strong>{number(current.resources_total)}</strong>
+        <small>{number(current.by_status?.published)} عنوان منتشرشده</small>
+      </div>
     </div>
     <div className="glass-card report-metrics">
       <h2>فعالیت در بازهٔ انتخابی</h2>
-      {metrics.map(([key, title, Icon]) => <div key={key}>
-        <Icon size={20} aria-hidden="true" /><span>{title}</span><strong>{number(period[key])}</strong>
+      {metrics.map(([key, title, Icon]) => <div key={key} className={'report-metric report-' + key}>
+        <Icon size={22} aria-hidden="true" /><span>{title}</span><strong>{number(period[key])}</strong>
       </div>)}
       <p className="report-details">
         <span>{number(period.users_registered)} ثبت‌نام جدید</span>
@@ -136,23 +145,34 @@ function Popular({ rows, ordering, sort, page }) {
   const sortBy = ordering.slice(1)
   const maximum = Math.max(1, ...rows.map(row => row[sortBy]))
   return <>
-    <div className="report-title">
-      <h2>منابع پرمراجعه</h2>
-      <div className="w-full min-w-0 sm:w-60">
+    <div className="report-title report-popular-title">
+      <h2 id="popular-heading"><TrendingUp size={21} aria-hidden="true" />پرطرفدار</h2>
+      <div className="report-sort">
         <GlassSelect id="report-sort" aria-label="مرتب‌سازی منابع" value={ordering} searchable={false}
           options={metrics.map(([key, label]) => ({ value: '-' + key, label: 'بیشترین ' + label }))} onSelect={sort} />
       </div>
     </div>
-    {rows.map((row, i) => <div className="report-row" key={row.resource_id}>
-      <div className="report-book">
-        <span className="report-rank">{number((page - 1) * 10 + i + 1)}</span>
-        <div className="min-w-0 flex-1">
-          <bdi>{row.title || 'منبع بدون عنوان'}</bdi>
-          <div className="report-track" aria-hidden="true"><div style={{ width: row[sortBy] * 100 / maximum + '%' }} /></div>
-        </div>
-      </div>
-      <dl>{metrics.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{number(row[key])}</dd></div>)}</dl>
-    </div>)}
+    {rows.length > 0 && <table className="report-ranking" aria-labelledby="popular-heading">
+      <thead><tr>
+        <th scope="col">رتبه و عنوان منبع</th>
+        {metrics.map(([key, label]) => <th key={key} scope="col"
+          aria-sort={sortBy === key ? 'descending' : undefined}>{label}</th>)}
+      </tr></thead>
+      <tbody>{rows.map((row, i) => <tr key={row.resource_id}>
+        <th scope="row">
+          <div className="report-book">
+            <span className="report-rank">{number((page - 1) * 10 + i + 1)}</span>
+            <div className="min-w-0 flex-1">
+              <bdi>{row.title || 'منبع بدون عنوان'}</bdi>
+              <div className="report-track" aria-hidden="true"><div style={{ width: row[sortBy] * 100 / maximum + '%' }} /></div>
+            </div>
+          </div>
+        </th>
+        {metrics.map(([key, label]) => <td key={key} className={sortBy === key ? 'report-sorted' : undefined}>
+          <span aria-hidden="true">{label}</span>{number(row[key])}
+        </td>)}
+      </tr>)}</tbody>
+    </table>}
   </>
 }
 
@@ -237,15 +257,16 @@ function ReportPage({ audit }) {
       : invalid ? <FeedbackPanel kind="error" message="فیلترهای گزارش را بررسی کنید." />
       : <>
         <div className="report-period-info">
-          <p>از {day.format(new Date(filters.date_from))} تا {day.format(new Date(filters.date_to))} به وقت تهران</p>
+          <p><CalendarRange size={17} aria-hidden="true" />از {day.format(new Date(filters.date_from))} تا {day.format(new Date(filters.date_to))} به وقت تهران</p>
           {summary.data?.generated_at && <time dateTime={summary.data.generated_at}>
+            <Clock3 size={15} aria-hidden="true" />
             زمان تهیه گزارش · {formatDate.format(new Date(summary.data.generated_at))}
           </time>}
         </div>
         {(summary.loading || list.loading) && <LoadingDots label="در حال دریافت گزارش…" />}
         {summary.error && <FeedbackPanel kind="error" message="دریافت آمار کتابخانه ممکن نشد." onRetry={summary.retry} />}
         {summary.data && <Summary {...summary.data} />}
-        {list.error && <FeedbackPanel kind="error" message={audit ? 'دریافت تاریخچه ممکن نشد.' : 'دریافت منابع پرمراجعه ممکن نشد.'} onRetry={retryList} />}
+        {list.error && <FeedbackPanel kind="error" message={audit ? 'دریافت تاریخچه ممکن نشد.' : 'دریافت فهرست پرطرفدار ممکن نشد.'} onRetry={retryList} />}
         {list.data && <section className="glass-card report-list">
           {audit ? <Audit rows={list.data.results} /> : <Popular rows={list.data.results} page={page}
             ordering={ordering} sort={value => { setOrdering(value); setPage(1) }} />}

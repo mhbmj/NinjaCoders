@@ -43,6 +43,9 @@ it('uses server metrics and preserves sort and dates across pages', async () => 
   }))
   show(<AdminReports />)
   expect(await screen.findByText('اثر 1')).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'پرطرفدار' })).toBeVisible()
+  const ranking = () => within(screen.getByRole('table', { name: 'پرطرفدار' }))
+  expect(ranking().getByRole('columnheader', { name: 'بازدید' })).toHaveAttribute('aria-sort', 'descending')
   const stats = within(screen.getByRole('region', { name: 'آمار کتابخانه' }))
   for (const value of ['۹۰', '۱۴۲', '۱۰۳', '۳۴', '۰', '۸۱ کاربر فعال', '۷۲ عنوان منتشرشده', '۱۲ ثبت‌نام جدید']) {
     expect(stats.getByText(value)).toBeVisible()
@@ -51,6 +54,7 @@ it('uses server metrics and preserves sort and dates across pages', async () => 
   fireEvent.click(screen.getByRole('option', { name: 'بیشترین دانلود موفق' }))
   fireEvent.click(await screen.findByText('بعدی'))
   expect(await screen.findByText('اثر 2')).toBeVisible()
+  expect(ranking().getByRole('columnheader', { name: 'دانلود موفق' })).toHaveAttribute('aria-sort', 'descending')
   expect(get.mock.calls.filter(([url]) => url.endsWith('summary/'))).toHaveLength(1)
   expect(get).toHaveBeenCalledWith('/admin/reports/popular-resources/', expect.objectContaining({
     params: expect.objectContaining({ page: 2, ordering: '-successful_downloads', date_from: get.mock.calls[0][1].params.date_from }),
@@ -65,7 +69,7 @@ it('keeps real totals visible when the popularity endpoint fails and retries onl
     return { data: { results: [] } }
   })
   show(<AdminReports />)
-  expect(await screen.findByRole('alert')).toHaveTextContent('منابع پرمراجعه')
+  expect(await screen.findByRole('alert')).toHaveTextContent('فهرست پرطرفدار')
   expect(screen.getByText('۱۰۳')).toBeVisible()
   failed = false
   fireEvent.click(screen.getByRole('button', { name: 'تلاش دوباره' }))
