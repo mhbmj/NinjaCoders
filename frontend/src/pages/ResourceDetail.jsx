@@ -42,7 +42,8 @@ export default function ResourceDetail() {
 
 function ResourceView({ id, isAuthenticated, isLibrarian }) {
   const { state } = useLocation()
-  const { catalogQuery, managementQuery } = state ?? {}
+  const { catalogQuery, managementQuery, libraryQuery } = state ?? {}
+  const fromLibrary = typeof libraryQuery === 'string'
   const fromManagement = typeof managementQuery === 'string'
   const [resource, setResource] = useState(null)
   const [failure, setFailure] = useState(null)
@@ -89,13 +90,13 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-1 sm:mb-6">
         <Link
           state={state?.catalogKey ? { catalogKey: state.catalogKey } : undefined}
-          to={fromManagement
-            ? { pathname: '/dashboard/resources', search: managementQuery }
-            : { pathname: '/resources', search: catalogQuery || '' }}
+          to={fromLibrary ? { pathname: '/my-library', search: libraryQuery }
+            : fromManagement ? { pathname: '/dashboard/resources', search: managementQuery }
+              : { pathname: '/resources', search: catalogQuery || '' }}
           className="-mr-2 inline-flex min-h-11 items-center gap-2 rounded-xl px-2 text-sm font-bold text-indigo-700 hover:bg-indigo-500/10 dark:text-cyan-300"
         >
           <ArrowRight size={18} aria-hidden="true" />
-          {fromManagement ? 'بازگشت به مدیریت منابع' : 'بازگشت به کاتالوگ'}
+          {fromLibrary ? 'بازگشت به کتابخانه من' : fromManagement ? 'بازگشت به مدیریت منابع' : 'بازگشت به کاتالوگ'}
         </Link>
         {resource && isAuthenticated && isLibrarian && (
           <div className="flex items-center gap-2">
@@ -148,7 +149,7 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
                 </dl>
               </header>
 
-              <ResourceAccess resource={resource} signedIn={isAuthenticated} />
+              <ResourceAccess resource={resource} signedIn={isAuthenticated} libraryQuery={libraryQuery} />
 
               <section className="mt-7 border-t border-stone-200 pt-7 dark:border-white/10 lg:mt-8 lg:pt-7">
                 <h2 className="flex items-center gap-2.5 text-lg font-bold">

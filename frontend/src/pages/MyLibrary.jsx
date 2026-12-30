@@ -1,0 +1,198 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, BookOpen, BookOpenCheck, ChevronLeft, ChevronRight, CreditCard, Download, Library as LibraryIcon, Search, X } from 'lucide-react'
+import client from '../api/axiosClient'
+import { useAuth } from '../context/AuthContext'
+import FeedbackPanel from '../components/FeedbackPanel'
+import LoadingDots from '../components/LoadingDots'
+import ReadingNook from '../components/ReadingNook'
+import ResourceCover from '../components/ResourceCover'
+import { DownloadButton } from '../components/ResourceAccess'
+import { toPersianDigits as fa } from '../utils/digits'
+
+const filters = [
+  ['all', 'همه کتاب‌ها', LibraryIcon, 'bg-indigo-100 text-indigo-700 dark:bg-indigo-400/20 dark:text-indigo-200'],
+  ['online_read', 'مطالعه آنلاین', BookOpenCheck, 'bg-teal-100 text-teal-800 dark:bg-teal-400/15 dark:text-teal-200'],
+  ['download', 'قابل دانلود', Download, 'bg-orange-100 text-orange-800 dark:bg-orange-400/15 dark:text-orange-200'],
+]
+const planStates = { expired: 'منقضی شده', disabled: 'طرح غیرفعال', canceled: 'لغو شده', scheduled: 'در انتظار شروع' }
+const date = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Tehran' })
+
+function Welcome({ user }) {
+  const name = user.first_name || user.username
+  return <header className="relative flex min-h-36 items-center overflow-hidden bg-gradient-to-l from-[#222447] via-[#303763] to-[#192c48] px-5 py-7 text-white sm:min-h-52 sm:px-10 xl:min-h-56 xl:px-12">
+    <div className="absolute -left-2 bottom-0 w-[52%] max-w-[28rem] sm:left-[2%] xl:left-[4%]">
+      <ReadingNook />
+    </div>
+    <div className="relative w-[54%] sm:w-[48%]">
+      <h1 className="flex items-center gap-2 text-sm font-bold text-amber-100 sm:text-lg">
+        <span className="h-px w-5 bg-amber-200/70 sm:w-8" aria-hidden="true" />کتابخانه من
+      </h1>
+      <p className="mt-2 text-2xl font-black leading-relaxed [overflow-wrap:anywhere] sm:mt-3 sm:text-4xl sm:leading-relaxed xl:text-[2.6rem]">سلام، <bdi>{name}</bdi></p>
+    </div>
+  </header>
+}
+
+const tile = 'flex min-w-0 items-center rounded-2xl border border-transparent py-3 transition-colors hover:bg-slate-50 dark:hover:bg-white/5 sm:gap-2'
+const iconBox = 'grid size-12 shrink-0 place-items-center rounded-2xl sm:size-14'
+const iconSize = 'size-7 sm:size-8'
+const caption = 'text-xs font-semibold text-slate-600 dark:text-slate-300 sm:text-sm'
+
+function Summary({ data, access, onFilter }) {
+  const plan = data.subscription
+  const active = plan?.status === 'active'
+  const validity = active ? 'تا ' + date.format(new Date(plan.end_date))
+    : plan?.status === 'scheduled' ? 'از ' + date.format(new Date(plan.start_date)) : ''
+  return <div className="grid grid-cols-3 gap-1 bg-white p-2 dark:bg-slate-900 sm:grid-cols-4 sm:gap-2 sm:p-4">
+    {filters.map(([key, title, Icon, color]) => <button key={key} type="button" aria-pressed={access === key}
+      onClick={() => onFilter(key)} aria-controls="my-books"
+      className={tile + ' flex-col justify-center gap-1.5 aria-pressed:border-indigo-200 aria-pressed:bg-indigo-50/80 dark:aria-pressed:border-cyan-300/30 dark:aria-pressed:bg-cyan-300/10'}>
+      <span className={iconBox + ' ' + color}><Icon className={iconSize} aria-hidden="true" /></span>
+      <span className="text-xl font-black leading-7 sm:text-2xl">{fa(data.counts[key])}</span>
+      <span className={caption}>{title}</span>
+    </button>)}
+    <Link to="/subscriptions" title={validity || undefined}
+      className={tile + ' col-span-3 flex-row justify-start gap-3 px-2 sm:col-span-1 sm:flex-col sm:justify-center sm:text-center'}>
+      <span className={iconBox + ' bg-violet-100 text-violet-800 dark:bg-violet-400/15 dark:text-violet-200'}>
+        <CreditCard className={iconSize} aria-hidden="true" />
+      </span>
+      <span className="flex min-w-0 flex-col gap-1 sm:items-center sm:gap-2">
+        {active ? <span className="flex items-baseline gap-1 text-sm font-bold">
+          <strong className="text-xl font-black sm:text-2xl">{fa(plan.days_remaining)}</strong> روز مانده
+        </span> : <span className="text-sm font-bold leading-7 sm:leading-8">{planStates[plan?.status] || 'مشاهده طرح‌ها'}</span>}
+        <span className={caption + ' max-w-full truncate'}>{plan?.title || 'بدون اشتراک فعال'}</span>
+      </span>
+      {validity && <span className="hidden text-xs text-slate-600 dark:text-slate-300 min-[390px]:block sm:sr-only">{validity}</span>}
+      <ChevronLeft size={17} className="ms-auto shrink-0 sm:hidden" aria-hidden="true" />
+    </Link>
+  </div>
+}
+
+const covers = ['bg-[#265962]', 'bg-[#934431]', 'bg-[#494376]', 'bg-[#26446e]', 'bg-[#6b364f]']
+
+function BookCard({ book }) {
+  const { search: libraryQuery } = useLocation()
+  const details = '/resources/' + book.id
+  const linkStyle = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-colors'
+  return <article className="flex min-w-0 flex-col justify-between rounded-2xl border border-stone-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md dark:border-white/10 dark:bg-slate-900 sm:p-5">
+    <Link to={details} state={{ libraryQuery }} className="group flex min-w-0 gap-4 rounded-lg">
+      <div className="relative h-32 w-[5.5rem] shrink-0 transition-transform motion-safe:group-hover:-translate-y-1">
+        <ResourceCover src={book.cover_image} alt="" className="size-full rounded-sm object-contain drop-shadow-md" fallback={
+          <div aria-hidden="true" className={`relative flex size-full flex-col items-center justify-center gap-3 overflow-hidden rounded-sm border-l-4 border-black/15 px-2 text-center text-[#fff1cb] shadow-md ${covers[book.id % covers.length]}`}>
+            <span className="absolute inset-1.5 border border-amber-100/35" />
+            <BookOpen size={19} strokeWidth={1.4} />
+            <span className="line-clamp-3 text-xs font-bold leading-5 [overflow-wrap:anywhere]">{book.title}</span>
+            <span className="h-px w-6 bg-amber-100/60" />
+          </div>
+        } />
+      </div>
+      <div className="flex min-w-0 grow flex-col">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+          <span className="rounded-md bg-stone-100 px-1.5 py-1 text-[11px] font-bold dark:bg-white/10">{book.file_type.toUpperCase()}</span>
+          {book.via_plan ? 'اشتراکی' : 'مجوز اختصاصی'}
+        </div>
+        <h3 className="mt-2 line-clamp-2 font-extrabold leading-7 [overflow-wrap:anywhere] group-hover:text-indigo-700 dark:group-hover:text-cyan-200"><bdi>{book.title}</bdi></h3>
+        <p className="mt-1 truncate text-sm leading-6 text-slate-600 dark:text-slate-300">{book.authors.join('، ') || 'نویسنده نامشخص'}</p>
+      </div>
+    </Link>
+    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3 dark:border-white/10">
+      {!book.file_available ? <span className="flex min-h-11 items-center text-sm text-slate-600 dark:text-slate-300">فایل فعلاً در دسترس نیست.</span> : <>
+        {book.online_read && <Link to={details + '/read'} state={{ libraryQuery, title: book.title }} className={linkStyle + ' grow bg-indigo-50 text-indigo-800 hover:bg-indigo-100 dark:bg-cyan-300/10 dark:text-cyan-200 dark:hover:bg-cyan-300/20'}>
+          <BookOpen size={17} aria-hidden="true" />مطالعه آنلاین
+        </Link>}
+        {book.download && <DownloadButton resource={book} className={linkStyle + ' grow border border-slate-200 text-slate-700 hover:bg-stone-50 dark:border-white/15 dark:text-slate-100 dark:hover:bg-white/5'}>
+          <Download size={17} aria-hidden="true" />دانلود
+        </DownloadButton>}
+      </>}
+    </div>
+  </article>
+}
+
+function ShelfSearch({ term, onSearch }) {
+  const [value, setValue] = useState(term)
+  return <form role="search" aria-label="جست‌وجو در کتابخانه من" onSubmit={event => { event.preventDefault(); onSearch(value.trim()) }}
+    className="flex w-full min-w-0 items-center rounded-2xl border border-stone-200 bg-white px-1 focus-within:ring-2 focus-within:ring-indigo-400 dark:border-white/15 dark:bg-slate-900 sm:w-80">
+    <button className="grid size-11 shrink-0 place-items-center rounded-xl text-indigo-700 hover:bg-indigo-50 dark:text-cyan-200 dark:hover:bg-white/5" aria-label="جست‌وجو"><Search size={19} /></button>
+    <input aria-label="جست‌وجوی کتاب یا نویسنده" placeholder="نام کتاب یا نویسنده" maxLength={255} value={value}
+      onChange={event => setValue(event.target.value)} className="h-11 min-w-0 grow bg-transparent px-1 text-sm outline-none placeholder:text-slate-500 dark:placeholder:text-slate-400" />
+    {(value || term) && <button type="button" className="grid size-11 shrink-0 place-items-center rounded-xl" aria-label="پاک کردن جست‌وجو"
+      onClick={() => { setValue(''); onSearch('') }}><X size={17} /></button>}
+  </form>
+}
+
+function Library({ user }) {
+  const [params, setParams] = useSearchParams()
+  const term = params.get('search')?.slice(0, 255) || ''
+  const access = filters.find(([key]) => params.get('access') === key)?.[0] || 'all'
+  const page = Math.max(1, Math.min(2147483647, parseInt(params.get('page'), 10) || 1))
+  const [retry, setRetry] = useState(0)
+  const [result, setResult] = useState({})
+  const shelf = useRef(null)
+  const key = JSON.stringify([term, access, page, retry])
+  const data = result.data
+  const loading = key !== result.key
+
+  useEffect(() => {
+    const controller = new AbortController()
+    client.get('/auth/me/library/', {
+      params: { search: term, access, page }, signal: controller.signal, inlineFeedback: true,
+    }).then(({ data }) => {
+      if (!controller.signal.aborted) setResult({ key, data })
+    }).catch(() => {
+      if (!controller.signal.aborted) setResult({ key, error: true })
+    })
+    return () => controller.abort()
+  }, [term, access, page, key])
+
+  function navigate(filter, search, number = 1) {
+    const next = new URLSearchParams()
+    if (filter !== 'all') next.set('access', filter)
+    if (search) next.set('search', search)
+    if (number > 1) next.set('page', number)
+    setParams(next)
+  }
+
+  function turnPage(number) {
+    navigate(access, term, number)
+    shelf.current?.focus({ preventScroll: true })
+    shelf.current?.scrollIntoView?.({ block: 'start' })
+  }
+
+  return <div>
+    <div className="overflow-hidden rounded-3xl border border-stone-200 shadow-sm dark:border-white/10">
+      <Welcome user={user} />
+      {data && <Summary data={data} access={access} onFilter={filter => navigate(filter, term)} />}
+    </div>
+    <section ref={shelf} tabIndex={-1} id="my-books" aria-labelledby="shelf-title" className="mt-7 scroll-mt-28 outline-none sm:mt-10">
+      <div className="mb-5 flex flex-wrap items-center justify-start gap-3 sm:gap-6">
+        <h2 id="shelf-title" className="flex items-center gap-2 text-xl font-black sm:text-2xl">
+          <LibraryIcon size={23} className="text-indigo-700 dark:text-cyan-300" aria-hidden="true" />قفسه کتاب‌ها
+        </h2>
+        {(data?.counts.all > 0 || term) && <ShelfSearch key={term} term={term} onSearch={search => navigate(access, search)} />}
+      </div>
+      {loading ? <LoadingDots label="در حال دریافت کتاب‌ها…" /> : result.error ?
+        <FeedbackPanel kind="error" message="دریافت کتابخانه ممکن نشد." onRetry={() => setRetry(n => n + 1)} /> :
+        !data.counts.all ? <FeedbackPanel message="قفسه‌ات هنوز خالی است." detail="کتاب‌هایی که برایشان مجوز مطالعه یا دانلود دریافت می‌کنی و کتاب‌های اشتراکت اینجا نمایش داده می‌شوند.">
+          <Link className="glass-btn-primary" to="/resources">گشت‌وگذار در کاتالوگ<ArrowLeft size={17} /></Link>
+        </FeedbackPanel> :
+          !data.results.length ? <FeedbackPanel message="کتابی با این شرایط پیدا نشد.">
+            <button type="button" className="glass-btn-secondary" onClick={() => navigate('all', '')}>نمایش همه کتاب‌ها</button>
+          </FeedbackPanel> :
+            <>
+              <div className="grid gap-4 sm:grid-cols-2 lg:gap-5 xl:grid-cols-3">
+                {data.results.map(book => <BookCard key={book.id} book={book} />)}
+              </div>
+              {data.pages > 1 && <nav aria-label="صفحه‌بندی کتابخانه" className="mt-7 flex items-center justify-center gap-5">
+                <button type="button" className="glass-btn-secondary" disabled={data.page <= 1} onClick={() => turnPage(data.page - 1)} aria-label="صفحه قبلی"><ChevronRight size={18} /></button>
+                <span aria-live="polite" className="text-sm font-bold">{fa(data.page)} از {fa(data.pages)}</span>
+                <button type="button" className="glass-btn-secondary" disabled={data.page >= data.pages} onClick={() => turnPage(data.page + 1)} aria-label="صفحه بعدی"><ChevronLeft size={18} /></button>
+              </nav>}
+            </>}
+    </section>
+  </div>
+}
+
+export default function MyLibrary() {
+  const { user } = useAuth()
+  return <Library key={user.id} user={user} />
+}
