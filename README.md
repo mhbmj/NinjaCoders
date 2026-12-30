@@ -56,6 +56,7 @@ npm run build
 
 ## مستندات پروژه
 
+- [راهنمای API کتابخانه، مسیرها، نمونهٔ درخواست و پاسخ و خطاها](docs/api-contracts.md)
 - [قرارداد پیشنهادی مطالعهٔ آنلاین PDF و EPUB](docs/Online-Reader-API.md) · [OpenAPI](docs/online-reader.openapi.json)
 - [قرارداد پیشنهادی وضعیت پردازش فایل و اجرای مجدد استخراج متن](docs/File-Processing-API.md) · [OpenAPI](docs/file-processing.openapi.json)
 - [قرارداد پیشنهادی آمار مدیریتی، منابع پرمراجعه و ممیزی](docs/Admin-Reports-API.md) · [OpenAPI](docs/admin-reports.openapi.json)
