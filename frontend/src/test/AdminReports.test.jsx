@@ -18,6 +18,13 @@ function show(element) {
   return render(<MemoryRouter>{element}</MemoryRouter>)
 }
 
+const summary = {
+  generated_at: '2026-12-29T11:24:00Z',
+  current: { users_total: 90, users_active: 81, resources_total: 142, by_status: { published: 72 } },
+  period: { page_views: 103, reading_starts: 34, successful_downloads: 0,
+    users_registered: 12, resources_created: 5, unique_authenticated_visitors: 61 },
+}
+
 it.each(['/dashboard/reports', '/dashboard/audit-logs'])('prevents a librarian from loading %s', async path => {
   localStorage.setItem('access_token', 'test')
   window.history.replaceState({}, '', path)
@@ -30,20 +37,55 @@ it.each(['/dashboard/reports', '/dashboard/audit-logs'])('prevents a librarian f
 
 it('uses server metrics and preserves sort and dates across pages', async () => {
   const get = vi.spyOn(axiosClient, 'get').mockImplementation(async (url, { params }) => ({
-    data: url.endsWith('summary/') ? { current: { users_total: 90 }, period: { page_views: 103 } }
+    data: url.endsWith('summary/') ? summary
       : { next: params.page === 1 ? 'next' : null,
         results: [{ resource_id: 1, title: 'اثر ' + params.page, successful_downloads: 4, page_views: 11 }] },
   }))
   show(<AdminReports />)
   expect(await screen.findByText('اثر 1')).toBeVisible()
-  expect(screen.getByText('۱۰۳')).toBeVisible()
+  const stats = within(screen.getByRole('region', { name: 'آمار کتابخانه' }))
+  for (const value of ['۹۰', '۱۴۲', '۱۰۳', '۳۴', '۰', '۸۱ کاربر فعال', '۷۲ عنوان منتشرشده', '۱۲ ثبت‌نام جدید']) {
+    expect(stats.getByText(value)).toBeVisible()
+  }
   fireEvent.click(screen.getByLabelText('مرتب‌سازی منابع'))
   fireEvent.click(screen.getByRole('option', { name: 'بیشترین دانلود موفق' }))
   fireEvent.click(await screen.findByText('بعدی'))
   expect(await screen.findByText('اثر 2')).toBeVisible()
+  expect(get.mock.calls.filter(([url]) => url.endsWith('summary/'))).toHaveLength(1)
   expect(get).toHaveBeenCalledWith('/admin/reports/popular-resources/', expect.objectContaining({
     params: expect.objectContaining({ page: 2, ordering: '-successful_downloads', date_from: get.mock.calls[0][1].params.date_from }),
   }))
+})
+
+it('keeps real totals visible when the popularity endpoint fails and retries only that list', async () => {
+  let failed = true
+  const get = vi.spyOn(axiosClient, 'get').mockImplementation(async url => {
+    if (url.endsWith('summary/')) return { data: summary }
+    if (failed) throw { response: { status: 500 } }
+    return { data: { results: [] } }
+  })
+  show(<AdminReports />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('منابع پرمراجعه')
+  expect(screen.getByText('۱۰۳')).toBeVisible()
+  failed = false
+  fireEvent.click(screen.getByRole('button', { name: 'تلاش دوباره' }))
+  expect(await screen.findByText('در این بازه موردی پیدا نشد.')).toBeVisible()
+  expect(get.mock.calls.filter(([url]) => url.endsWith('summary/'))).toHaveLength(1)
+})
+
+it('never presents missing counters as zero and requests the summary again for a new period', async () => {
+  const get = vi.spyOn(axiosClient, 'get').mockImplementation(async url => ({
+    data: url.endsWith('summary/') ? { current: {}, period: {} } : { results: [] },
+  }))
+  show(<AdminReports />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('دریافت آمار')
+  expect(screen.queryByRole('region', { name: 'آمار کتابخانه' })).toBeNull()
+  get.mockImplementation(async url => ({ data: url.endsWith('summary/') ? summary : { results: [] } }))
+  fireEvent.click(screen.getByText('امروز'))
+  fireEvent.click(screen.getByText('اعمال فیلتر'))
+  expect(await screen.findByText('۱۰۳')).toBeVisible()
+  const { params } = get.mock.calls.findLast(([url]) => url.endsWith('summary/'))[1]
+  expect(params).toEqual({ date_from: params.date_to, date_to: expect.any(String) })
 })
 
 function chooseDate(label, year, month, day) {
@@ -57,7 +99,7 @@ function chooseDate(label, year, month, day) {
 }
 
 it.each([false, true])('selects Persian report dates and submits the corresponding calendar days (audit=%s)', async audit => {
-  const get = vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { results: [], current: {}, period: {} } })
+  const get = vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { results: [], ...summary } })
   show(<AdminReports audit={audit} />)
   await screen.findByText('در این بازه موردی پیدا نشد.')
   const apply = screen.getByText('اعمال فیلتر')
