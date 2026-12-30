@@ -1,4 +1,7 @@
+from collections import defaultdict
+
 from django.db.models import Count, Q
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from rest_framework import serializers
@@ -6,7 +9,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from access.services import DOWNLOAD, ONLINE_READ, personal_library_resources
+from access.services import DOWNLOAD, ONLINE_READ, active_personal_permissions, personal_library_resources
 from resources.catalog import search
 from resources.models import DigitalResource
 from subscriptions.services import get_current_subscription
@@ -34,7 +37,38 @@ def subscription_summary(user):
     }
 
 
-def book_summary(book):
+def page_grants(user, books, subscription):
+    """Describe assignments on this visible page without exposing group or recipient IDs."""
+    grants = defaultdict(list)
+    ids = [book.pk for book in books]
+    matches = active_personal_permissions(user).filter(
+        Q(resource_id__in=ids) | Q(collection__resources__pk__in=ids)
+    ).values(
+        "resource_id", "collection__resources__pk", "group_id", "permission_type", "start_date", "end_date",
+    )
+    for grant in matches:
+        book_id = grant["resource_id"] or grant["collection__resources__pk"]
+        grants[book_id].append({
+            "operations": [grant["permission_type"]],
+            "source": "group" if grant["group_id"] else "direct",
+            "scope": "resource" if grant["resource_id"] else "collection",
+            "start_date": grant["start_date"],
+            "end_date": grant["end_date"],
+        })
+    if subscription and subscription["status"] == "active":
+        for book in books:
+            if book.via_plan:
+                grants[book.pk].append({
+                    "operations": [ONLINE_READ, DOWNLOAD],
+                    "source": "subscription",
+                    "scope": "collection",
+                    "start_date": subscription["start_date"],
+                    "end_date": subscription["end_date"],
+                })
+    return grants
+
+
+def book_summary(book, grants):
     # Check storage only for the current page. Permissions and file availability
     # are independent, and the reader and download endpoints recheck both.
     try:
@@ -48,6 +82,7 @@ def book_summary(book):
         "cover_image": book.cover_image.url if book.cover_image else None,
         "file_type": book.file_type,
         "via_plan": book.via_plan,
+        "grants": grants,
         "online_read": book.online_read,
         "download": book.download,
         "file_available": available,
@@ -86,9 +121,12 @@ class LibrarySummaryView(APIView):
         rows = books.only("id", "title", "cover_image", "file_type", "file_path").prefetch_related(
             "authors"
         ).order_by("-created_at", "-pk")[start:start + self.page_size]
+        subscription = subscription_summary(request.user)
+        grants = page_grants(request.user, rows, subscription)
         return Response({
+            "server_time": timezone.now(),
             "counts": totals,
-            "subscription": subscription_summary(request.user),
+            "subscription": subscription,
             "page": page, "pages": pages, "matched": matched,
-            "results": [book_summary(book) for book in rows],
+            "results": [book_summary(book, grants[book.pk]) for book in rows],
         })
