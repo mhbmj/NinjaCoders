@@ -1,5 +1,5 @@
 import FeedbackPanel from '../components/FeedbackPanel'
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BookOpenCheck, ChevronLeft, ChevronRight, Download, Eye, Library, Users } from 'lucide-react'
 import axiosClient from '../api/axiosClient'
@@ -112,15 +112,22 @@ function Filters({ audit, initial, apply, busy, errors }) {
 function Summary({ current, period }) {
   return <section aria-label="آمار کتابخانه" className="report-summary">
     <div className="report-inventory">
-      <div><Users size={20} />کل کاربران<strong>{number(current.users_total)}</strong>
+      <h2>وضعیت فعلی کتابخانه</h2>
+      <div><Users size={21} aria-hidden="true" />کل کاربران<strong>{number(current.users_total)}</strong>
         <small>{number(current.users_active)} کاربر فعال</small></div>
-      <div><Library size={20} />کل منابع<strong>{number(current.resources_total)}</strong>
+      <div><Library size={21} aria-hidden="true" />کل منابع<strong>{number(current.resources_total)}</strong>
         <small>{number(current.by_status?.published)} عنوان منتشرشده</small></div>
     </div>
     <div className="glass-card report-metrics">
+      <h2>فعالیت در بازهٔ انتخابی</h2>
       {metrics.map(([key, title, Icon]) => <div key={key}>
         <Icon size={20} aria-hidden="true" /><span>{title}</span><strong>{number(period[key])}</strong>
       </div>)}
+      <p className="report-details">
+        <span>{number(period.users_registered)} ثبت‌نام جدید</span>
+        <span>{number(period.resources_created)} منبع جدید</span>
+        <span>{number(period.unique_authenticated_visitors)} بازدیدکنندهٔ یکتای واردشده</span>
+      </p>
     </div>
   </section>
 }
@@ -166,32 +173,56 @@ function Audit({ rows }) {
   </>
 }
 
+const summaryPath = '/admin/reports/summary/'
+
+function validSummary(data) {
+  const { current, period } = data ?? {}
+  return [current?.users_total, current?.resources_total, ...metrics.map(([key]) => period?.[key])]
+    .every(value => Number.isSafeInteger(value) && value >= 0)
+}
+
+// Keep summary counts independent of the ranking's sort, page and network errors.
+function useReport(path, params) {
+  const [response, setResponse] = useState(null)
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!path) return
+    const controller = new AbortController()
+    const { signal } = controller
+    axiosClient.get(path, { params, signal, inlineFeedback: true }).then(({ data }) => {
+      if (signal.aborted) return
+      if (path === summaryPath ? !validSummary(data) : !Array.isArray(data?.results)) {
+        throw new Error('Invalid report')
+      }
+      setResponse({ path, params, attempt, data })
+    }).catch(error => {
+      if (!signal.aborted) setResponse({
+        path, params, attempt, error: error.response?.status || true, fields: error.response?.data?.errors,
+      })
+    })
+    return () => controller.abort()
+  }, [path, params, attempt])
+  const ready = response?.path === path && response.params === params && response.attempt === attempt
+  return { ...(ready ? response : {}), loading: Boolean(path && !ready), retry: () => setAttempt(n => n + 1) }
+}
+
 export default function AdminReports({ audit }) {
+  // Reset the report and its draft filters when navigating to/from the audit log.
+  return <ReportPage key={audit ? 'audit' : 'reports'} audit={audit} />
+}
+
+function ReportPage({ audit }) {
   const [filters, setFilters] = useState(() => recent(30))
   const [page, setPage] = useState(1)
   const [ordering, setOrdering] = useState('-page_views')
-  const [result, setResult] = useState(null)
-  const [attempt, setAttempt] = useState(0)
-  const busy = !result
-
-  useEffect(() => {
-    const controller = new AbortController()
-    const options = { signal: controller.signal, inlineFeedback: true }
-    const params = { ...filters, page, page_size: 10, ordering: audit ? '-created_at' : ordering }
-    Promise.all([
-      axiosClient.get(audit ? '/admin/audit-logs/' : '/admin/reports/popular-resources/', { ...options, params }),
-      audit ? null : axiosClient.get('/admin/reports/summary/', { ...options, params: filters }),
-    ]).then(([list, summary]) => {
-      if (controller.signal.aborted) return
-      if (!Array.isArray(list.data.results) || (!audit && (!summary.data.current || !summary.data.period))) {
-        throw new Error('Invalid report')
-      }
-      setResult({ list: list.data, summary: summary?.data })
-    }).catch(error => {
-      if (!controller.signal.aborted) setResult({ error: error.response?.status || true, fields: error.response?.data?.errors })
-    })
-    return () => controller.abort()
-  }, [audit, filters, ordering, page, attempt])
+  const params = useMemo(() => ({
+    ...filters, page, page_size: 10, ordering: audit ? '-created_at' : ordering,
+  }), [filters, page, audit, ordering])
+  const list = useReport(audit ? '/admin/audit-logs/' : '/admin/reports/popular-resources/', params)
+  const summary = useReport(audit ? null : summaryPath, filters)
+  const denied = [list.error, summary.error].includes(403)
+  const invalid = [list.error, summary.error].includes(400)
+  const retryList = () => page > 1 && list.error === 404 ? setPage(1) : list.retry()
 
   return <div className="reports">
     <div className="report-title">
@@ -200,26 +231,31 @@ export default function AdminReports({ audit }) {
         {audit ? 'آمار کتابخانه' : 'تاریخچه عملیات'} <ChevronLeft size={17} />
       </Link>
     </div>
-    <Filters audit={audit} initial={filters} busy={busy} errors={result?.fields}
-      apply={next => { setResult(null); setFilters({ ...next }); setPage(1) }} />
-    {busy ? <LoadingDots label="در حال دریافت گزارش…" /> : result.error ? (
-      <FeedbackPanel kind={result.error === 403 ? 'forbidden' : 'error'}
-        message={result.error === 403 ? 'اجازه مشاهده این گزارش را ندارید.' : result.error === 400
-          ? 'فیلترهای گزارش را بررسی کنید.' : 'دریافت گزارش ممکن نشد.'}
-        onRetry={result.error === 400 ? undefined : () => { setResult(null); setPage(1); setAttempt(n => n + 1) }} />
-    ) : <>
-      <p className="text-sm leading-7">از {day.format(new Date(filters.date_from))} تا {day.format(new Date(filters.date_to))} به وقت تهران</p>
-      {!audit && <Summary {...result.summary} />}
-      <section className="glass-card report-list">
-        {audit ? <Audit rows={result.list.results} /> : <Popular rows={result.list.results} page={page}
-          ordering={ordering} sort={value => { setResult(null); setOrdering(value); setPage(1) }} />}
-        {!result.list.results.length && <FeedbackPanel message="در این بازه موردی پیدا نشد." />}
-        {(page > 1 || result.list.next) && <nav aria-label="صفحه‌بندی گزارش">
-          <button className="glass-btn-secondary" disabled={page === 1} onClick={() => { setResult(null); setPage(page - 1) }}><ChevronRight size={16}/>قبلی</button>
-          <span>صفحه {number(page)}</span>
-          <button className="glass-btn-secondary" disabled={!result.list.next} onClick={() => { setResult(null); setPage(page + 1) }}>بعدی<ChevronLeft size={16}/></button>
-        </nav>}
-      </section>
-    </>}
+    <Filters audit={audit} initial={filters} busy={list.loading || summary.loading} errors={list.fields ?? summary.fields}
+      apply={next => { setFilters({ ...next }); setPage(1) }} />
+    {denied ? <FeedbackPanel kind="forbidden" message="اجازه مشاهده این گزارش را ندارید." />
+      : invalid ? <FeedbackPanel kind="error" message="فیلترهای گزارش را بررسی کنید." />
+      : <>
+        <div className="report-period-info">
+          <p>از {day.format(new Date(filters.date_from))} تا {day.format(new Date(filters.date_to))} به وقت تهران</p>
+          {summary.data?.generated_at && <time dateTime={summary.data.generated_at}>
+            زمان تهیه گزارش · {formatDate.format(new Date(summary.data.generated_at))}
+          </time>}
+        </div>
+        {(summary.loading || list.loading) && <LoadingDots label="در حال دریافت گزارش…" />}
+        {summary.error && <FeedbackPanel kind="error" message="دریافت آمار کتابخانه ممکن نشد." onRetry={summary.retry} />}
+        {summary.data && <Summary {...summary.data} />}
+        {list.error && <FeedbackPanel kind="error" message={audit ? 'دریافت تاریخچه ممکن نشد.' : 'دریافت منابع پرمراجعه ممکن نشد.'} onRetry={retryList} />}
+        {list.data && <section className="glass-card report-list">
+          {audit ? <Audit rows={list.data.results} /> : <Popular rows={list.data.results} page={page}
+            ordering={ordering} sort={value => { setOrdering(value); setPage(1) }} />}
+          {!list.data.results.length && <FeedbackPanel message="در این بازه موردی پیدا نشد." />}
+          {(page > 1 || list.data.next) && <nav aria-label="صفحه‌بندی گزارش">
+            <button className="glass-btn-secondary" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronRight size={16}/>قبلی</button>
+            <span>صفحه {number(page)}</span>
+            <button className="glass-btn-secondary" disabled={!list.data.next} onClick={() => setPage(page + 1)}>بعدی<ChevronLeft size={16}/></button>
+          </nav>}
+        </section>}
+      </>}
   </div>
 }
