@@ -24,6 +24,7 @@ const ManageCollections = React.lazy(() => import('./pages/ManageCollections'))
 const ManagePermissions = React.lazy(() => import('./pages/ManagePermissions'))
 const OnlineReader = React.lazy(() => import('./pages/OnlineReader'))
 const AdminReports = React.lazy(() => import('./pages/AdminReports'))
+const Profile = React.lazy(() => import('./pages/Profile'))
 
 function App() {
   return (
@@ -43,6 +44,13 @@ function App() {
               } />
               <Route path="/" element={<Home />} />
               <Route path="/subscriptions" element={<Subscriptions />} />
+              <Route path="/my-library/profile" element={
+                <ProtectedRoute allowedRoles={['MEMBER', 'RESEARCHER', 'LIBRARIAN', 'ADMIN']}>
+                  <React.Suspense fallback={<LoadingDots label="در حال دریافت پروفایل…" />}>
+                    <Profile />
+                  </React.Suspense>
+                </ProtectedRoute>
+              } />
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
