@@ -52,6 +52,7 @@ class PublisherListSerializer(serializers.ModelSerializer):
 
 
 class ResourceSerializer(serializers.ModelSerializer):
+    is_favorite = serializers.BooleanField(read_only=True)
     publisher_name = serializers.CharField(source="publisher.name", read_only=True, default=None)
     category_name = serializers.CharField(source="category.name", read_only=True, default=None)
     effective_access_policy = serializers.ReadOnlyField()
@@ -130,6 +131,7 @@ class ResourceSerializer(serializers.ModelSerializer):
         model = DigitalResource
         fields = [
             "id",
+            "is_favorite",
             "title",
             "publisher",
             "publisher_name",
