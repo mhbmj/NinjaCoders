@@ -35,3 +35,16 @@ class ProfileAvatar(models.Model):
 
     user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
     jpeg = models.BinaryField()
+
+
+class Favorite(models.Model):
+    user = models.ForeignKey(CustomUser, on_delete=models.CASCADE, related_name="favorites")
+    resource = models.ForeignKey("resources.DigitalResource", on_delete=models.CASCADE, related_name="favorites")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "user_favorites"
+        constraints = [
+            models.UniqueConstraint(fields=["user", "resource"], name="unique_user_favorite"),
+        ]
+        indexes = [models.Index(fields=["user", "-created_at", "-id"], name="user_favorites_recent")]

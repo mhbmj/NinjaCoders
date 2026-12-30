@@ -178,7 +178,7 @@ function Problem({ error, retry }) {
   </div>
 }
 
-function ReaderSession({ id, title, libraryQuery }) {
+function ReaderSession({ id, title, libraryQuery, favoritesQuery }) {
   const { isDark, toggleTheme } = useTheme()
   const [attempt, setAttempt] = useState(0)
   const [book, setBook] = useState(null)
@@ -310,7 +310,7 @@ function ReaderSession({ id, title, libraryQuery }) {
   return <section ref={reader} className={'reader' + (fullscreen ? ' reader-fullscreen' : '')} dir="rtl" aria-label="کتاب‌خوان">
     {fullscreen && <ExitFullscreen viewport={viewport} onExit={toggleFullscreen} />}
     <header className="reader-head">
-      <Link to={`/resources/${id}`} state={{ libraryQuery }} aria-label="بازگشت به جزئیات منبع" title="بازگشت به جزئیات منبع">
+      <Link to={`/resources/${id}`} state={{ libraryQuery, favoritesQuery }} aria-label="بازگشت به جزئیات منبع" title="بازگشت به جزئیات منبع">
         <ArrowRight size={20} /><span className="hidden sm:inline">جزئیات کتاب</span>
       </Link>
       <h1 className="truncate" dir="auto">{title || 'مطالعه آنلاین'}</h1>
@@ -361,5 +361,6 @@ export default function OnlineReader() {
   const { id } = useParams()
   const { user } = useAuth()
   const { state } = useLocation()
-  return <ReaderSession id={id} title={state?.title} libraryQuery={state?.libraryQuery} key={`${id}:${user?.id}`} />
+  return <ReaderSession id={id} title={state?.title} libraryQuery={state?.libraryQuery}
+    favoritesQuery={state?.favoritesQuery} key={`${id}:${user?.id}`} />
 }

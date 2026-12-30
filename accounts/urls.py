@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from .favorites import FavoriteListView, FavoriteView
 from .library import LibrarySummaryView
 from .serializers import SessionRefreshSerializer
 from .views import ChangePasswordView, LoginView, LogoutView, MeView, RegisterView
@@ -11,6 +12,8 @@ urlpatterns = [
     path("token/refresh/", TokenRefreshView.as_view(serializer_class=SessionRefreshSerializer), name="auth-token-refresh"),
     path("me/password/", ChangePasswordView.as_view(), name="auth-change-password"),
     path("me/library/", LibrarySummaryView.as_view(), name="auth-library-summary"),
+    path("me/favorites/", FavoriteListView.as_view(), name="auth-favorites"),
+    path("me/favorites/<int:pk>/", FavoriteView.as_view(), name="auth-favorite"),
     path("logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="auth-me"),
 ]

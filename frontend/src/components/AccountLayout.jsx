@@ -1,12 +1,13 @@
 import React from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
-import { BookOpen, CreditCard, UserRound } from 'lucide-react'
+import { BookOpen, CreditCard, Heart, UserRound } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import LoadingDots from './LoadingDots'
 
 const links = [
   ['/my-library/profile', 'پروفایل من', UserRound],
   ['/my-library', 'کتابخانه من', BookOpen],
+  ['/my-library/favorites', 'علاقه‌مندی‌ها', Heart],
   ['/subscriptions', 'اشتراک من', CreditCard],
 ]
 
@@ -19,7 +20,7 @@ function AccountPanel({ user }) {
       </span>
       <bdi className="min-w-0 max-w-full truncate text-sm font-extrabold lg:whitespace-normal lg:text-lg lg:leading-8 lg:[overflow-wrap:anywhere]">{name}</bdi>
     </div>
-    <nav aria-label="ناوبری حساب کاربری" className="mt-2 grid grid-cols-3 gap-1 lg:mt-3 lg:grid-cols-1 lg:gap-1.5">
+    <nav aria-label="ناوبری حساب کاربری" className="mt-2 grid grid-cols-2 gap-1 min-[370px]:grid-cols-4 lg:mt-3 lg:grid-cols-1 lg:gap-1.5">
       {links.map(([path, label, Icon]) => <NavLink key={path} to={path} end
         className="group flex min-h-11 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-semibold text-slate-600 transition-colors hover:bg-slate-50 aria-[current=page]:bg-indigo-50 aria-[current=page]:font-extrabold aria-[current=page]:text-indigo-800 dark:text-slate-300 dark:hover:bg-white/5 dark:aria-[current=page]:bg-cyan-300/10 dark:aria-[current=page]:text-cyan-200 sm:flex-row sm:gap-2 sm:text-sm lg:min-h-12 lg:justify-start lg:gap-3 lg:px-4">
         <Icon size={20} aria-hidden="true" />

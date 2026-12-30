@@ -4,6 +4,7 @@ from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Exists, OuterRef, Value
 from django.http import FileResponse, Http404
 from django.urls import reverse
 from django.utils.cache import add_never_cache_headers
@@ -15,6 +16,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 
+from accounts.models import Favorite
 from audit.models import record_action
 from access.services import (
     PREVIEW,
@@ -80,6 +82,11 @@ def get_accessible_resource_queryset(user, queryset=None):
     )
 
 
+def with_favorite_status(queryset, user):
+    saved = Exists(Favorite.objects.filter(user=user, resource_id=OuterRef("pk"))) if user.is_authenticated else Value(False)
+    return queryset.annotate(is_favorite=saved)
+
+
 class ResourceListCreateView(generics.ListCreateAPIView):
     serializer_class = ResourceSerializer
     pagination_class = ResourcePagination
@@ -111,10 +118,15 @@ class ResourceListCreateView(generics.ListCreateAPIView):
         )
 
         return filter_catalog(
-            queryset,
+            with_favorite_status(queryset, self.request.user),
             self.request.query_params,
             manager=can_manage_resources(self.request.user),
         )
+
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+        add_never_cache_headers(response)
+        return response
 
     def perform_create(self, serializer):
         try:
@@ -169,10 +181,8 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             )
         )
 
-        return get_accessible_resource_queryset(
-            self.request.user,
-            queryset,
-        )
+        visible = get_accessible_resource_queryset(self.request.user, queryset)
+        return with_favorite_status(visible, self.request.user) if self.request.method == "GET" else visible
 
     def retrieve(self, request, *args, **kwargs):
         resource = self.get_object()

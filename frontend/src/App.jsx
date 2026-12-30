@@ -27,6 +27,7 @@ const OnlineReader = React.lazy(() => import('./pages/OnlineReader'))
 const AdminReports = React.lazy(() => import('./pages/AdminReports'))
 const Profile = React.lazy(() => import('./pages/Profile'))
 const MyLibrary = React.lazy(() => import('./pages/MyLibrary'))
+const Favorites = React.lazy(() => import('./pages/Favorites'))
 
 function App() {
   return (
@@ -51,6 +52,13 @@ function App() {
                   <ProtectedRoute allowedRoles={['MEMBER', 'RESEARCHER', 'LIBRARIAN', 'ADMIN']}>
                     <React.Suspense fallback={<LoadingDots label="در حال دریافت کتابخانه…" />}>
                       <MyLibrary />
+                    </React.Suspense>
+                  </ProtectedRoute>
+                } />
+                <Route path="/my-library/favorites" element={
+                  <ProtectedRoute allowedRoles={['MEMBER', 'RESEARCHER', 'LIBRARIAN', 'ADMIN']}>
+                    <React.Suspense fallback={<LoadingDots label="در حال دریافت علاقه‌مندی‌ها…" />}>
+                      <Favorites />
                     </React.Suspense>
                   </ProtectedRoute>
                 } />

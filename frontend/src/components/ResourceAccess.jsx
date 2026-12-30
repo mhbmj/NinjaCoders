@@ -66,7 +66,7 @@ export function DownloadButton({ resource, primary, className, children }) {
   </>
 }
 
-export default function ResourceAccess({ resource, signedIn, libraryQuery }) {
+export default function ResourceAccess({ resource, signedIn, libraryQuery, favoritesQuery }) {
   const policy = resource.effective_access_policy || resource.access_policy
   if (resource.status === 'draft' || resource.status === 'archived') return null
 
@@ -96,7 +96,7 @@ export default function ResourceAccess({ resource, signedIn, libraryQuery }) {
             const content = <><Icon size={17} aria-hidden="true" />{label}</>
             if (href && key === 'download') return <DownloadButton key={key} resource={resource} primary={!canRead}>{content}</DownloadButton>
             return href
-              ? <Link key={key} to={href} state={{ title: resource.title, libraryQuery }} className="glass-btn-primary">{content}</Link>
+              ? <Link key={key} to={href} state={{ title: resource.title, libraryQuery, favoritesQuery }} className="glass-btn-primary">{content}</Link>
               : <button key={key} type="button" disabled className="glass-btn-secondary border-stone-200 bg-stone-50 text-stone-500 disabled:opacity-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400">{content}</button>
           })}
         </div>
