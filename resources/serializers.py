@@ -93,7 +93,8 @@ class ResourceSerializer(serializers.ModelSerializer):
 
     language = serializers.CharField(
         max_length=10,
-        required=False,
+        # Keep omitted draft metadata incomplete instead of assuming the model's "fa".
+        default=serializers.CreateOnlyDefault(""),
         allow_blank=True,
     )
 
@@ -227,22 +228,35 @@ class ResourceSerializer(serializers.ModelSerializer):
         return None
 
     @staticmethod
-    def _publication_errors(resource):
-        """Return field-specific errors for an incomplete resource."""
-
+    def _metadata_errors(resource, changes):
+        """Check the resulting metadata, preserving fields omitted on edit."""
+        title = changes.get("title", resource.title)
+        language = changes.get("language", resource.language)
+        policy = changes.get("access_policy", resource.access_policy)
         errors = {}
 
-        if not resource.title or not resource.title.strip():
+        if not title or not title.strip():
             errors["title"] = ["Title is required."]
 
-        if resource.category_id is None:
+        if changes.get("category", resource.category_id) is None:
             errors["category"] = ["Category is required."]
 
-        if not resource.language or not resource.language.strip():
+        if not language or not language.strip():
             errors["language"] = ["Language is required."]
 
-        if not resource.access_policy:
+        if not policy:
             errors["access_policy"] = ["Access policy is required."]
+        elif policy == DigitalResource.AccessPolicy.INHERIT:
+            groups = changes.get("collections")
+            if not (groups if groups is not None else resource.collections.exists()):
+                errors["collections"] = ["برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."]
+
+        return errors
+
+    @classmethod
+    def publication_errors(cls, resource):
+        """Validate both direct publication and publication of a saved draft."""
+        errors = cls._metadata_errors(resource, {})
 
         if not resource.file_path or not resource.file_path.name:
             errors["file_path"] = ["A resource file is required."]
@@ -280,14 +294,6 @@ class ResourceSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         instance = self.instance
-        policy = attrs.get("access_policy", getattr(instance, "access_policy", None))
-        status = getattr(instance, "status", attrs.get("status"))
-        if status == "published" and policy == "inherit":
-            groups = attrs.get("collections")
-            if not (groups if groups is not None else instance and instance.collections.exists()):
-                raise serializers.ValidationError({
-                    "collections": ["برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."]
-                })
 
         if instance is None:
             requested_status = attrs.get(
@@ -317,21 +323,7 @@ class ResourceSerializer(serializers.ModelSerializer):
             })
 
         if instance.status == DigitalResource.Status.PUBLISHED:
-            title = attrs.get("title", instance.title)
-            category = attrs.get("category", instance.category)
-
-            errors = {}
-
-            if not title or not title.strip():
-                errors["title"] = [
-                    "A published resource must have a title."
-                ]
-
-            if category is None:
-                errors["category"] = [
-                    "A published resource must have a category."
-                ]
-
+            errors = self._metadata_errors(instance, attrs)
             if errors:
                 raise serializers.ValidationError(errors)
 
@@ -391,7 +383,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 resource.collections.set(collections)
 
                 if requested_status == DigitalResource.Status.PUBLISHED:
-                    errors = self._publication_errors(resource)
+                    errors = self.publication_errors(resource)
 
                     if errors:
                         raise serializers.ValidationError({
