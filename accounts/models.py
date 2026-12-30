@@ -27,3 +27,10 @@ class CustomUser(AbstractUser):
 
     def __str__(self):
         return self.username
+
+
+class ProfileAvatar(models.Model):
+    """Keep the private thumbnail out of normal user and authentication queries."""
+
+    user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
+    jpeg = models.BinaryField()

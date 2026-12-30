@@ -4,6 +4,13 @@ import toast from 'react-hot-toast'
 
 const AuthContext = createContext(null)
 
+function cacheProfile(user) {
+  // Keep the private image in memory only, even when login returns a profile.
+  const cached = { ...user }
+  delete cached.avatar
+  localStorage.setItem('user_info', JSON.stringify(cached))
+}
+
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     const savedUser = localStorage.getItem('user_info')
@@ -20,7 +27,7 @@ export const AuthProvider = ({ children }) => {
         try {
           const res = await axiosClient.get('/auth/me/')
           setUser(res.data)
-          localStorage.setItem('user_info', JSON.stringify(res.data))
+          cacheProfile(res.data)
         } catch (err) {
           // در صورت بروز خطا، داده‌های ذخیره شده حفظ می‌شوند تا در حالت آفلاین/توسعه مشکلی پیش نیاید
           console.warn('Could not refresh profile from server:', err)
@@ -41,7 +48,7 @@ export const AuthProvider = ({ children }) => {
       localStorage.setItem('access_token', access)
       if (refresh) localStorage.setItem('refresh_token', refresh)
       if (userData) {
-        localStorage.setItem('user_info', JSON.stringify(userData))
+        cacheProfile(userData)
         setUser(userData)
       } else {
         // در صورتی که پاسخ صرفاً توکن‌ها را برگرداند
@@ -49,7 +56,7 @@ export const AuthProvider = ({ children }) => {
           inlineError: true,
           headers: { Authorization: `Bearer ${access}` },
         })
-        localStorage.setItem('user_info', JSON.stringify(meRes.data))
+        cacheProfile(meRes.data)
         setUser(meRes.data)
       }
 
@@ -89,6 +96,24 @@ export const AuthProvider = ({ children }) => {
     }
   }
 
+  const updateProfile = async changes => {
+    const sameAccount = () => localStorage.getItem('access_token') &&
+      JSON.parse(localStorage.getItem('user_info'))?.id === user.id
+    if (!sameAccount()) throw new Error('Session changed')
+    const config = { inlineFeedback: true }
+    let body = changes
+    if (changes.avatar instanceof File) {
+      body = new FormData()
+      for (const [key, value] of Object.entries(changes)) body.append(key, value)
+      config.headers = { 'Content-Type': undefined }
+    }
+    const { data } = await axiosClient.patch('/auth/me/', body, config)
+    if (data.id !== user.id || !sameAccount()) throw new Error('Session changed')
+    cacheProfile(data)
+    setUser(data)
+    return data
+  }
+
   // عملیات خروج
   const logout = () => {
     localStorage.removeItem('access_token')
@@ -113,6 +138,7 @@ export const AuthProvider = ({ children }) => {
         loading,
         login,
         register,
+        updateProfile,
         logout,
         isAuthenticated,
         isLibrarian,

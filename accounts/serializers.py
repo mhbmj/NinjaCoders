@@ -1,22 +1,99 @@
+import re
+from base64 import b64encode
+from io import BytesIO
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import (
     validate_password as django_validate_password,
 )
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import Q
+from PIL import Image, ImageOps
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+
+from .models import ProfileAvatar
 
 User = get_user_model()
 
 
 class UserSerializer(serializers.ModelSerializer):
+    avatar = serializers.SerializerMethodField()
+
+    def get_avatar(self, user):
+        image = ProfileAvatar.objects.filter(user_id=user.pk).values_list("jpeg", flat=True).first()
+        return "data:image/jpeg;base64," + b64encode(image).decode("ascii") if image else None
+
     class Meta:
         model = User
         fields = ("id", "username", "email", "first_name", "last_name",
-                  "role", "phone_number", "account_status", "date_joined")
+                  "role", "phone_number", "account_status", "date_joined", "avatar")
         read_only_fields = fields
+
+
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    avatar = serializers.FileField(required=False, allow_null=True, write_only=True)
+
+    class Meta:
+        model = User
+        fields = ("first_name", "last_name", "phone_number", "avatar")
+
+    def validate_avatar(self, upload):
+        if upload is None:
+            return None
+        if upload.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError("حجم عکس نباید بیشتر از ۵ مگابایت باشد.")
+        try:
+            with Image.open(upload, formats=("JPEG", "PNG", "WEBP")) as source:
+                if source.width * source.height > 16_000_000:
+                    raise serializers.ValidationError("عکس باید حداکثر ۱۶ مگاپیکسل باشد.")
+                if getattr(source, "is_animated", False):
+                    raise serializers.ValidationError("لطفاً یک عکس ثابت انتخاب کنید.")
+                # Apply camera rotation before cropping. Re-encode on a clean canvas
+                # to discard EXIF/GPS, transparent pixels and the original file.
+                ImageOps.exif_transpose(source, in_place=True)
+                crop = ImageOps.fit(source.convert("RGBA"), (320, 320), method=Image.Resampling.LANCZOS)
+                thumbnail = Image.new("RGB", crop.size, "white")
+                thumbnail.paste(crop, mask=crop.getchannel("A"))
+                output = BytesIO()
+                thumbnail.save(output, "JPEG", quality=86, optimize=True)
+                return output.getvalue()
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+            raise serializers.ValidationError("یک عکس سالم با فرمت JPG، PNG یا WebP انتخاب کنید.") from exc
+
+    def validate(self, attrs):
+        unknown = set(self.initial_data) - set(self.fields)
+        if unknown:
+            raise serializers.ValidationError({key: "این فیلد قابل ویرایش نیست." for key in unknown})
+        if not attrs:
+            raise serializers.ValidationError("حداقل یک فیلد برای ویرایش بفرستید.")
+        return attrs
+
+    def validate_phone_number(self, value):
+        if not value:
+            return ""
+        digits = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+        number = value.translate(digits)
+        if not re.fullmatch(r"09[0-9]{9}", number):
+            raise serializers.ValidationError("شماره موبایل باید با ۰۹ شروع شود و ۱۱ رقم باشد.")
+        return number
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        if "avatar" in validated_data:
+            jpeg = validated_data.pop("avatar")
+            if jpeg is None:
+                ProfileAvatar.objects.filter(user_id=instance.pk).delete()
+            else:
+                ProfileAvatar.objects.update_or_create(user_id=instance.pk, defaults={"jpeg": jpeg})
+        # Preserve role and account changes made concurrently by an administrator.
+        for field, value in validated_data.items():
+            setattr(instance, field, value)
+        if validated_data:
+            instance.save(update_fields=validated_data.keys())
+        return instance
 
 
 class RegisterSerializer(serializers.ModelSerializer):
