@@ -90,6 +90,48 @@ async function passwordForm(openPage = true) {
   return { current, next, repeat, save: button('ذخیره رمز جدید') }
 }
 
+it('estimates only the new password locally and clears the meter when the input is empty', async () => {
+  const post = vi.spyOn(client, 'post')
+  const { current, next, repeat } = await passwordForm()
+  const change = value => fireEvent.change(next, { target: { value } })
+  const meter = () => screen.getByRole('meter', { name: 'قدرت رمز عبور جدید' })
+  change('')
+  expect(screen.queryByRole('meter')).toBeNull()
+  expect(next).toHaveAccessibleDescription(/۸ تا ۱۲۸/)
+  for (const [value, score, label] of [
+    ['Ab1!', 1, 'خیلی ضعیف'],
+    ['کتاب۷خانه', 2, 'متوسط'],
+    ['NewSecret-987', 3, 'قوی'],
+    ['کوهستان آبی و دریای آرام ۱۴۰۵', 4, 'بسیار قوی'],
+  ]) {
+    change(value)
+    expect(meter()).toHaveAttribute('aria-valuenow', String(score))
+    expect(meter()).toHaveAttribute('aria-valuetext', label)
+    expect(next).toHaveAccessibleDescription(new RegExp(label))
+  }
+  fireEvent.change(current, { target: { value: 'a' } })
+  fireEvent.change(repeat, { target: { value: 'b' } })
+  fireEvent.click(button('نمایش رمز عبور جدید'))
+  expect(meter()).toHaveAttribute('aria-valuenow', '4')
+  expect(post).not.toHaveBeenCalled()
+  expect(JSON.stringify(localStorage)).not.toContain('کوهستان')
+  change('')
+  expect(screen.queryByRole('meter')).toBeNull()
+})
+
+it('does not rate invalid or repetitive passwords highly and preserves submit errors', async () => {
+  const { next, save } = await passwordForm()
+  for (const value of ['بدون هیچ عددی در متن', '1234567890123456', 'Ab1!Ab1!Ab1!Ab1!', 'a'.repeat(128) + '1', ' NewSecret-987']) {
+    fireEvent.change(next, { target: { value } })
+    expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '1')
+  }
+  fireEvent.click(save)
+  expect(next).toHaveAccessibleDescription(/فاصله/)
+  expect(screen.queryByRole('meter')).toBeNull()
+  fireEvent.change(next, { target: { value: 'NewSecret-987' } })
+  expect(screen.getByRole('meter')).toHaveAttribute('aria-valuenow', '3')
+})
+
 it('replaces both tokens without losing unsaved profile changes or storing passwords', async () => {
   const post = vi.spyOn(client, 'post').mockResolvedValue({ data: { access: 'fresh', refresh: 'renewed' } })
   vi.spyOn(toast, 'success').mockReturnValue('ok')
@@ -124,6 +166,7 @@ it('checks confirmation locally and clears secrets on cancel', async () => {
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'انصراف' }))
   fireEvent.click(button('تغییر رمز عبور'))
   expect(screen.getByLabelText('رمز عبور فعلی')).toHaveValue('')
+  expect(screen.queryByRole('meter')).toBeNull()
 })
 
 it('keeps tokens on incorrect password and reports rate limiting without duplicate submissions', async () => {
