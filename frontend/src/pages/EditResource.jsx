@@ -1,6 +1,7 @@
 import SectionHeading from '../components/ResourceSectionHeading'
 import { ArrowRight, Building2, Save, Send, ShieldCheck } from 'lucide-react'
 import ResourceGroups from '../components/ResourceGroups'
+import SimilarResourceDialog from '../components/SimilarResourceDialog'
 import ResourceForm, { ResourceBasics } from '../components/ResourceForm'
 import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
@@ -97,6 +98,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   const [meta, setMeta] = useState(resource)
   const [errors, setErrors] = useState({})
   const [feedback, setFeedback] = useState({})
+  const [similar, setSimilar] = useState(null)
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const form = useRef(null)
@@ -142,7 +144,8 @@ function EditForm({ resource, detailPath, detailState, reload }) {
     if (!feedback.conflict) setFeedback({})
   }
 
-  async function submit(publish) {
+  async function submit(publish, confirmed = false) {
+    setSimilar(null)
     if (lock.current || locked || (publish && (dirty || !draft || creating))) return
     const invalid = {}
     const pageError = validatePageCount(values.page_count)
@@ -175,7 +178,11 @@ function EditForm({ resource, detailPath, detailState, reload }) {
         setMeta({ ...meta, status: 'published', version: data.version })
         setFeedback({ success: 'منبع منتشر شد.' })
       } else {
-        const payload = creating ? changes : { ...changes, version: meta.version }
+        const payload = {
+          ...changes,
+          ...(!creating && { version: meta.version }),
+          ...(confirmed && { confirm_similar: true }),
+        }
         const { data } = await saveResource(resource.id, payload, files)
         if (creating) {
           if (!data?.id || data.status !== 'draft') throw new Error('Unexpected draft response')
@@ -186,7 +193,9 @@ function EditForm({ resource, detailPath, detailState, reload }) {
       }
     } catch (error) {
       const { data, status } = error.response ?? {}
-      if (status === 409) {
+      if (status === 409 && data?.code === 'similar_resource') {
+        setSimilar(data.matches)
+      } else if (status === 409) {
         setFeedback({ conflict: true, error: 'نسخهٔ منبع تغییر کرده است. با دریافت نسخهٔ جدید، تغییرات ذخیره‌نشده کنار گذاشته می‌شوند.' })
       } else {
         const { localized, formError } = resourceErrors(data)
@@ -308,6 +317,8 @@ function EditForm({ resource, detailPath, detailState, reload }) {
           {!busy && <Link to={detailPath} state={detailState} className="glass-btn-secondary min-h-12 sm:ml-auto">انصراف</Link>}
         </div>
       </footer>
+      {similar && <SimilarResourceDialog matches={similar} onCancel={() => setSimilar(null)}
+        onConfirm={() => submit(false, true)} />}
     </ResourceForm>
   )
 }

@@ -61,6 +61,20 @@ class RegisterTests(APITestCase):
         self.assertEqual(res.status_code, 400)
         self.assertIn("email", res.data)
 
+    def test_register_requires_letters_and_decimal_digits(self):
+        for value in ("OrdinaryLettersAlone", "123456789!", "abc1234", " Letter5678", "a1" * 65):
+            with self.subTest(length=len(value)):
+                res = self.client.post(self.url, {**self.data, "password": value}, format="json")
+                self.assertEqual(res.status_code, 400)
+                self.assertIn("password", res.data)
+                self.assertFalse(User.objects.filter(username="sara").exists())
+
+    def test_register_accepts_persian_letters_and_digits(self):
+        value = "درختان۷۸"
+        res = self.client.post(self.url, {**self.data, "password": value}, format="json")
+        self.assertEqual(res.status_code, 201, res.data)
+        self.assertTrue(User.objects.get(username="sara").check_password(value))
+
     def test_register_weak_password(self):
         self.data["password"] = "12345678"
         res = self.client.post(self.url, self.data, format="json")

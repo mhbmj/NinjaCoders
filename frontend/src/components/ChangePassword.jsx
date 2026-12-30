@@ -1,3 +1,4 @@
+import { passwordRuleError } from '../utils/passwordRules'
 import React, { useLayoutEffect, useRef, useState } from 'react'
 import { Eye, EyeOff, KeyRound, ShieldCheck, X } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -17,16 +18,6 @@ const levels = [
   { label: 'قوی', color: 'text-indigo-700 dark:text-cyan-300' },
   { label: 'بسیار قوی', color: 'text-emerald-700 dark:text-emerald-300' },
 ]
-
-function passwordRuleError(value) {
-  if (!value) return 'رمز جدید را وارد کنید.'
-  if (value !== value.trim()) return 'ابتدا و انتهای رمز نباید فاصله باشد.'
-  const length = [...value].length
-  if (length > 128) return 'رمز باید حداکثر ۱۲۸ نویسه داشته باشد.'
-  if (length < 8 || !/\p{L}/u.test(value) || !/\p{Nd}/u.test(value)) {
-    return 'رمز باید حداقل ۸ نویسه و شامل حرف و عدد باشد.'
-  }
-}
 
 // Only keep the estimate and static guidance in state. Django validates the submitted password.
 function estimateStrength(value) {

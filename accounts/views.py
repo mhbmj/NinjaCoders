@@ -4,6 +4,7 @@ from django.utils.decorators import method_decorator
 from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from rest_framework import generics, permissions
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework.views import APIView
@@ -27,8 +28,23 @@ class RegisterView(generics.CreateAPIView):
         return Response(UserSerializer(user).data, status=201)
 
 
+@method_decorator(never_cache, name="dispatch")
+@method_decorator(sensitive_post_parameters(), name="dispatch")
 class LoginView(TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
+
+    def post(self, request, *args, **kwargs):
+        try:
+            return super().post(request, *args, **kwargs)
+        except AuthenticationFailed:
+            wait = getattr(request, "login_retry_after", None)
+            if not wait:
+                raise
+            return Response({
+                "code": "login_locked",
+                "detail": "به دلیل پنج تلاش ناموفق، ورود به این حساب موقتاً بسته شده است.",
+                "retry_after": wait,
+            }, status=429, headers={"Retry-After": str(wait)})
 
 
 @method_decorator(never_cache, name="dispatch")

@@ -30,6 +30,14 @@ class CustomUser(AbstractUser):
         return self.username
 
 
+class LoginFailure(models.Model):
+    """One shared counter per account, independent of the login identifier."""
+
+    user = models.OneToOneField(CustomUser, on_delete=models.CASCADE, primary_key=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True)
+
+
 class ProfileAvatar(models.Model):
     """Keep the private thumbnail out of normal user and authentication queries."""
 

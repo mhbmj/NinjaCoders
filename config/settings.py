@@ -119,6 +119,7 @@ CORS_ALLOWED_ORIGINS = ["http://localhost:5173"]
 
 # Custom user model
 AUTH_USER_MODEL = "accounts.CustomUser"
+AUTHENTICATION_BACKENDS = ["accounts.backends.LoginBackend"]
 
 # Django REST Framework
 REST_FRAMEWORK = {

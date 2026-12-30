@@ -458,6 +458,32 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/resources', { replace: true }))
   })
 
+  it('preserves the form on cancel and confirms only the requested similar book', async () => {
+    const warning = { response: { status: 409, data: { code: 'similar_resource', matches: ['title', 'isbn'] } } }
+    axiosClient.post.mockRejectedValueOnce(warning).mockRejectedValueOnce(warning)
+      .mockResolvedValueOnce({ data: { id: 21, status: 'draft' } })
+    renderCreateResource()
+    const title = screen.getByLabelText(/عنوان منبع/)
+    fireEvent.change(title, { target: { value: 'اثر مشترک' } })
+    await choose(/دسته‌بندی/, 'کتاب')
+    await choose('وضعیت انتشار', 'ذخیره به‌عنوان پیش‌نویس')
+    const file = makeFile('book.pdf', 'application/pdf', '%PDF-1.4 test')
+    fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), { target: { files: [file] } })
+    const save = screen.getByRole('button', { name: 'ذخیره پیش‌نویس' })
+    fireEvent.click(save)
+    expect(await screen.findByRole('dialog')).toHaveTextContent('عنوان و شابک')
+    fireEvent.click(screen.getByRole('button', { name: 'انصراف' }))
+    expect(title).toHaveValue('اثر مشترک')
+    expect(axiosClient.post).toHaveBeenCalledTimes(1)
+    fireEvent.click(save)
+    fireEvent.click(await screen.findByRole('button', { name: 'تأیید و ذخیره' }))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalled())
+    const body = axiosClient.post.mock.calls[2][1]
+    expect(body.get('file_path')).toBe(file)
+    expect(body.get('confirm_similar')).toBe('true')
+    expect(axiosClient.post.mock.calls[0][1].has('confirm_similar')).toBe(false)
+  })
+
   it('opens the saved draft without announcing publication', async () => {
     axiosClient.post.mockResolvedValueOnce({ data: { id: 8, status: 'draft' } })
     renderCreateResource()

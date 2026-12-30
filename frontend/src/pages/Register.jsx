@@ -1,3 +1,4 @@
+import { passwordRuleError } from '../utils/passwordRules'
 import AuthLayout from '../components/AuthLayout'
 import useFormFocus from '../hooks/useFormFocus'
 import ActionIcon from '../components/ActionIcon'
@@ -53,13 +54,13 @@ const Register = () => {
     if (!pass) return null
 
     let score = 0
-    if (pass.length >= 8) score += 1
-    if (pass.length >= 10) score += 1
+    if ([...pass].length >= 8) score += 1
+    if ([...pass].length >= 10) score += 1
     if (/[A-Z]/.test(pass) && /[a-z]/.test(pass)) score += 1
-    if (/[0-9]/.test(pass)) score += 1
-    if (/[^A-Za-z0-9]/.test(pass)) score += 1
+    if (/\p{Nd}/u.test(pass)) score += 1
+    if (/[\p{P}\p{S}]/u.test(pass)) score += 1
 
-    if (score <= 1) {
+    if (passwordRuleError(pass) || score <= 1) {
       return {
         label: 'خیلی ضعیف',
         textColor: 'text-rose-700 dark:text-rose-300',
@@ -152,11 +153,8 @@ const Register = () => {
       errors.username = 'نام کاربری باید حداقل ۳ کاراکتر باشد.'
     }
 
-    if (!formData.password) {
-      errors.password = 'وارد کردن رمز عبور الزامی است.'
-    } else if (formData.password.length < 8) {
-      errors.password = 'رمز عبور باید حداقل ۸ کاراکتر باشد.'
-    }
+    const passwordError = passwordRuleError(formData.password, true)
+    if (passwordError) errors.password = passwordError
 
     if (!formData.confirmPassword) {
       errors.confirmPassword = 'تکرار رمز عبور الزامی است.'
@@ -450,7 +448,7 @@ const Register = () => {
                 name="password"
                 autoComplete="new-password"
                 aria-invalid={Boolean(fieldErrors.password)}
-                aria-describedby={fieldErrors.password ? 'register-password-error' : undefined}
+                aria-describedby={fieldErrors.password ? 'register-password-error' : 'register-password-help'}
                 value={formData.password}
                 onChange={handleChange}
                 required
@@ -468,6 +466,9 @@ const Register = () => {
               </button>
             </div>
 
+            <p id="register-password-help" className="mt-1.5 text-xs leading-5 text-slate-600 dark:text-slate-300">
+              ۸ تا ۱۲۸ نویسه، حداقل یک حرف و یک رقم، بدون فاصله در ابتدا و انتها
+            </p>
             {/* Password Strength Indicator */}
             {passwordStrength && (
               <div className="mt-2.5 space-y-1.5 px-0.5">
