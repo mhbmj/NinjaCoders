@@ -15,6 +15,7 @@ from .models import (
     Publisher,
 )
 from .services import save_resource_file
+from .similarity import check_similarity
 from .validators import (
     validate_resource_file,
     validate_cover_image,
@@ -53,6 +54,7 @@ class PublisherListSerializer(serializers.ModelSerializer):
 
 class ResourceSerializer(serializers.ModelSerializer):
     is_favorite = serializers.BooleanField(read_only=True)
+    confirm_similar = serializers.BooleanField(write_only=True, required=False)
     publisher_name = serializers.CharField(source="publisher.name", read_only=True, default=None)
     category_name = serializers.CharField(source="category.name", read_only=True, default=None)
     effective_access_policy = serializers.ReadOnlyField()
@@ -132,6 +134,7 @@ class ResourceSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "is_favorite",
+            "confirm_similar",
             "title",
             "publisher",
             "publisher_name",
@@ -335,6 +338,8 @@ class ResourceSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        check_similarity(validated_data)
+        validated_data.pop("confirm_similar", None)
         tags = validated_data.pop("tags", [])
         collections = validated_data.pop("collections", [])
         authors = validated_data.pop("authors", [])
@@ -489,6 +494,9 @@ class ResourceSerializer(serializers.ModelSerializer):
                 ),
                 "current_version": instance.version,
             })
+
+        check_similarity(validated_data, instance=instance)
+        validated_data.pop("confirm_similar", None)
 
         authors = validated_data.pop(
             "authors",

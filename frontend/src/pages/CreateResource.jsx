@@ -1,4 +1,5 @@
 import useFormFocus from '../hooks/useFormFocus'
+import SimilarResourceDialog from '../components/SimilarResourceDialog'
 import ResourceForm, { ResourceBasics } from '../components/ResourceForm'
 import SectionHeading from '../components/ResourceSectionHeading'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -79,6 +80,7 @@ const CreateResource = () => {
   const [banner, setBanner] = useState(null)
   const [isLoading, setIsLoading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState(0)
+  const [similar, setSimilar] = useState(null)
   const [confirmReset, setConfirmReset] = useState(false)
   const [categories, setCategories] = useState([])
   const [categoriesState, setCategoriesState] = useState('loading')
@@ -155,8 +157,9 @@ const CreateResource = () => {
   }
 
   /* ------------------------------------ ارسال ------------------------------------ */
-  const handleSubmit = async (event) => {
-    event.preventDefault()
+  const handleSubmit = async (event, confirmed = false) => {
+    event?.preventDefault()
+    setSimilar(null)
     if (isLoading) return
 
     const files = { file: values.file, coverImage: values.cover_image }
@@ -176,6 +179,7 @@ const CreateResource = () => {
 
     try {
       const formData = buildResourceFormData(values, files)
+      if (confirmed) formData.append('confirm_similar', 'true')
       const { data } = await axiosClient.post('/resources/', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
         onUploadProgress: (progressEvent) => {
@@ -198,6 +202,9 @@ const CreateResource = () => {
       navigate('/resources', { replace: true })
     } catch (error) {
       const payload = error?.response?.data
+      if (error.response?.status === 409 && payload?.code === 'similar_resource') {
+        return setSimilar(payload.matches)
+      }
       const { fieldErrors: serverFieldErrors, formError } = mapServerErrors(payload?.errors ?? payload)
       setFieldErrors(serverFieldErrors)
       focusAfterRender()
@@ -445,6 +452,8 @@ const CreateResource = () => {
           </div>
         </footer>
       </ResourceForm>
+      {similar && <SimilarResourceDialog matches={similar} onCancel={() => setSimilar(null)}
+        onConfirm={() => handleSubmit(null, true)} />}
       {confirmReset && (
         <ConfirmDialog title="پاک‌کردن فرم" action="تأیید پاک‌کردن" onCancel={() => setConfirmReset(false)} onConfirm={handleReset}>
           همهٔ اطلاعات واردشده، فایل اصلی و تصویر جلد از این فرم پاک می‌شوند. ادامه می‌دهید؟

@@ -348,3 +348,18 @@ it('saves collection IDs and clears removed tags without changing other metadata
   await screen.findByRole('heading', { name: resource.title })
   expect(patch).toHaveBeenCalledWith('/resources/8/', { version: 3, tags: [], collections: [20] })
 })
+
+it('distinguishes a similarity warning from an outdated version and retries with the same version', async () => {
+  const patch = vi.spyOn(axiosClient, 'patch').mockRejectedValueOnce({
+    response: { status: 409, data: { code: 'similar_resource', matches: ['title'] } },
+  }).mockResolvedValueOnce({ data: { version: 4 } })
+  openPage({ role: 'LIBRARIAN', response: draft })
+  await screen.findByLabelText('عنوان')
+  change('عنوان', 'نام مشترک')
+  click('ذخیره پیش‌نویس')
+  expect(await screen.findByRole('dialog')).toHaveTextContent('عنوان مشابه')
+  click('تأیید و ذخیره')
+  await waitFor(() => expect(patch).toHaveBeenLastCalledWith('/resources/8/', {
+    version: 3, title: 'نام مشترک', confirm_similar: true,
+  }))
+})

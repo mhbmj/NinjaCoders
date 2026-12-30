@@ -1,12 +1,12 @@
 import React, { useId, useLayoutEffect, useRef } from 'react'
-import { Archive, ShieldMinus, Trash2, X } from 'lucide-react'
+import { Archive, Copy, ShieldMinus, Trash2, X } from 'lucide-react'
 import LoadingDots from './LoadingDots'
 
 export default function ConfirmDialog({ title, children, action, kind = 'delete', busy, error, onCancel, onConfirm }) {
   const ref = useRef(null)
   const id = useId()
-  const archive = kind === 'archive'
-  const Icon = archive ? Archive : kind === 'revoke' ? ShieldMinus : Trash2
+  const caution = kind === 'archive' || kind === 'similar'
+  const Icon = { archive: Archive, similar: Copy, revoke: ShieldMinus }[kind] || Trash2
   useLayoutEffect(() => {
     const node = ref.current
     const overflow = document.body.style.overflow
@@ -25,7 +25,7 @@ export default function ConfirmDialog({ title, children, action, kind = 'delete'
       className="confirm-dialog fixed inset-0 m-auto w-[min(26rem,92vw)] rounded-3xl border border-white/80 bg-white/95 p-0 text-right text-slate-950 shadow-2xl backdrop-blur-xl backdrop:bg-slate-950/45 backdrop:backdrop-blur-sm dark:border-white/15 dark:bg-slate-900/95 dark:text-white">
       <div className="space-y-5 p-6">
         <div className="flex items-center gap-3">
-          <span className={'grid size-11 shrink-0 place-items-center rounded-2xl ' + (archive
+          <span className={'grid size-11 shrink-0 place-items-center rounded-2xl ' + (caution
             ? 'bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200'
             : 'bg-rose-100 text-rose-700 dark:bg-rose-400/15 dark:text-rose-200')}>
             <Icon size={22} />
@@ -39,7 +39,7 @@ export default function ConfirmDialog({ title, children, action, kind = 'delete'
         <div className="grid grid-cols-2 gap-3 text-sm font-bold">
           <button type="button" disabled={busy} onClick={onCancel} className="glass-btn-secondary">انصراف</button>
           <button type="button" onClick={onConfirm} disabled={busy}
-            className={archive ? 'glass-btn-primary' : 'glass-btn-danger'}>
+            className={caution ? 'glass-btn-primary' : 'glass-btn-danger'}>
             {busy ? <><LoadingDots inline /> در حال انجام…</> : action}
           </button>
         </div>
