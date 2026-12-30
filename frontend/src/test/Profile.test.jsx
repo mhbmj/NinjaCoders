@@ -76,6 +76,83 @@ it('redirects guests to login', async () => {
 })
 
 const button = name => screen.getByRole('button', { name })
+
+async function passwordForm(openPage = true) {
+  localStorage.setItem('refresh_token', 'previous')
+  if (openPage) await openProfile()
+  fireEvent.click(button('تغییر رمز عبور'))
+  const form = within(screen.getByRole('dialog'))
+  const current = form.getByLabelText('رمز عبور فعلی')
+  const next = form.getByLabelText('رمز عبور جدید')
+  const repeat = form.getByLabelText('تکرار رمز عبور جدید')
+  fireEvent.change(current, { target: { value: 'Previous-123' } })
+  for (const field of [next, repeat]) fireEvent.change(field, { target: { value: 'NewSecret-987' } })
+  return { current, next, repeat, save: button('ذخیره رمز جدید') }
+}
+
+it('replaces both tokens without losing unsaved profile changes or storing passwords', async () => {
+  const post = vi.spyOn(client, 'post').mockResolvedValue({ data: { access: 'fresh', refresh: 'renewed' } })
+  vi.spyOn(toast, 'success').mockReturnValue('ok')
+  // The dialog must not submit or reset the separate profile form.
+  await openProfile()
+  fireEvent.change(screen.getByLabelText('نام'), { target: { value: 'پیش‌نویس' } })
+  const { current, next, save } = await passwordForm(false)
+  expect(current).toHaveFocus()
+  fireEvent.click(button('نمایش رمز عبور جدید'))
+  expect(next).toHaveAttribute('type', 'text')
+  expect(current).toHaveAttribute('type', 'password')
+  fireEvent.click(save)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(post).toHaveBeenCalledWith('/auth/me/password/', {
+    current_password: 'Previous-123', new_password: 'NewSecret-987', confirm_password: 'NewSecret-987',
+  }, { inlineFeedback: true })
+  expect(localStorage.getItem('access_token')).toBe('fresh')
+  expect(localStorage.getItem('refresh_token')).toBe('renewed')
+  expect(JSON.stringify(localStorage)).not.toContain('NewSecret')
+  expect(screen.getByLabelText('نام')).toHaveValue('پیش‌نویس')
+  expect(window.location.pathname).toBe('/my-library/profile')
+})
+
+it('checks confirmation locally and clears secrets on cancel', async () => {
+  const post = vi.spyOn(client, 'post')
+  const { repeat, save } = await passwordForm()
+  fireEvent.change(repeat, { target: { value: 'Different' } })
+  fireEvent.click(save)
+  expect(repeat).toHaveFocus()
+  expect(repeat).toHaveAccessibleDescription(/یکسان نیست/)
+  expect(post).not.toHaveBeenCalled()
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'انصراف' }))
+  fireEvent.click(button('تغییر رمز عبور'))
+  expect(screen.getByLabelText('رمز عبور فعلی')).toHaveValue('')
+})
+
+it('keeps tokens on incorrect password and reports rate limiting without duplicate submissions', async () => {
+  const post = vi.spyOn(client, 'post')
+    .mockRejectedValueOnce({ response: { status: 400, data: { current_password: ['رمز عبور فعلی درست نیست.'] } } })
+    .mockRejectedValueOnce({ response: { status: 429 } })
+  const { current, save } = await passwordForm()
+  fireEvent.click(save)
+  expect(save).toBeDisabled()
+  await waitFor(() => expect(current).toHaveAccessibleDescription(/درست نیست/))
+  expect(current).toHaveFocus()
+  fireEvent.click(save)
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('تعداد تلاش‌ها'))
+  expect(post).toHaveBeenCalledTimes(2)
+  expect(localStorage.getItem('refresh_token')).toBe('previous')
+  expect(localStorage.getItem('access_token')).toBe('test')
+})
+
+it('does not overwrite a new session if the user signed out during a change', async () => {
+  vi.spyOn(client, 'post').mockImplementation(async () => {
+    localStorage.setItem('refresh_token', 'new-login')
+    return { data: { access: 'stale', refresh: 'stale' } }
+  })
+  const { save } = await passwordForm()
+  fireEvent.click(save)
+  expect(await screen.findByRole('alert')).toHaveTextContent('نشست شما تغییر کرده است')
+  expect(localStorage.getItem('refresh_token')).toBe('new-login')
+})
+
 const selectPhoto = file => fireEvent.change(screen.getByLabelText('فایل عکس پروفایل'), { target: { files: [file] } })
 
 it('previews and replaces a photo without submitting drafts or caching the image', async () => {

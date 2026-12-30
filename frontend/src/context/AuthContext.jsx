@@ -96,9 +96,22 @@ export const AuthProvider = ({ children }) => {
     }
   }
 
+  const sameAccount = () => localStorage.getItem('access_token') &&
+    JSON.parse(localStorage.getItem('user_info'))?.id === user.id
+
+  const changePassword = async passwords => {
+    const previous = localStorage.getItem('refresh_token')
+    if (!sameAccount()) throw new Error('Session changed')
+    const { data } = await axiosClient.post('/auth/me/password/', passwords, { inlineFeedback: true })
+    // Never overwrite a logout or a new login in a different tab.
+    if (!sameAccount() || previous !== localStorage.getItem('refresh_token')) throw new Error('Session changed')
+    if (!data.access || !data.refresh) throw new Error('Invalid session response')
+    localStorage.setItem('refresh_token', data.refresh)
+    localStorage.setItem('access_token', data.access)
+    setToken(data.access)
+  }
+
   const updateProfile = async changes => {
-    const sameAccount = () => localStorage.getItem('access_token') &&
-      JSON.parse(localStorage.getItem('user_info'))?.id === user.id
     if (!sameAccount()) throw new Error('Session changed')
     const config = { inlineFeedback: true }
     let body = changes
@@ -139,6 +152,7 @@ export const AuthProvider = ({ children }) => {
         login,
         register,
         updateProfile,
+        changePassword,
         logout,
         isAuthenticated,
         isLibrarian,
