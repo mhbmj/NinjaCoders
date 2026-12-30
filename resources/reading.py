@@ -7,9 +7,10 @@ from django.core import signing
 from django.http import HttpResponse
 from django.urls import reverse
 from django.utils.cache import patch_vary_headers
-from rest_framework.decorators import api_view, permission_classes
+from rest_framework.decorators import api_view, permission_classes, throttle_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 
 from access.services import ONLINE_READ, VIEW_METADATA, can_access, check_access
 from .models import DigitalResource
@@ -19,6 +20,17 @@ TICKET_LIFETIME = 3600
 MAX_RANGE_BYTES = 262144
 CONTENT_TYPES = {"pdf": "application/pdf", "epub": "application/epub+zip"}
 RANGE_PATTERN = re.compile(r"bytes=([0-9]{1,18})-([0-9]{1,18})")
+
+
+class ReadStartThrottle(UserRateThrottle):
+    scope = "read_start"
+    rate = "30/min"
+
+
+class ReadContentThrottle(UserRateThrottle):
+    # خوانشگر برای هر کتاب قطعه‌های زیادی می‌گیرد، پس سقف بالاتر است.
+    scope = "read_content"
+    rate = "1200/min"
 
 
 def _file_size(resource):
@@ -103,6 +115,7 @@ def _is_empty_body(raw):
 @private_no_store
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
+@throttle_classes([ReadStartThrottle])
 def start_reading(request, pk):
     if not _is_empty_body(request.body):
         return _error("invalid_request", "بدنه‌ی درخواست باید خالی یا {} باشد.", 400)
@@ -149,6 +162,7 @@ def _denied(user, resource, reason):
 @private_no_store
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
+@throttle_classes([ReadContentThrottle])
 def read_content(request, pk):
     ticket = request.headers.get("X-Read-Ticket")
     if not ticket:
