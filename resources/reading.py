@@ -1,12 +1,13 @@
+import json
 import re
 import uuid
+from functools import wraps
 
 from django.core import signing
 from django.http import HttpResponse
 from django.urls import reverse
-from django.utils.cache import add_never_cache_headers, patch_vary_headers
+from django.utils.cache import patch_vary_headers
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.exceptions import ParseError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -20,19 +21,19 @@ CONTENT_TYPES = {"pdf": "application/pdf", "epub": "application/epub+zip"}
 RANGE_PATTERN = re.compile(r"bytes=([0-9]{1,18})-([0-9]{1,18})")
 
 
-def _file_exists(resource):
-    if not resource.file_path:
-        return False
+def _file_size(resource):
+    # FileNotFoundError یعنی فایل نیست؛ OSErrorهای دیگر یعنی اختلال ذخیره‌سازی.
     try:
-        return resource.file_path.storage.exists(resource.file_path.name)
-    except (OSError, ValueError):
-        return False
+        return resource.file_path.storage.size(resource.file_path.name)
+    except ValueError as error:
+        raise FileNotFoundError from error
 
 
-def read_access(user, resource):
-    """تصمیم مطالعه‌ی آنلاین؛ مستقل از دانلود."""
-    if resource.status != DigitalResource.Status.PUBLISHED or not _file_exists(resource):
-        return {"allowed": False, "reason": "resource_unavailable"}
+def _is_readable_state(resource):
+    return resource.status == DigitalResource.Status.PUBLISHED and bool(resource.file_path)
+
+
+def _permission(user, resource):
     decision = check_access(user, resource, ONLINE_READ)
     # تا وقتی PlanCollection نداریم، اشتراک به‌تنهایی پوشش منبع را اثبات نمی‌کند.
     if decision.reason == "subscription":
@@ -41,40 +42,81 @@ def read_access(user, resource):
     return {"allowed": decision.allowed, "reason": decision.reason}
 
 
+def read_access(user, resource):
+    """تصمیم مطالعه‌ی آنلاین برای جزئیات منبع؛ مستقل از دانلود."""
+    unavailable = {"allowed": False, "reason": "resource_unavailable"}
+    if not _is_readable_state(resource):
+        return unavailable
+    decision = _permission(user, resource)
+    if decision["allowed"]:
+        try:
+            _file_size(resource)
+        except OSError:
+            return unavailable
+    return decision
+
+
+def private_no_store(view):
+    # بیرون از api_view، تا خطاهای 401 و 403 و 405 هم هدر را بگیرند.
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        response = view(request, *args, **kwargs)
+        response["Cache-Control"] = "private, no-store"
+        return response
+
+    return wrapper
+
+
 def _respond(data, status=200):
-    response = Response(data, status=status)
-    add_never_cache_headers(response)
-    return response
+    return Response(data, status=status)
 
 
 def _error(code, detail, status):
     return _respond({"detail": detail, "code": code}, status)
 
 
+def _authorize(user, resource, version=None):
+    """(size, None) یا (None, پاسخ خطا)"""
+    if not _is_readable_state(resource):
+        return None, _error("not_found", "منبع پیدا نشد.", 404)
+    decision = _permission(user, resource)
+    if not decision["allowed"]:
+        return None, _denied(user, resource, decision["reason"])
+    if version is not None and version != resource.version:
+        return None, _error("stale_link", "منبع تغییر کرده است.", 410)
+    try:
+        size = _file_size(resource)
+    except FileNotFoundError:
+        return None, _error("not_found", "فایل پیدا نشد.", 404)
+    except OSError:
+        return None, _error("storage_unavailable", "خواندن فایل ممکن نشد.", 503)
+    if size <= 0 or resource.file_type not in CONTENT_TYPES:
+        return None, _error("unreadable_file", "این فایل قابل خواندن نیست.", 422)
+    return size, None
+
+
+def _is_empty_body(raw):
+    if not raw.strip():
+        return True
+    try:
+        return json.loads(raw) == {}
+    except (ValueError, RecursionError):
+        return False
+
+
+@private_no_store
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def start_reading(request, pk):
-    try:
-        body = request.data
-    except ParseError:
-        return _error("invalid_request", "بدنه‌ی درخواست معتبر نیست.", 400)
-    if body:
-        return _error("invalid_request", "بدنه‌ی درخواست باید خالی باشد.", 400)
+    if not _is_empty_body(request.body):
+        return _error("invalid_request", "بدنه‌ی درخواست باید خالی یا {} باشد.", 400)
 
     resource = DigitalResource.objects.filter(pk=pk).first()
     if resource is None:
         return _error("not_found", "منبع پیدا نشد.", 404)
-
-    decision = read_access(request.user, resource)
-    if not decision["allowed"]:
-        return _denied(request.user, resource, decision["reason"])
-
-    try:
-        size = resource.file_path.size
-    except OSError:
-        return _error("not_found", "فایل پیدا نشد.", 404)
-    if size <= 0 or resource.file_type not in ("pdf", "epub"):
-        return _error("unreadable_file", "این فایل قابل خواندن نیست.", 422)
+    size, error = _authorize(request.user, resource)
+    if error:
+        return error
 
     ticket = signing.dumps(
         {
@@ -108,6 +150,7 @@ def _denied(user, resource, reason):
     return _error("permission_required", "برای مطالعه‌ی این منبع مجوز اختصاصی لازم است.", 403)
 
 
+@private_no_store
 @api_view(["GET"])
 @permission_classes([IsAuthenticated])
 def read_content(request, pk):
@@ -127,18 +170,9 @@ def read_content(request, pk):
     resource = DigitalResource.objects.filter(pk=pk).first()
     if resource is None:
         return _error("not_found", "منبع پیدا نشد.", 404)
-    decision = read_access(request.user, resource)
-    if not decision["allowed"]:
-        return _denied(request.user, resource, decision["reason"])
-    if claims["version"] != resource.version:
-        return _error("stale_link", "منبع تغییر کرده است.", 410)
-
-    try:
-        size = resource.file_path.size
-    except OSError:
-        return _error("not_found", "فایل پیدا نشد.", 404)
-    if size <= 0 or resource.file_type not in CONTENT_TYPES:
-        return _error("unreadable_file", "این فایل قابل خواندن نیست.", 422)
+    size, error = _authorize(request.user, resource, claims["version"])
+    if error:
+        return error
 
     header = request.headers.get("Range")
     if not header:
@@ -176,6 +210,5 @@ def read_content(request, pk):
     response["Content-Range"] = f"bytes {start}-{end}/{size}"
     response["Content-Length"] = str(length)
     response["X-Content-Type-Options"] = "nosniff"
-    add_never_cache_headers(response)
     patch_vary_headers(response, ("Authorization", "X-Read-Ticket"))
     return response
