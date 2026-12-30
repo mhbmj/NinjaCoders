@@ -35,4 +35,5 @@ urlpatterns = [
 
     path("api/admin/", include("accounts.admin_urls")),
     path("api/admin/", include("access.admin_urls")),
+    path("api/admin/", include("audit.admin_urls")),
 ]
