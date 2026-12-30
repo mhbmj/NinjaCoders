@@ -424,47 +424,7 @@ def publish_resource(request, pk):
                     status=status.HTTP_409_CONFLICT,
                 )
 
-        errors = {}
-
-        if not resource.title or not resource.title.strip():
-            errors["title"] = ["Title is required."]
-
-        if resource.category_id is None:
-            errors["category"] = ["Category is required."]
-
-        if not resource.language or not resource.language.strip():
-            errors["language"] = ["Language is required."]
-
-        if resource.access_policy == "inherit" and not resource.collections.exists():
-            errors["collections"] = ["برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."]
-
-        if not resource.access_policy:
-            errors["access_policy"] = ["Access policy is required."]
-
-        if not resource.file_path or not resource.file_path.name:
-            errors["file_path"] = ["A resource file is required."]
-        else:
-            try:
-                if not resource.file_path.storage.exists(
-                    resource.file_path.name
-                ):
-                    errors["file_path"] = [
-                        "The resource file does not exist in storage."
-                    ]
-            except (OSError, ValueError):
-                errors["file_path"] = [
-                    "The resource file could not be accessed."
-                ]
-
-        if not resource.file_type:
-            errors["file_type"] = ["File type is required."]
-
-        if resource.file_size is None:
-            errors["file_size"] = ["File size is required."]
-
-        if not resource.file_hash:
-            errors["file_hash"] = ["File hash is required."]
-
+        errors = ResourceSerializer.publication_errors(resource)
         if errors:
             return Response(
                 {
