@@ -18,6 +18,7 @@ class CustomUser(AbstractUser):
     email = models.EmailField(unique=True)
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.MEMBER)
     phone_number = models.CharField(max_length=20, null=True, blank=True)
+    session_version = models.PositiveIntegerField(default=0, editable=False)
     account_status = models.CharField(
         max_length=20, choices=AccountStatus.choices, default=AccountStatus.ACTIVE
     )
