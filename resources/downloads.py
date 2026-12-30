@@ -31,6 +31,21 @@ def require_download(user, resource):
         raise PermissionDenied("مجوز دانلود این منبع را ندارید.")
 
 
+def _read_payload(payload, token):
+    """ساختار جدید چهار مقدار دارد؛ لینک‌های قبلی سه مقدار (بدون شناسه‌ی رویداد)."""
+    if not isinstance(payload, list) or len(payload) not in (3, 4):
+        raise ValueError("unexpected token structure")
+    if not all(type(value) is int for value in payload[:3]):
+        raise ValueError("unexpected token values")
+    if len(payload) == 3:
+        event_id = uuid.uuid5(uuid.NAMESPACE_URL, f"download:{token}")
+    elif isinstance(payload[3], str):
+        event_id = uuid.UUID(payload[3])
+    else:
+        raise ValueError("unexpected event id")
+    return (*payload[:3], event_id)
+
+
 def _record_after_sending(chunks, size, user, resource, event_id):
     sent = 0
     for chunk in chunks:
@@ -64,12 +79,16 @@ def issue_download_link(request, pk):
 @permission_classes([IsAuthenticated])
 def download_file(request):
     try:
-        user_id, resource_id, version, event_id = signing.loads(
-            request.query_params.get("token", ""), salt=TOKEN_SALT, max_age=LIFETIME
-        )
+        token = request.query_params.get("token", "")
+        payload = signing.loads(token, salt=TOKEN_SALT, max_age=LIFETIME)
     except signing.SignatureExpired:
         return Response({"detail": "لینک دانلود منقضی شده است.", "code": "link_expired"}, status=410)
     except signing.BadSignature:
+        return Response({"detail": "لینک دانلود معتبر نیست.", "code": "invalid_token"}, status=400)
+
+    try:
+        user_id, resource_id, version, event_id = _read_payload(payload, token)
+    except ValueError:
         return Response({"detail": "لینک دانلود معتبر نیست.", "code": "invalid_token"}, status=400)
 
     if user_id != request.user.pk:
