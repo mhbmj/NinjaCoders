@@ -11,16 +11,61 @@ const fields = [
   ['confirm_password', 'تکرار رمز عبور جدید'],
 ]
 
+const levels = [
+  { label: 'خیلی ضعیف', color: 'text-rose-700 dark:text-rose-300' },
+  { label: 'متوسط', color: 'text-amber-700 dark:text-amber-300' },
+  { label: 'قوی', color: 'text-indigo-700 dark:text-cyan-300' },
+  { label: 'بسیار قوی', color: 'text-emerald-700 dark:text-emerald-300' },
+]
+
+function passwordRuleError(value) {
+  if (!value) return 'رمز جدید را وارد کنید.'
+  if (value !== value.trim()) return 'ابتدا و انتهای رمز نباید فاصله باشد.'
+  const length = [...value].length
+  if (length > 128) return 'رمز باید حداکثر ۱۲۸ نویسه داشته باشد.'
+  if (length < 8 || !/\p{L}/u.test(value) || !/\p{Nd}/u.test(value)) {
+    return 'رمز باید حداقل ۸ نویسه و شامل حرف و عدد باشد.'
+  }
+}
+
+// Only keep the estimate and static guidance in state. Django validates the submitted password.
+function estimateStrength(value) {
+  if (!value) return null
+  const error = passwordRuleError(value)
+  if (error) return { score: 1, hint: error }
+  const length = [...value].length
+  const distinct = new Set(value.toLowerCase()).size
+  if (distinct < 5 || /^(.{1,8})\1+$/u.test(value) || /^(password|qwerty|123456|abcdef)/i.test(value)) {
+    return { score: 1, hint: 'از عبارت‌های رایج و الگوهای تکراری دوری کنید.' }
+  }
+  const varied = /[\p{P}\p{S}]/u.test(value) || (/\p{Lu}/u.test(value) && /\p{Ll}/u.test(value))
+  if (length >= 16 && distinct >= 10 && (varied || length >= 20)) return { score: 4 }
+  if (length >= 12 && distinct >= 8) return { score: 3, hint: 'برای تقویت رمز، از یک عبارت طولانی‌تر استفاده کنید.' }
+  return { score: 2, hint: 'از دست‌کم ۱۲ نویسه و ترکیب متنوع‌تری استفاده کنید.' }
+}
+
+function StrengthMeter({ estimate }) {
+  const { label, color } = levels[estimate.score - 1]
+  return <div id="password-strength" className="mt-2.5 space-y-1.5 text-xs leading-5">
+    <div className="flex items-center justify-between gap-2 font-semibold">
+      <span className="text-slate-600 dark:text-slate-300">قدرت تقریبی رمز</span>
+      <span className={'font-bold ' + color}>{label}</span>
+    </div>
+    <div role="meter" aria-label="قدرت رمز عبور جدید" aria-valuemin={0} aria-valuemax={4}
+      aria-valuenow={estimate.score} aria-valuetext={label} className={'flex gap-1.5 ' + color}>
+      {levels.map((level, index) => <span key={level.label} aria-hidden="true"
+        className={'h-1.5 grow rounded-full motion-safe:transition-colors ' +
+          (index < estimate.score ? 'bg-current' : 'bg-slate-200 dark:bg-slate-700')} />)}
+    </div>
+    {estimate.hint && <p className="text-slate-600 dark:text-slate-300">{estimate.hint}</p>}
+  </div>
+}
+
 function validate({ current_password: current, new_password: next, confirm_password: confirm }) {
   const errors = {}
   if (!current) errors.current_password = 'رمز فعلی را وارد کنید.'
-  if (!next) errors.new_password = 'رمز جدید را وارد کنید.'
-  else if (current === next) errors.new_password = 'رمز جدید باید با رمز فعلی متفاوت باشد.'
-  else if (next !== next.trim()) errors.new_password = 'ابتدا و انتهای رمز نباید فاصله باشد.'
-  else if ([...next].length > 128) errors.new_password = 'رمز باید حداکثر ۱۲۸ نویسه داشته باشد.'
-  else if ([...next].length < 8 || !/\p{L}/u.test(next) || !/\p{Nd}/u.test(next)) {
-    errors.new_password = 'رمز باید حداقل ۸ نویسه و شامل حرف و عدد باشد.'
-  }
+  const error = next && current === next ? 'رمز جدید باید با رمز فعلی متفاوت باشد.' : passwordRuleError(next)
+  if (error) errors.new_password = error
   if (!confirm) errors.confirm_password = 'رمز جدید را دوباره وارد کنید.'
   else if (next !== confirm) errors.confirm_password = 'تکرار رمز با رمز جدید یکسان نیست.'
   return errors
@@ -32,6 +77,7 @@ function PasswordDialog({ onClose }) {
   const locked = useRef(false)
   const [formRef, focusError] = useFormFocus()
   const [visible, setVisible] = useState({})
+  const [estimate, setEstimate] = useState(null)
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
 
@@ -107,10 +153,14 @@ function PasswordDialog({ onClose }) {
               spellCheck={false} autoCapitalize="none" autoCorrect="off"
               className={'glass-field pl-12 text-right' + (errors[key] ? ' glass-field-invalid' : '')}
               aria-invalid={Boolean(errors[key])}
-              aria-describedby={errors[key] ? key + '-error' : key === 'new_password' ? 'password-hint' : undefined}
-              onChange={() => setErrors(previous => ({
-                ...previous, form: '', [key]: '', ...(key === 'new_password' && { confirm_password: '' }),
-              }))} />
+              aria-describedby={errors[key] ? key + '-error' : key === 'new_password'
+                ? (estimate ? 'password-strength' : 'password-hint') : undefined}
+              onChange={event => {
+                if (key === 'new_password') setEstimate(estimateStrength(event.target.value))
+                setErrors(previous => ({
+                  ...previous, form: '', [key]: '', ...(key === 'new_password' && { confirm_password: '' }),
+                }))
+              }} />
             <button type="button" aria-label={(visible[key] ? 'پنهان کردن ' : 'نمایش ') + label}
               onClick={() => setVisible({ ...visible, [key]: !visible[key] })}
               className="absolute inset-y-0 left-0 grid w-11 place-items-center rounded-xl text-slate-500 hover:text-indigo-700 dark:text-slate-300 dark:hover:text-cyan-200">
@@ -118,7 +168,10 @@ function PasswordDialog({ onClose }) {
             </button>
           </div>
           {errors[key] ? <p id={key + '-error'} role="alert" className="mt-2 text-sm text-rose-700 dark:text-rose-300">{errors[key]}</p>
-            : key === 'new_password' && <p id="password-hint" className="mt-2 text-xs leading-5 text-slate-600 dark:text-slate-300">۸ تا ۱۲۸ نویسه، شامل حرف و عدد</p>}
+            : key === 'new_password' && <div aria-live="polite" aria-atomic="true">
+              {estimate ? <StrengthMeter estimate={estimate} />
+                : <p id="password-hint" className="mt-2 text-xs leading-5 text-slate-600 dark:text-slate-300">۸ تا ۱۲۸ نویسه، شامل حرف و عدد</p>}
+            </div>}
         </div>)}
       </fieldset>
       <p id="password-sessions" className="mt-4 flex gap-2 rounded-2xl bg-indigo-50 p-3 text-sm leading-6 text-indigo-900 dark:bg-cyan-300/10 dark:text-cyan-100">
