@@ -65,7 +65,7 @@ const Login = () => {
 
     if (result.success) {
       const from = state?.from
-      const allowed = /^\/(?:dashboard(?:\/[\w-]+)*|create-resource|resources\/\d+|subscriptions)\/?(?:[?#].*)?$/
+      const allowed = /^\/(?:dashboard(?:\/[\w-]+)*|create-resource|resources(?:\/\d+)?|my-library(?:\/(?:favorites|profile))?|subscriptions)\/?(?:[?#].*)?$/
       navigate(typeof from === 'string' && allowed.test(from) ? from : '/', { replace: true })
     } else {
       setLoginError(result.message || 'نام کاربری، ایمیل یا رمز عبور نادرست است.')
