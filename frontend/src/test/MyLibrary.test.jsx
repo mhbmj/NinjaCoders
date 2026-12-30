@@ -31,6 +31,47 @@ afterEach(() => {
   window.history.replaceState({}, '', '/')
 })
 
+it('shows overlapping grant terms in Tehran time without changing the available actions', async () => {
+  const start_date = '2026-03-20T20:30:00Z'
+  const grants = [
+    { source: 'group', scope: 'collection', operations: ['online_read'], start_date, end_date: '2026-03-21T20:30:00Z' },
+    { source: 'direct', scope: 'resource', operations: ['view_metadata'], start_date, end_date: null },
+  ]
+  openLibrary(() => ({ ...summary, results: [{ ...first, grants }] }))
+  const article = within(await screen.findByRole('article'))
+  const trigger = article.getByText('نزدیک‌ترین انقضا · ۲ فروردین ۱۴۰۵')
+  fireEvent.click(trigger)
+  expect(article.getByText('گروهی · مجموعه')).toBeVisible()
+  expect(article.getByText('۲ فروردین ۱۴۰۵، ساعت ۰۰:۰۰')).toBeVisible()
+  expect(article.getByText('بدون تاریخ انقضا')).toBeVisible()
+  expect(article.queryByRole('button', { name: 'دانلود' })).toBeNull()
+  expect(location.pathname).toBe('/my-library')
+})
+
+it('rechecks revoked grants on return to the tab without losing the selected filters', async () => {
+  const respond = vi.fn().mockReturnValueOnce(summary).mockReturnValue({
+    ...summary, results: [], counts: { all: 0, online_read: 0, download: 0 },
+  })
+  openLibrary(respond)
+  await screen.findAllByRole('article')
+  fireEvent(document, new Event('visibilitychange'))
+  expect(await screen.findByText('قفسه‌ات هنوز خالی است.')).toBeVisible()
+  expect(respond.mock.calls[1][0]).toEqual(respond.mock.calls[0][0])
+})
+
+it('refreshes at the grant deadline using the server clock and removes expired actions', async () => {
+  const grant = { source: 'direct', scope: 'resource', operations: ['online_read'],
+    start_date: '2026-03-20T10:00:00Z', end_date: '2026-03-21T10:00:02Z' }
+  const respond = vi.fn().mockReturnValueOnce({
+    ...summary, subscription: null, server_time: '2026-03-21T10:00:00Z', results: [{ ...first, grants: [grant] }],
+  }).mockReturnValue({ ...summary, subscription: null, results: [], counts: { all: 0, online_read: 0, download: 0 } })
+  openLibrary(respond)
+  expect(await screen.findByText('اعتبار تا ۱ فروردین ۱۴۰۵')).toBeVisible()
+  expect(await screen.findByText('قفسه‌ات هنوز خالی است.', {}, { timeout: 5000 })).toBeVisible()
+  expect(respond).toHaveBeenCalledTimes(2)
+  expect(screen.queryByRole('link', { name: 'مطالعه آنلاین' })).toBeNull()
+}, 8000)
+
 it('links the signed-in user to their shelf, profile and subscription, and respects independent actions', async () => {
   openLibrary()
   expect(await screen.findByText('عضویت فصل')).toBeVisible()

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, BookOpen, BookOpenCheck, ChevronLeft, ChevronRight, CreditCard, Download, Library as LibraryIcon } from 'lucide-react'
+import { ArrowLeft, BookOpen, BookOpenCheck, CalendarClock, ChevronDown, ChevronLeft, ChevronRight, CreditCard, Download, Library as LibraryIcon } from 'lucide-react'
 import client from '../api/axiosClient'
 import { useAuth } from '../context/AuthContext'
 import FeedbackPanel from '../components/FeedbackPanel'
@@ -18,6 +18,48 @@ const filters = [
 ]
 const planStates = { expired: 'منقضی شده', disabled: 'طرح غیرفعال', canceled: 'لغو شده', scheduled: 'در انتظار شروع' }
 const date = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Tehran' })
+const clock = new Intl.DateTimeFormat('fa-IR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Tehran' })
+const operations = { view_metadata: 'مشاهده مشخصات', preview: 'پیش‌نمایش', online_read: 'مطالعه آنلاین', download: 'دانلود' }
+const sources = { direct: 'مستقیم', group: 'گروهی', subscription: 'اشتراک' }
+
+function grantLabel(book) {
+  const types = new Set(book.grants?.map(grant => grant.source))
+  if (types.size > 1) return 'چند نوع دسترسی'
+  if (types.has('group')) return 'مجوز گروهی'
+  return book.via_plan ? 'اشتراکی' : 'مجوز اختصاصی'
+}
+
+function GrantTime({ value }) {
+  const moment = new Date(value)
+  return <time dateTime={value}>{date.format(moment)}، ساعت {clock.format(moment)}</time>
+}
+
+function GrantDetails({ grants }) {
+  if (!grants?.length) return null
+  const deadlines = grants.filter(grant => grant.end_date).map(grant => Date.parse(grant.end_date))
+  const first = deadlines.length ? Math.min(...deadlines) : null
+  const different = grants.some(grant => !grant.end_date || Date.parse(grant.end_date) !== first)
+  return <details className="group mt-4 rounded-xl bg-slate-50 text-xs text-slate-700 dark:bg-white/5 dark:text-slate-200">
+    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 font-semibold leading-6 hover:text-indigo-700 dark:hover:text-cyan-200 [&::-webkit-details-marker]:hidden">
+      <CalendarClock size={17} aria-hidden="true" className="shrink-0 text-indigo-600 dark:text-cyan-300" />
+      <span>{first == null ? 'بدون تاریخ انقضا' : (different ? 'نزدیک‌ترین انقضا · ' : 'اعتبار تا ') + date.format(first)}</span>
+      <ChevronDown size={16} aria-hidden="true" className="ms-auto shrink-0 transition-transform group-open:rotate-180" />
+    </summary>
+    <ul className="px-3">
+      {grants.map((grant, index) => <li key={index} className="border-t border-slate-200 py-3 leading-6 dark:border-white/10">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+          <strong className="text-slate-900 dark:text-white">{grant.operations.map(key => operations[key]).join(' و ')}</strong>
+          <span className="text-indigo-700 dark:text-cyan-200">
+            {sources[grant.source]}{grant.scope === 'collection' && grant.source !== 'subscription' && ' · مجموعه'}
+          </span>
+        </div>
+        <p>از <GrantTime value={grant.start_date} /></p>
+        <p>{grant.end_date ? <>تا <GrantTime value={grant.end_date} /></> : 'بدون تاریخ انقضا'}</p>
+      </li>)}
+    </ul>
+    <p className="px-3 pb-3 text-slate-500 dark:text-slate-400">زمان‌ها به وقت تهران هستند.</p>
+  </details>
+}
 
 function Welcome({ user }) {
   const name = user.first_name || user.username
@@ -90,13 +132,14 @@ function BookCard({ book }) {
       <div className="flex min-w-0 grow flex-col">
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
           <span className="rounded-md bg-stone-100 px-1.5 py-1 text-[11px] font-bold dark:bg-white/10">{book.file_type.toUpperCase()}</span>
-          {book.via_plan ? 'اشتراکی' : 'مجوز اختصاصی'}
+          {grantLabel(book)}
         </div>
         <h3 className="mt-2 line-clamp-2 font-extrabold leading-7 [overflow-wrap:anywhere] group-hover:text-indigo-700 dark:group-hover:text-cyan-200"><bdi>{book.title}</bdi></h3>
         <p className="mt-1 truncate text-sm leading-6 text-slate-600 dark:text-slate-300">{book.authors.join('، ') || 'نویسنده نامشخص'}</p>
       </div>
     </Link>
-    <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3 dark:border-white/10">
+    <GrantDetails grants={book.grants} />
+    <div className="mt-3 flex flex-wrap items-center gap-2">
       {!book.file_available ? <span className="flex min-h-11 items-center text-sm text-slate-600 dark:text-slate-300">فایل فعلاً در دسترس نیست.</span> : <>
         {book.online_read && <Link to={details + '/read'} state={{ libraryQuery, title: book.title }} className={linkStyle + ' grow bg-indigo-50 text-indigo-800 hover:bg-indigo-100 dark:bg-cyan-300/10 dark:text-cyan-200 dark:hover:bg-cyan-300/20'}>
           <BookOpen size={17} aria-hidden="true" />مطالعه آنلاین
@@ -120,6 +163,27 @@ function Library({ user }) {
   const key = JSON.stringify([term, access, page, retry])
   const data = result.data
   const loading = key !== result.key
+
+  useEffect(() => {
+    function revalidate() {
+      if (document.visibilityState === 'visible') setRetry(n => n + 1)
+    }
+    document.addEventListener('visibilitychange', revalidate)
+    return () => document.removeEventListener('visibilitychange', revalidate)
+  }, [])
+
+  useEffect(() => {
+    if (loading || !data?.server_time) return
+    // Measure against server time so a device clock skew cannot extend the displayed access.
+    const deadlines = data.results.flatMap(book => (book.grants || []).map(grant => grant.end_date))
+    if (data.subscription?.status === 'active') deadlines.push(data.subscription.end_date)
+    if (data.subscription?.status === 'scheduled') deadlines.push(data.subscription.start_date)
+    const next = Math.min(...deadlines.filter(Boolean).map(value => Date.parse(value)))
+    if (!Number.isFinite(next)) return
+    const delay = Math.max(1000, next - Date.parse(data.server_time) + 250)
+    const timer = setTimeout(() => setRetry(n => n + 1), Math.min(delay, 2147483647))
+    return () => clearTimeout(timer)
+  }, [data, loading])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -168,7 +232,7 @@ function Library({ user }) {
             <button type="button" className="glass-btn-secondary" onClick={() => navigate('all', '')}>نمایش همه کتاب‌ها</button>
           </FeedbackPanel> :
             <>
-              <div className="grid gap-4 sm:grid-cols-2 lg:gap-5 xl:grid-cols-3">
+              <div className="grid items-start gap-4 sm:grid-cols-2 lg:gap-5 xl:grid-cols-3">
                 {data.results.map(book => <BookCard key={book.id} book={book} />)}
               </div>
               {data.pages > 1 && <nav aria-label="صفحه‌بندی کتابخانه" className="mt-7 flex items-center justify-center gap-5">
