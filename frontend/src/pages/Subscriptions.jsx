@@ -93,7 +93,7 @@ function SubscriptionSection({ path, children }) {
 export default function Subscriptions() {
   const { isAuthenticated, loading, user } = useAuth()
   return (
-    <div dir="rtl" className="mx-auto max-w-6xl space-y-8 px-4 py-6 text-slate-900 dark:text-slate-100 sm:px-8">
+    <div dir="rtl" className={'space-y-8 text-slate-900 dark:text-slate-100' + (user && isAuthenticated ? '' : ' mx-auto max-w-6xl px-4 py-6 sm:px-8')}>
       <h1 className="text-2xl font-black sm:text-3xl">طرح‌ها و وضعیت اشتراک</h1>
       <section className="glass-card p-6 sm:p-8">
         <h2 className="mb-4 text-lg font-bold">اشتراک من</h2>

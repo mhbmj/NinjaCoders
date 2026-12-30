@@ -1,6 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { AtSign, CalendarDays, Check, ChevronLeft, CreditCard, Mail, Phone } from 'lucide-react'
+import { AtSign, CalendarDays, Check, Mail, Phone } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAuth } from '../context/AuthContext'
 import useFormFocus from '../hooks/useFormFocus'
@@ -179,13 +178,8 @@ function ProfileForm({ user, busy, setBusy }) {
 export default function Profile() {
   const { user } = useAuth()
   const [busy, setBusy] = useState(false)
-  return <div dir="rtl" className="mx-auto max-w-6xl px-3 pt-4 text-slate-900 dark:text-slate-100 sm:px-6 sm:pt-8">
-    <div className="mb-4 flex items-center justify-between gap-2 sm:mb-6">
-      <h1 className="text-xl font-black sm:text-3xl">پروفایل من</h1>
-      <Link to="/subscriptions" className="inline-flex min-h-11 items-center gap-2 rounded-lg text-sm font-bold text-indigo-700 hover:text-indigo-900 dark:text-cyan-300 dark:hover:text-cyan-100">
-        <CreditCard size={18} aria-hidden="true" />اشتراک من<ChevronLeft size={16} aria-hidden="true" />
-      </Link>
-    </div>
+  return <div>
+    <h1 className="mb-4 text-xl font-black sm:mb-6 sm:text-3xl">پروفایل من</h1>
     <div className="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-[0_12px_42px_-22px_rgba(42,36,96,0.18)] dark:border-white/10 dark:bg-slate-900">
       <ProfileHeader user={user} busy={busy} />
       <div className="grid gap-7 p-5 sm:gap-8 sm:p-9 md:grid-cols-[minmax(0,2fr)_minmax(14rem,1fr)] lg:gap-10 lg:p-11">

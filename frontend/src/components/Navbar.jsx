@@ -83,6 +83,7 @@ export default function Navbar() {
             </div>
           )}
           <div className="contents">
+            {isAuthenticated && <NavLink end to="/my-library" className={action}><BookOpen size={18} aria-hidden="true" />کتابخانه من</NavLink>}
             {isAuthenticated && <NavLink to="/my-library/profile" className={action}><UserRound size={18} aria-hidden="true" />پروفایل من</NavLink>}
             <NavLink to="/resources" className={action}><Library size={18} aria-hidden="true" />کاتالوگ</NavLink>
             <NavLink to="/subscriptions" className={action}><CreditCard size={18} />{isAuthenticated ? 'اشتراک من' : 'طرح‌های اشتراک'}</NavLink>

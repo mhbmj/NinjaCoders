@@ -21,7 +21,7 @@ function trustedLink(value) {
   }
 }
 
-function DownloadButton({ resource, primary, children }) {
+export function DownloadButton({ resource, primary, className, children }) {
   const lock = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -59,14 +59,14 @@ function DownloadButton({ resource, primary, children }) {
   }
 
   return <>
-    <button type="button" className={primary ? 'glass-btn-primary' : 'glass-btn-secondary'} disabled={busy} onClick={download}>
+    <button type="button" className={className || (primary ? 'glass-btn-primary' : 'glass-btn-secondary')} disabled={busy} onClick={download}>
       {busy ? 'در حال دریافت فایل…' : children}
     </button>
     {error && <p role="alert" className="col-span-2 text-rose-700 dark:text-rose-300">{error}</p>}
   </>
 }
 
-export default function ResourceAccess({ resource, signedIn }) {
+export default function ResourceAccess({ resource, signedIn, libraryQuery }) {
   const policy = resource.effective_access_policy || resource.access_policy
   if (resource.status === 'draft' || resource.status === 'archived') return null
 
@@ -96,7 +96,7 @@ export default function ResourceAccess({ resource, signedIn }) {
             const content = <><Icon size={17} aria-hidden="true" />{label}</>
             if (href && key === 'download') return <DownloadButton key={key} resource={resource} primary={!canRead}>{content}</DownloadButton>
             return href
-              ? <Link key={key} to={href} state={{ title: resource.title }} className="glass-btn-primary">{content}</Link>
+              ? <Link key={key} to={href} state={{ title: resource.title, libraryQuery }} className="glass-btn-primary">{content}</Link>
               : <button key={key} type="button" disabled className="glass-btn-secondary border-stone-200 bg-stone-50 text-stone-500 disabled:opacity-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-400">{content}</button>
           })}
         </div>
