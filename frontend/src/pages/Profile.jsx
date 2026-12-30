@@ -8,6 +8,7 @@ import { roles, states } from '../utils/accountLabels'
 import { toAsciiDigits, toPersianDigits } from '../utils/digits'
 import LoadingDots from '../components/LoadingDots'
 import ProfileAvatar from '../components/ProfileAvatar'
+import ChangePassword from '../components/ChangePassword'
 
 const fields = [
   { key: 'first_name', label: 'نام', autoComplete: 'given-name' },
@@ -67,7 +68,7 @@ function ProfileHeader({ user, busy }) {
   </header>
 }
 
-function AccountDetails({ user }) {
+function AccountDetails({ user, busy }) {
   const details = [
     [AtSign, 'نام کاربری', user.username],
     [Mail, 'ایمیل', user.email],
@@ -83,6 +84,7 @@ function AccountDetails({ user }) {
         <dd className="min-w-0 max-w-full text-sm font-semibold [overflow-wrap:anywhere] md:mt-1.5 md:ps-6 md:text-base"><bdi>{value || '—'}</bdi></dd>
       </div>)}
     </dl>
+    <ChangePassword key={user.id} disabled={busy} />
   </aside>
 }
 
@@ -188,7 +190,7 @@ export default function Profile() {
       <ProfileHeader user={user} busy={busy} />
       <div className="grid gap-7 p-5 sm:gap-8 sm:p-9 md:grid-cols-[minmax(0,2fr)_minmax(14rem,1fr)] lg:gap-10 lg:p-11">
         <ProfileForm key={user.id} user={user} busy={busy} setBusy={setBusy} />
-        <AccountDetails user={user} />
+        <AccountDetails user={user} busy={busy} />
       </div>
     </div>
   </div>

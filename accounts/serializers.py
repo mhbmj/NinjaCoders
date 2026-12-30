@@ -3,6 +3,7 @@ from base64 import b64encode
 from io import BytesIO
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import check_password
 from django.contrib.auth.password_validation import (
     validate_password as django_validate_password,
 )
@@ -12,8 +13,9 @@ from django.db.models import Q
 from PIL import Image, ImageOps
 from rest_framework import serializers
 from rest_framework.exceptions import PermissionDenied
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 
+from .authentication import SessionRefreshToken
 from .models import ProfileAvatar
 
 User = get_user_model()
@@ -121,12 +123,49 @@ class RegisterSerializer(serializers.ModelSerializer):
         return User.objects.create_user(**validated_data)
 
 
+class ChangePasswordSerializer(serializers.Serializer):
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=128)
+    confirm_password = serializers.CharField(write_only=True, trim_whitespace=False, max_length=128)
+
+    def validate(self, attrs):
+        current = attrs["current_password"]
+        password = attrs["new_password"]
+        if not check_password(current, self.instance.password):
+            raise serializers.ValidationError({"current_password": "رمز عبور فعلی درست نیست."})
+        if password != attrs["confirm_password"]:
+            raise serializers.ValidationError({"confirm_password": "تکرار رمز با رمز جدید یکسان نیست."})
+        if password == current:
+            raise serializers.ValidationError({"new_password": "رمز جدید باید با رمز فعلی متفاوت باشد."})
+        if password != password.strip():
+            raise serializers.ValidationError({"new_password": "ابتدا و انتهای رمز نباید فاصله باشد."})
+        if not any(c.isalpha() for c in password) or not any(c.isdecimal() for c in password):
+            raise serializers.ValidationError({"new_password": "رمز باید شامل حرف و عدد باشد."})
+        try:
+            django_validate_password(password, user=self.instance)
+        except DjangoValidationError as exc:
+            messages = {
+                "password_too_short": "رمز باید حداقل ۸ نویسه داشته باشد.",
+                "password_too_common": "این رمز بسیار رایج است. رمز دیگری انتخاب کنید.",
+                "password_too_similar": "رمز به اطلاعات حساب شما خیلی شبیه است.",
+            }
+            raise serializers.ValidationError({
+                "new_password": [messages.get(e.code, "رمز قوی‌تری انتخاب کنید.") for e in exc.error_list]
+            }) from exc
+        return attrs
+
+
+class SessionRefreshSerializer(TokenRefreshSerializer):
+    token_class = SessionRefreshToken
+
+
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     @classmethod
     def get_token(cls, user):
         token = super().get_token(user)
         token["username"] = user.username
         token["role"] = user.role
+        token["session_version"] = user.session_version
         return token
 
     def validate(self, attrs):
