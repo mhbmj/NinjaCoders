@@ -12,6 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from access.services import ONLINE_READ, VIEW_METADATA, can_access, check_access
+from audit.models import ResourceActivityLog, record_activity_safely
 from .models import DigitalResource
 
 TICKET_SALT = "resources.online-read.v1"
@@ -199,6 +200,12 @@ def read_content(request, pk):
         return _error("storage_unavailable", "خواندن فایل ممکن نشد.", 503)
     if len(data) != length:
         return _error("storage_unavailable", "خواندن فایل ممکن نشد.", 503)
+
+    # قطعه‌های بعدی همان نوبت، event_id یکسان دارند و دوباره شمرده نمی‌شوند.
+    record_activity_safely(
+        request.user, resource, ResourceActivityLog.Type.READ_START,
+        uuid.uuid5(uuid.NAMESPACE_URL, f"read:{claims['session']}"),
+    )
 
     response = HttpResponse(data, status=206, content_type=CONTENT_TYPES[resource.file_type])
     response["Content-Disposition"] = "inline"
