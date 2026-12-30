@@ -1,3 +1,4 @@
+import uuid
 from urllib.parse import urlencode
 
 from django.core import signing
@@ -11,6 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from access.services import DOWNLOAD, VIEW_METADATA, can_access, check_access
+from audit.models import ResourceActivityLog, record_activity_safely
 from .models import DigitalResource
 
 TOKEN_SALT = "resources.private-download.v1"
@@ -29,6 +31,31 @@ def require_download(user, resource):
         raise PermissionDenied("مجوز دانلود این منبع را ندارید.")
 
 
+def _read_payload(payload, token):
+    """ساختار جدید چهار مقدار دارد؛ لینک‌های قبلی سه مقدار (بدون شناسه‌ی رویداد)."""
+    if not isinstance(payload, list) or len(payload) not in (3, 4):
+        raise ValueError("unexpected token structure")
+    if not all(type(value) is int for value in payload[:3]):
+        raise ValueError("unexpected token values")
+    if len(payload) == 3:
+        event_id = uuid.uuid5(uuid.NAMESPACE_URL, f"download:{token}")
+    elif isinstance(payload[3], str):
+        event_id = uuid.UUID(payload[3])
+    else:
+        raise ValueError("unexpected event id")
+    return (*payload[:3], event_id)
+
+
+def _record_after_sending(chunks, size, user, resource, event_id):
+    sent = 0
+    for chunk in chunks:
+        yield chunk
+        sent += len(chunk)
+    # فقط وقتی به این‌جا می‌رسیم که ارسال قطع نشده باشد.
+    if sent == size:
+        record_activity_safely(user, resource, ResourceActivityLog.Type.DOWNLOAD, event_id)
+
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def issue_download_link(request, pk):
@@ -39,7 +66,9 @@ def issue_download_link(request, pk):
         if not resource.file_path:
             return Response({"detail": "فایل پیدا نشد.", "code": "not_found"}, status=404)
         raise PermissionDenied("مجوز دانلود این منبع را ندارید.")
-    token = signing.dumps([request.user.pk, resource.pk, resource.version], salt=TOKEN_SALT)
+    token = signing.dumps(
+        [request.user.pk, resource.pk, resource.version, str(uuid.uuid4())], salt=TOKEN_SALT
+    )
     url = reverse("private-file-download") + "?" + urlencode({"token": token})
     response = Response({"download_url": url, "expires_in": LIFETIME})
     add_never_cache_headers(response)
@@ -50,12 +79,16 @@ def issue_download_link(request, pk):
 @permission_classes([IsAuthenticated])
 def download_file(request):
     try:
-        user_id, resource_id, version = signing.loads(
-            request.query_params.get("token", ""), salt=TOKEN_SALT, max_age=LIFETIME
-        )
+        token = request.query_params.get("token", "")
+        payload = signing.loads(token, salt=TOKEN_SALT, max_age=LIFETIME)
     except signing.SignatureExpired:
         return Response({"detail": "لینک دانلود منقضی شده است.", "code": "link_expired"}, status=410)
     except signing.BadSignature:
+        return Response({"detail": "لینک دانلود معتبر نیست.", "code": "invalid_token"}, status=400)
+
+    try:
+        user_id, resource_id, version, event_id = _read_payload(payload, token)
+    except ValueError:
         return Response({"detail": "لینک دانلود معتبر نیست.", "code": "invalid_token"}, status=400)
 
     if user_id != request.user.pk:
@@ -71,5 +104,8 @@ def download_file(request):
     extension = resource.file_type if resource.file_type in ("pdf", "epub") else "bin"
     response = FileResponse(stream, as_attachment=True, filename=f"book-{resource.pk}.{extension}",
                             content_type="application/octet-stream")
+    response.streaming_content = _record_after_sending(
+        response.streaming_content, stream.size, request.user, resource, event_id
+    )
     add_never_cache_headers(response)
     return response
