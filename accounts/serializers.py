@@ -98,8 +98,29 @@ class ProfileUpdateSerializer(serializers.ModelSerializer):
         return instance
 
 
+def validate_new_password(password, user, field):
+    if password != password.strip():
+        raise serializers.ValidationError({field: "ابتدا و انتهای رمز نباید فاصله باشد."})
+    if not any(c.isalpha() for c in password) or not any(c.isdecimal() for c in password):
+        raise serializers.ValidationError({field: "رمز باید شامل حرف و عدد باشد."})
+    try:
+        django_validate_password(password, user=user)
+    except DjangoValidationError as exc:
+        messages = {
+            "password_too_short": "رمز باید حداقل ۸ نویسه داشته باشد.",
+            "password_too_common": "این رمز رایج است. رمز دیگری انتخاب کنید.",
+            "password_too_similar": "رمز به اطلاعات حساب شما خیلی شبیه است.",
+        }
+        raise serializers.ValidationError({
+            field: [messages.get(e.code, "رمز قوی‌تری انتخاب کنید.") for e in exc.error_list]
+        }) from exc
+
+
 class RegisterSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True)
+    password = serializers.CharField(
+        write_only=True, trim_whitespace=False, max_length=128,
+        error_messages={"max_length": "رمز باید حداکثر ۱۲۸ نویسه داشته باشد."},
+    )
 
     class Meta:
         model = User
@@ -111,12 +132,10 @@ class RegisterSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("این ایمیل قبلاً ثبت شده است.")
         return value
 
-    def validate_password(self, value):
-        try:
-            django_validate_password(value)
-        except DjangoValidationError as exc:
-            raise serializers.ValidationError(list(exc.messages))
-        return value
+    def validate(self, attrs):
+        candidate = User(**{key: value for key, value in attrs.items() if key != "password"})
+        validate_new_password(attrs["password"], candidate, "password")
+        return attrs
 
     def create(self, validated_data):
         # نقش در فیلدها نیست، پس همیشه MEMBER می‌شود
@@ -137,21 +156,7 @@ class ChangePasswordSerializer(serializers.Serializer):
             raise serializers.ValidationError({"confirm_password": "تکرار رمز با رمز جدید یکسان نیست."})
         if password == current:
             raise serializers.ValidationError({"new_password": "رمز جدید باید با رمز فعلی متفاوت باشد."})
-        if password != password.strip():
-            raise serializers.ValidationError({"new_password": "ابتدا و انتهای رمز نباید فاصله باشد."})
-        if not any(c.isalpha() for c in password) or not any(c.isdecimal() for c in password):
-            raise serializers.ValidationError({"new_password": "رمز باید شامل حرف و عدد باشد."})
-        try:
-            django_validate_password(password, user=self.instance)
-        except DjangoValidationError as exc:
-            messages = {
-                "password_too_short": "رمز باید حداقل ۸ نویسه داشته باشد.",
-                "password_too_common": "این رمز بسیار رایج است. رمز دیگری انتخاب کنید.",
-                "password_too_similar": "رمز به اطلاعات حساب شما خیلی شبیه است.",
-            }
-            raise serializers.ValidationError({
-                "new_password": [messages.get(e.code, "رمز قوی‌تری انتخاب کنید.") for e in exc.error_list]
-            }) from exc
+        validate_new_password(password, self.instance, "new_password")
         return attrs
 
 

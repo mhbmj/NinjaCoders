@@ -64,6 +64,21 @@ describe('تست‌های جامع فرم ثبت‌نام دو مرحله‌ای
     fireEvent.click(utils.getContinueButton())
   }
 
+  it.each(['OrdinaryLettersAlone', '123456789!', ' ShinyDays48', 'a1'.repeat(65)])(
+    'rejects invalid passwords before contacting the server (%#)', value => {
+      const ui = renderComponent()
+      goToStep2(ui)
+      fireEvent.change(ui.getUsernameInput(), { target: { value: 'reader' } })
+      for (const input of [ui.getPasswordInput(), ui.getConfirmPasswordInput()]) {
+        fireEvent.change(input, { target: { value } })
+      }
+      fireEvent.click(ui.getSubmitButton())
+      expect(ui.getPasswordInput()).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.getByText('خیلی ضعیف')).toBeInTheDocument()
+      expect(mockRegister).not.toHaveBeenCalled()
+    },
+  )
+
   it('moves focus between steps, errors and contact editing', () => {
     const ui = renderComponent()
     fireEvent.click(ui.getContinueButton())
