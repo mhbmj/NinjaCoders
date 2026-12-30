@@ -1,7 +1,8 @@
 import AuthLayout from '../components/AuthLayout'
 import useFormFocus from '../hooks/useFormFocus'
 import LoadingDots from '../components/LoadingDots'
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
+import { toPersianDigits } from '../utils/digits'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, LogIn, Lock, User, AlertCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
@@ -16,6 +17,19 @@ const Login = () => {
   const [loginError, setLoginError] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+
+  const [lock, setLock] = useState(null)
+  const [remaining, setRemaining] = useState(0)
+  const locked = remaining > 0 && lock?.identifier === formData.username.trim().toLowerCase()
+  useEffect(() => {
+    if (!lock) return
+    const timer = setInterval(() => {
+      const seconds = Math.max(0, Math.ceil((lock.until - Date.now()) / 1000))
+      setRemaining(seconds)
+      if (!seconds) setLock(null)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [lock])
 
   const { login } = useAuth()
   const navigate = useNavigate()
@@ -50,6 +64,7 @@ const Login = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (isLoading || locked) return
     setLoginError('')
 
     const clientErrors = validateForm()
@@ -63,7 +78,11 @@ const Login = () => {
     const result = await login(formData.username.trim(), formData.password)
     setIsLoading(false)
 
-    if (result.success) {
+    if (result.retryAfter) {
+      setLock({ identifier: formData.username.trim().toLowerCase(), until: Date.now() + result.retryAfter * 1000 })
+      setRemaining(result.retryAfter)
+      setFormData(prev => ({ ...prev, password: '' }))
+    } else if (result.success) {
       const from = state?.from
       const allowed = /^\/(?:dashboard(?:\/[\w-]+)*|create-resource|resources(?:\/\d+)?|my-library(?:\/(?:favorites|profile))?|subscriptions)\/?(?:[?#].*)?$/
       navigate(typeof from === 'string' && allowed.test(from) ? from : '/', { replace: true })
@@ -160,6 +179,14 @@ const Login = () => {
           )}
         </div>
 
+        {locked && (
+          <div className="rounded-xl bg-amber-50 px-3 py-3 text-sm leading-6 text-amber-900 dark:bg-amber-400/10 dark:text-amber-200">
+            <p role="alert">پس از ۵ بار ورود رمز اشتباه، ورود به این حساب برای ۵ دقیقه بسته شد.</p>
+            زمان باقی‌مانده <bdi dir="ltr" role="timer" className="font-bold tabular-nums">
+              {toPersianDigits(String(Math.floor(remaining / 60)).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0'))}
+            </bdi>
+          </div>
+        )}
         {loginError && (
           <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
             {loginError}
@@ -167,7 +194,7 @@ const Login = () => {
         )}
         <button
           type="submit"
-          disabled={isLoading}
+          disabled={isLoading || locked}
           className="w-full py-3.5 mt-2 rounded-xl glass-btn-primary flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed text-sm font-bold"
         >
           {isLoading ? (

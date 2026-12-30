@@ -112,3 +112,10 @@ it('keeps login errors inline and hides the server detail', async () => {
   expect(response.message).toMatch(/نادرست/)
   expect(toast.error).not.toHaveBeenCalled()
 })
+
+it('passes the server lock duration to the login form', async () => {
+  localStorage.clear()
+  axiosClient.post.mockRejectedValueOnce({ response: { status: 429, data: { code: 'login_locked', retry_after: 237 } } })
+  const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider })
+  expect(await result.current.login('reader', 'wrong')).toEqual({ success: false, retryAfter: 237 })
+})

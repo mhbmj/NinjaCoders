@@ -65,6 +65,10 @@ export const AuthProvider = ({ children }) => {
       return { success: true }
     } catch (error) {
       const status = error.response?.status
+      if (status === 429 && error.response.data?.code === 'login_locked') {
+        const seconds = Number(error.response.data.retry_after || error.response.headers?.['retry-after'])
+        return { success: false, retryAfter: Number.isFinite(seconds) && seconds > 0 ? seconds : 300 }
+      }
       const message = !status ? 'ارتباط با سرور برقرار نشد. دوباره تلاش کنید.'
         : status === 429 ? 'تعداد تلاش‌ها زیاد است. کمی بعد دوباره امتحان کنید.'
         : status >= 500 ? 'سرویس ورود موقتاً در دسترس نیست.'
