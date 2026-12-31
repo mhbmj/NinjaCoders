@@ -7,6 +7,8 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import ActionIcon from '../components/ActionIcon'
 import axiosClient from '../api/axiosClient'
 import ArchiveResourceButton from '../components/ArchiveResourceButton'
+import { useAuth } from '../context/AuthContext'
+import PermanentDeleteButton from '../components/PermanentDeleteButton'
 import BatchDrafts from '../components/BatchDrafts'
 import { RefreshCw, RotateCcw } from 'lucide-react'
 import { toPersianDigits } from '../utils/digits'
@@ -51,6 +53,7 @@ function Processing({ resource, refresh }) {
 }
 
 export default function ManageResources() {
+  const { isAdmin } = useAuth()
   const searchField = useRef(null)
   const [params, setParams] = useSearchParams()
   const { search } = useLocation()
@@ -123,7 +126,7 @@ export default function ManageResources() {
     setParams(next)
   }
 
-  const markArchived = id => {
+  const markArchived = (id, version) => {
     if (status) {
       setResponse(null)
       setAttempt(value => value + 1)
@@ -131,7 +134,7 @@ export default function ManageResources() {
     }
     setResponse(current => current?.state === 'ready' ? {
       ...current,
-      rows: current.rows.map(row => row.id === id ? { ...row, status: 'archived' } : row),
+      rows: current.rows.map(row => row.id === id ? { ...row, status: 'archived', version } : row),
     } : current)
   }
 
@@ -210,11 +213,14 @@ export default function ManageResources() {
                             <Processing resource={resource} refresh={refresh} />
                           </td>
                           <td className="col-span-2 break-words px-2 py-3">
-                            {resource.status !== 'archived' && <div className="flex flex-wrap items-center gap-1">
-                              <ActionIcon action="edit" to={`/dashboard/resources/${resource.id}/edit`} state={{ managementQuery: search }}
-                                label={'ویرایش ' + toPersianDigits(resource.title || 'بدون عنوان')} />
-                              <ArchiveResourceButton resource={resource} onRefresh={refresh} onArchived={markArchived} />
-                            </div>}
+                            <div className="flex flex-wrap items-center gap-1">
+                              {resource.status !== 'archived' && <>
+                                <ActionIcon action="edit" to={`/dashboard/resources/${resource.id}/edit`} state={{ managementQuery: search }}
+                                  label={'ویرایش ' + toPersianDigits(resource.title || 'بدون عنوان')} />
+                                <ArchiveResourceButton resource={resource} onRefresh={refresh} onArchived={markArchived} />
+                              </>}
+                              {isAdmin && <PermanentDeleteButton resource={resource} refresh={refresh} />}
+                            </div>
                           </td>
                         </tr>
                       )

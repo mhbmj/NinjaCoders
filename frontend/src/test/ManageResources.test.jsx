@@ -11,7 +11,7 @@ const firstPage = {
   results: [
     { id: 1, version: 3, title: 'کتاب ناتمام', category: 7, status: 'draft' },
     { id: 2, version: 4, title: 'کتاب در دسترس', category: 7, status: 'published' },
-    { id: 3, title: 'کتاب قدیمی', category: null, status: 'archived' },
+    { id: 3, version: 8, title: 'کتاب قدیمی', category: null, status: 'archived' },
   ],
 }
 
@@ -248,4 +248,42 @@ it('filters before pagination and offers direct editing for editable rows', asyn
   }))
   await user.click(screen.getByText('صفحهٔ بعد'))
   expect(new URLSearchParams(window.location.search).get('status')).toBe('draft')
+})
+
+it('only lets an admin permanently delete a named target after explicit confirmation', async () => {
+  const user = userEvent.setup()
+  const remove = vi.spyOn(axiosClient, 'delete').mockResolvedValue({ status: 204 })
+  const loadResources = vi.fn().mockResolvedValueOnce(firstPage).mockResolvedValue({ results: [] })
+  openPage({ role: 'ADMIN', loadResources })
+  const action = await screen.findByRole('button', { name: 'حذف دائمی کتاب قدیمی' })
+  await user.click(action)
+  expect(screen.getByRole('dialog')).toHaveTextContent('کتاب قدیمی')
+  expect(screen.getByRole('dialog')).toHaveTextContent('قابل بازگشت نیست')
+  await user.click(screen.getByText('انصراف'))
+  expect(remove).not.toHaveBeenCalled()
+  await user.click(action)
+  await user.click(screen.getByText('تأیید حذف دائمی'))
+  expect(remove).toHaveBeenCalledExactlyOnceWith('/resources/3/permanent/', {
+    data: { version: 8, confirm: true },
+  })
+  expect(await screen.findByText('منبع به‌صورت دائمی حذف شد.')).toBeVisible()
+  expect(screen.queryByText('کتاب قدیمی')).toBeNull()
+})
+
+it('hides permanent deletion for librarians even on archived resources', async () => {
+  openPage({ role: 'LIBRARIAN', loadResources: () => firstPage })
+  await screen.findByText('کتاب قدیمی')
+  expect(screen.queryByRole('button', { name: /حذف دائمی/ })).toBeNull()
+})
+
+it('keeps protected resources visible and explains why deletion was blocked', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(axiosClient, 'delete').mockRejectedValue({
+    response: { status: 409, data: { code: 'resource_protected', detail: 'سابقهٔ استفاده دارد' } },
+  })
+  openPage({ role: 'ADMIN', loadResources: () => firstPage })
+  await user.click(await screen.findByRole('button', { name: 'حذف دائمی کتاب قدیمی' }))
+  await user.click(screen.getByText('تأیید حذف دائمی'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('سابقهٔ استفاده دارد')
+  expect(screen.getByText('کتاب قدیمی')).toBeVisible()
 })
