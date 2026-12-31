@@ -1,11 +1,16 @@
 import FeedbackPanel from '../components/FeedbackPanel'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BookOpenCheck, CalendarRange, ChevronLeft, ChevronRight, Clock3, Download, Eye, Library, TrendingUp, Users } from 'lucide-react'
+import {
+  Archive, BookOpenCheck, CalendarRange, ChevronLeft, ChevronRight, CircleCheck, CircleX,
+  Clock3, Download, Eye, FileCheck2, FileClock, FileWarning, Library, RefreshCw, ShieldCheck,
+  ShieldMinus, ShieldPlus, Trash2, TrendingUp, Users,
+} from 'lucide-react'
 import axiosClient from '../api/axiosClient'
 import LoadingDots from '../components/LoadingDots'
 import PersianDateTime from '../components/PersianDateTime'
 import GlassSelect from '../components/GlassSelect'
+import { toPersianDigits } from '../utils/digits'
 import './AdminReports.css'
 
 const number = value => Number.isFinite(value) ? value.toLocaleString('fa-IR') : '—'
@@ -15,6 +20,12 @@ const metrics = [
 ]
 const formatDate = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', dateStyle: 'medium', timeStyle: 'short' })
 const day = new Intl.DateTimeFormat('fa-IR', { timeZone: 'Asia/Tehran', dateStyle: 'medium' })
+const auditDate = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+  timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit',
+})
+const auditTime = new Intl.DateTimeFormat('fa-IR', {
+  timeZone: 'Asia/Tehran', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
 const tehranDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tehran' })
 const calendarDay = new Intl.DateTimeFormat('sv-SE')
 
@@ -22,11 +33,36 @@ const calendarDay = new Intl.DateTimeFormat('sv-SE')
 const asLocalDay = iso => new Date(iso + 'T12:00:00')
 const todayInTehran = () => asLocalDay(tehranDay.format(new Date()))
 const actions = new Map([
-  ['resource.published', 'انتشار منبع'], ['resource.archived', 'بایگانی منبع'], ['resource.deleted', 'حذف دائمی منبع'],
-  ['resource.file_replaced', 'جایگزینی فایل منبع'],
-  ['resource.cleanup_failed', 'خطا در پاک‌سازی فایل'],
-  ['resource.access_policy_changed', 'تغییر سیاست دسترسی'], ['permission.grant', 'اعطای مجوز'],
-  ['permission.revoke', 'لغو مجوز'],
+  ['resource.published', ['انتشار منبع', FileCheck2, 'publish']],
+  ['resource.archived', ['بایگانی منبع', Archive, 'archive']],
+  ['resource.deleted', ['حذف دائمی منبع', Trash2, 'remove']],
+  ['resource.file_replaced', ['جایگزینی فایل منبع', RefreshCw]],
+  ['resource.cleanup_failed', ['خطا در پاک‌سازی فایل', FileWarning, 'remove']],
+  ['resource.access_policy_changed', ['تغییر سیاست دسترسی', ShieldCheck]],
+  ['permission.grant', ['اعطای مجوز', ShieldPlus, 'publish']],
+  ['permission.revoke', ['لغو مجوز', ShieldMinus, 'remove']],
+  ['permission.change', ['ویرایش مجوز', ShieldCheck]],
+  ['permission.delete', ['حذف مجوز', Trash2, 'remove']],
+  ['user.create', ['ایجاد کاربر', Users, 'publish']],
+  ['user.delete', ['حذف کاربر', Trash2, 'remove']],
+  ['user.role.change', ['تغییر نقش کاربر', Users]],
+  ['user.account_status.change', ['تغییر وضعیت حساب', Users]],
+  ['user.is_active.change', ['تغییر وضعیت فعال‌بودن حساب', Users]],
+  ['user.is_staff.change', ['تغییر دسترسی به پنل مدیریت', ShieldCheck]],
+  ['user.is_superuser.change', ['تغییر دسترسی مدیر کل', ShieldCheck]],
+  ['user.groups.change', ['تغییر گروه‌های کاربر', Users]],
+  ['user.user_permissions.change', ['تغییر مجوزهای کاربر', ShieldCheck]],
+  ['subscription.create', ['ایجاد اشتراک', BookOpenCheck, 'publish']],
+  ['subscription.change', ['ویرایش اشتراک', BookOpenCheck]],
+  ['subscription.activate', ['فعال‌سازی اشتراک', BookOpenCheck, 'publish']],
+  ['subscription.renew', ['تمدید اشتراک', RefreshCw, 'publish']],
+  ['subscription.cancel', ['لغو اشتراک', CircleX, 'remove']],
+  ['subscription.delete', ['حذف اشتراک', Trash2, 'remove']],
+  ['subscription_plan.coverage_changed', ['تغییر پوشش طرح اشتراک', Library]],
+])
+const targets = new Map([
+  ['digital_resources', 'منبع'], ['custom_permissions', 'مجوز'], ['users', 'کاربر'],
+  ['user_subscriptions', 'اشتراک'], ['subscription_plans', 'طرح اشتراک'],
 ])
 
 function recent(days) {
@@ -104,7 +140,7 @@ function Filters({ audit, initial, apply, busy, errors }) {
           <GlassSelect id="report-action" maxLength={50} clearLabel="همه" value={draft.action_type}
             aria-describedby={errors?.action_type?.[0] ? 'report-action-error' : undefined}
             customLabel="استفاده از کد" placeholder="نوع عملیات" aria-invalid={Boolean(errors?.action_type?.[0])}
-            options={[...actions].map(([value, label]) => ({ value, label }))}
+            options={[...actions].map(([value, [label]]) => ({ value, label }))}
             onSelect={key => change('action_type', key || undefined)} />
           {errors?.action_type?.[0] && <small id="report-action-error" role="alert">{errors.action_type[0]}</small>}
         </div>
@@ -178,23 +214,75 @@ function Popular({ rows, ordering, sort, page }) {
   </>
 }
 
-function Audit({ rows }) {
+function AuditTimestamp({ value }) {
+  const date = new Date(value)
+  if (!value || !Number.isFinite(date.getTime())) return '—'
+  return <time className="audit-timestamp" dateTime={value}>
+    <bdi dir="ltr">{auditDate.format(date)}</bdi>
+    <span><Clock3 size={14} aria-hidden="true" /><bdi dir="ltr">{auditTime.format(date)}</bdi></span>
+  </time>
+}
+
+function AuditResult({ result }) {
+  const success = result === 'success'
+  if (!success && result !== 'failure') return <bdi>{result || '—'}</bdi>
+  const Icon = success ? CircleCheck : CircleX
+  return <span className={'audit-result audit-' + result}>
+    <Icon size={15} aria-hidden="true" />{success ? 'موفق' : 'ناموفق'}
+  </span>
+}
+
+function Audit({ rows, count, filters }) {
   return <>
-    <h2>رویدادهای ثبت‌شده</h2>
-    {rows.map(row => <div className="report-row" key={row.id}>
-      <div className="min-w-0">
-        <bdi title={row.action_type}>{actions.get(row.action_type) || row.action_type}</bdi>
-        <time className="block text-xs font-normal" dateTime={row.created_at}>{formatDate.format(new Date(row.created_at))}</time>
+    <div className="report-title audit-heading">
+      <div>
+        <h2 id="audit-heading">رویدادهای ثبت‌شده</h2>
+        {Number.isFinite(count) && <span className="audit-count">{number(count)} رویداد</span>}
       </div>
-      <dl>
-        <div><dt>عامل</dt><dd className="break-all">
-          {row.actor_username && <bdi>{row.actor_username} · </bdi>}{number(row.actor_id)}
-        </dd></div>
-        {row.previous_version != null && <div><dt>نسخهٔ قبلی</dt><dd>{number(row.previous_version)}</dd></div>}
-        <div><dt>هدف</dt><dd><bdi>{row.target_entity === 'digital_resources' ? 'منبع' : row.target_entity} · {number(row.target_id)}</bdi></dd></div>
-        <div><dt>نتیجه</dt><dd>{row.result === 'success' ? 'موفق' : row.result === 'failure' ? 'ناموفق' : row.result}</dd></div>
-      </dl>
-    </div>)}
+      <p className="audit-range">
+        <CalendarRange size={16} aria-hidden="true" />
+        <time dir="ltr" dateTime={filters.date_from}>{auditDate.format(new Date(filters.date_from))}</time>
+        {filters.date_from !== filters.date_to && <>تا
+          <time dir="ltr" dateTime={filters.date_to}>{auditDate.format(new Date(filters.date_to))}</time>
+        </>}
+      </p>
+    </div>
+    {rows.length > 0 && <table className="audit-table" aria-labelledby="audit-heading">
+      <thead><tr>
+        <th scope="col">عملیات</th>
+        <th scope="col">عامل</th>
+        <th scope="col">هدف</th>
+        <th scope="col">تاریخ و ساعت <span>(تهران)</span></th>
+        <th scope="col">نتیجه</th>
+      </tr></thead>
+      <tbody>{rows.map(row => {
+        const [label, Icon, tone] = actions.get(row.action_type) || [row.action_type, FileClock]
+        return <tr key={row.id}>
+          <th scope="row">
+            <div className="audit-action">
+              <Icon className="audit-icon" data-tone={tone} size={36} aria-hidden="true" />
+              <div>
+                <bdi title={row.action_type}>{label}</bdi>
+                {row.previous_version != null && <dl><dt>نسخهٔ قبلی</dt><dd>{number(row.previous_version)}</dd></dl>}
+              </div>
+            </div>
+          </th>
+          <td className="audit-actor">
+            <span className="audit-mobile-label" aria-hidden="true">عامل</span>
+            <div>
+              {row.actor_username && <bdi>{row.actor_username}</bdi>}
+              <span>{row.actor_username ? 'شناسه' : 'کاربر'} {toPersianDigits(row.actor_id)}</span>
+            </div>
+          </td>
+          <td className="audit-target">
+            <span className="audit-mobile-label" aria-hidden="true">هدف</span>
+            <bdi>{targets.get(row.target_entity) || row.target_entity}</bdi> {toPersianDigits(row.target_id)}
+          </td>
+          <td><AuditTimestamp value={row.created_at} /></td>
+          <td><AuditResult result={row.result} /></td>
+        </tr>
+      })}</tbody>
+    </table>}
   </>
 }
 
@@ -261,19 +349,19 @@ function ReportPage({ audit }) {
     {denied ? <FeedbackPanel kind="forbidden" message="اجازه مشاهده این گزارش را ندارید." />
       : invalid ? <FeedbackPanel kind="error" message="فیلترهای گزارش را بررسی کنید." />
       : <>
-        <div className="report-period-info">
+        {!audit && <div className="report-period-info">
           <p><CalendarRange size={17} aria-hidden="true" />از {day.format(new Date(filters.date_from))} تا {day.format(new Date(filters.date_to))} به وقت تهران</p>
           {summary.data?.generated_at && <time dateTime={summary.data.generated_at}>
             <Clock3 size={15} aria-hidden="true" />
             زمان تهیه گزارش · {formatDate.format(new Date(summary.data.generated_at))}
           </time>}
-        </div>
+        </div>}
         {(summary.loading || list.loading) && <LoadingDots label="در حال دریافت گزارش…" />}
         {summary.error && <FeedbackPanel kind="error" message="دریافت آمار کتابخانه ممکن نشد." onRetry={summary.retry} />}
         {summary.data && <Summary {...summary.data} />}
         {list.error && <FeedbackPanel kind="error" message={audit ? 'دریافت تاریخچه ممکن نشد.' : 'دریافت فهرست پرطرفدار ممکن نشد.'} onRetry={retryList} />}
         {list.data && <section className="glass-card report-list">
-          {audit ? <Audit rows={list.data.results} /> : <Popular rows={list.data.results} page={page}
+          {audit ? <Audit rows={list.data.results} count={list.data.count} filters={filters} /> : <Popular rows={list.data.results} page={page}
             ordering={ordering} sort={value => { setOrdering(value); setPage(1) }} />}
           {!list.data.results.length && <FeedbackPanel message="در این بازه موردی پیدا نشد." />}
           {(page > 1 || list.data.next) && <nav aria-label="صفحه‌بندی گزارش">

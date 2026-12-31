@@ -141,6 +141,56 @@ it('displays the editor and previous version for a file replacement', async () =
   expect(screen.getByText('نسخهٔ قبلی').nextElementSibling).toHaveTextContent('۱۷')
 })
 
+it('keeps the Jalali date and Tehran clock separate across midnight in audit rows', async () => {
+  const event = {
+    actor_id: 2, action_type: 'resource.archived', target_id: 11, target_entity: 'digital_resources',
+  }
+  vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { count: 2, results: [
+    { ...event, id: 2, created_at: '2026-12-31T20:31:00Z', result: 'success' },
+    { ...event, id: 1, created_at: '2026-12-31T20:29:00Z', result: 'failure',
+      action_type: 'permission.revoke', target_entity: 'custom_permissions' },
+  ] } })
+  show(<AdminReports audit />)
+  const table = await screen.findByRole('table', { name: 'رویدادهای ثبت‌شده' })
+  expect(screen.getByText('۲ رویداد')).toBeVisible()
+  const [, latest, earlier] = within(table).getAllByRole('row')
+  expect(within(latest).getByText('۱۴۰۵/۱۰/۱۱')).toHaveAttribute('dir', 'ltr')
+  expect(within(latest).getByText('۰۰:۰۱').closest('time')).toHaveAttribute('datetime', '2026-12-31T20:31:00Z')
+  expect(within(latest).getByText('کاربر ۲')).toBeVisible()
+  expect(within(latest).getByText('موفق')).toBeVisible()
+  expect(within(earlier).getByText('۱۴۰۵/۱۰/۱۰')).toBeVisible()
+  expect(within(earlier).getByText('۲۳:۵۹')).toBeVisible()
+  expect(within(earlier).getByText('مجوز')).toBeVisible()
+  expect(within(earlier).getByText('ناموفق')).toBeVisible()
+})
+
+it('labels account and subscription events in Persian and preserves unknown action codes', async () => {
+  const event = { actor_id: 2, created_at: '2026-12-29T11:24:00Z', result: 'success', target_id: 1 }
+  vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { count: 3, results: [
+    { ...event, id: 3, action_type: 'user.role.change', target_entity: 'users' },
+    { ...event, id: 2, action_type: 'subscription.activate', target_entity: 'user_subscriptions' },
+    { ...event, id: 1, action_type: 'other.action', target_entity: 'other_entity' },
+  ] } })
+  show(<AdminReports audit />)
+  const table = within(await screen.findByRole('table'))
+  expect(table.getByText('تغییر نقش کاربر')).toBeVisible()
+  expect(table.getByText('فعال‌سازی اشتراک')).toBeVisible()
+  expect(table.getByText('اشتراک')).toBeVisible()
+  expect(table.getByText('other.action')).toBeVisible()
+})
+
+it('shows a single numeric date for a one-day audit filter even without events', async () => {
+  vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { count: 0, results: [] } })
+  show(<AdminReports audit />)
+  await screen.findByText('در این بازه موردی پیدا نشد.')
+  fireEvent.click(screen.getByText('امروز'))
+  fireEvent.click(screen.getByText('اعمال فیلتر'))
+  await screen.findByText('در این بازه موردی پیدا نشد.')
+  const dates = screen.getAllByText(/^[۰-۹]{4}\/[۰-۹]{2}\/[۰-۹]{2}$/, { selector: 'time' })
+  expect(dates).toHaveLength(1)
+  expect(dates[0]).toHaveAttribute('dir', 'ltr')
+})
+
 it('filters audit rows by actor and action and never renders arbitrary event payloads', async () => {
   const get = vi.spyOn(axiosClient, 'get').mockImplementation(async url => ({
     data: { results: url === '/admin/users/' ? [{ username: 'operator', id: 8 }] : [{
