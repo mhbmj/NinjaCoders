@@ -691,7 +691,7 @@ class ResourceAPITests(APITestCase):
                     kwargs={"pk": resource.id}
                 )
 
-                response = self.client.delete(url)
+                response = self.client.delete(url, {"version": resource.version}, format="json")
 
                 self.assertEqual(response.status_code, 200)
 
@@ -721,7 +721,7 @@ class ResourceAPITests(APITestCase):
             kwargs={"pk": archived_resource.id}
         )
 
-        response = self.client.delete(url)
+        response = self.client.delete(url, {"version": archived_resource.version}, format="json")
 
         self.assertEqual(response.status_code, 400)
 
@@ -841,6 +841,7 @@ class ResourceAPITests(APITestCase):
         response = self.client.patch(
             url,
             {
+                "version": self.draft_resource.version,
                 "title": "Updated Draft Title",
             },
             format="json"
@@ -870,6 +871,7 @@ class ResourceAPITests(APITestCase):
         response = self.client.patch(
             url,
             {
+                "version": self.draft_resource.version,
                 "title": "Only Title Changed",
             },
             format="json"
@@ -914,6 +916,7 @@ class ResourceAPITests(APITestCase):
         response = self.client.patch(
             url,
             {
+                "version": resource.version,
                 "title": "",
             },
             format="json"
@@ -948,6 +951,7 @@ class ResourceAPITests(APITestCase):
         response = self.client.patch(
             url,
             {
+                "version": resource.version,
                 "category": None,
             },
             format="json"
@@ -1102,6 +1106,7 @@ class ResourceAPITests(APITestCase):
                 response = self.client.patch(
                     url,
                     {
+                        "version": resource.version,
                         "file_path": duplicate_file,
                     },
                     format="multipart"
@@ -1157,6 +1162,7 @@ class ResourceAPITests(APITestCase):
         response = self.client.patch(
             url,
             {
+                "version": archived_resource.version,
                 "title": "Trying to Update Archived Book",
             },
             format="json"
@@ -1200,7 +1206,7 @@ class ResourceAPITests(APITestCase):
                     kwargs={"pk": resource.id}
                 )
 
-                response = self.client.post(url)
+                response = self.client.post(url, {"version": resource.version}, format="json")
 
                 self.assertEqual(response.status_code, 200)
 
@@ -1239,7 +1245,7 @@ class ResourceAPITests(APITestCase):
             kwargs={"pk": self.draft_resource.id}
         )
 
-        response = self.client.post(url)
+        response = self.client.post(url, {"version": self.draft_resource.version}, format="json")
 
         self.assertEqual(response.status_code, 400)
 
@@ -1269,7 +1275,7 @@ class ResourceAPITests(APITestCase):
             kwargs={"pk": archived_resource.id}
         )
 
-        response = self.client.post(url)
+        response = self.client.post(url, {"version": archived_resource.version}, format="json")
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
@@ -1292,7 +1298,7 @@ class ResourceAPITests(APITestCase):
             kwargs={"pk": self.published_resource.id}
         )
 
-        response = self.client.post(url)
+        response = self.client.post(url, {"version": self.published_resource.version}, format="json")
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(

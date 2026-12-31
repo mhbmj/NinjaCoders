@@ -126,7 +126,7 @@ class ResourceAuditLogTests(APITestCase):
                     kwargs={"pk": self.resource.pk},
                 )
 
-                response = self.client.post(url)
+                response = self.client.post(url, {"version": self.resource.version}, format="json")
 
                 self.assertEqual(
                     response.status_code,
@@ -196,7 +196,7 @@ class ResourceAuditLogTests(APITestCase):
             kwargs={"pk": self.resource.pk},
         )
 
-        response = self.client.delete(url)
+        response = self.client.delete(url, {"version": self.resource.version}, format="json")
 
         self.assertEqual(
             response.status_code,
@@ -237,7 +237,7 @@ class ResourceAuditLogTests(APITestCase):
 
         response = self.client.patch(
             url,
-            {"access_policy": new_policy},
+            {"version": self.resource.version, "access_policy": new_policy},
             format="json",
         )
 
@@ -269,7 +269,7 @@ class ResourceAuditLogTests(APITestCase):
 
         response = self.client.patch(
             url,
-            {"title": "Updated Without Policy Change"},
+            {"version": self.resource.version, "title": "Updated Without Policy Change"},
             format="json",
         )
 
@@ -392,6 +392,7 @@ class ResourceAuditLogTests(APITestCase):
                     self.client.patch(
                         url,
                         {
+                            "version": self.resource.version,
                             "access_policy": available_policies[0],
                             "file_path": new_file,
                         },
@@ -489,6 +490,7 @@ class ResourceAuditLogTests(APITestCase):
                     self.client.patch(
                         url,
                         {
+                            "version": self.resource.version,
                             "access_policy": available_policies[0],
                             "cover_image": new_cover,
                         },

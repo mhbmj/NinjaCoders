@@ -155,6 +155,36 @@ class DraftCreateView(generics.CreateAPIView):
         serializer.save(status=DigitalResource.Status.DRAFT)
 
 
+def resource_version_error(data, resource):
+    """Compare with the locked row before checking state or writing files."""
+    version = data.get("version") if isinstance(data, dict) else None
+    if hasattr(data, "getlist"):
+        # Multipart fields arrive as text. Never accept duplicate or fractional values.
+        if (len(data.getlist("version")) == 1 and isinstance(version, str)
+                and len(version) <= 10 and version.isascii() and version.isdecimal()):
+            version = int(version)
+        else:
+            version = None
+
+    if type(version) is not int or not 1 <= version <= 2147483647:
+        message = "Version must be a positive integer."
+        return Response(
+            {"detail": message, "code": "invalid_version", "errors": {"version": [message]}},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if version != resource.version:
+        return Response(
+            {
+                "detail": "The resource has changed. Refresh and retry.",
+                "code": "version_conflict",
+                "current_version": resource.version,
+            },
+            status=status.HTTP_409_CONFLICT,
+        )
+    return None
+
+
 class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ResourceSerializer
     lookup_field = "pk"
@@ -225,6 +255,10 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                 ).exists():
                     raise Http404("Resource not found.")
 
+                version_error = resource_version_error(request.data, instance)
+                if version_error is not None:
+                    return version_error
+
                 if instance.status == DigitalResource.Status.ARCHIVED:
                     return Response(
                         {
@@ -244,20 +278,7 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
                 serializer.is_valid(raise_exception=True)
 
-                try:
-                    self.perform_update(serializer)
-
-                except ValidationError as exc:
-                    if (
-                        isinstance(exc.detail, dict)
-                        and str(exc.detail.get("code")) == "version_conflict"
-                    ):
-                        return Response(
-                            exc.detail,
-                            status=status.HTTP_409_CONFLICT,
-                        )
-
-                    raise
+                self.perform_update(serializer)
 
                 updated_resource = serializer.instance
 
@@ -288,6 +309,10 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             except DigitalResource.DoesNotExist:
                 raise Http404("Resource not found.")
 
+            version_error = resource_version_error(request.data, instance)
+            if version_error is not None:
+                return version_error
+
             if instance.status == DigitalResource.Status.ARCHIVED:
                 return Response(
                     {
@@ -296,42 +321,6 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-
-            expected_version = request.data.get("version")
-
-            if expected_version is not None:
-                try:
-                    expected_version = int(expected_version)
-                except (TypeError, ValueError):
-                    return Response(
-                        {
-                            "detail": "Version must be a positive integer.",
-                            "code": "invalid_version",
-                        },
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-
-                if expected_version < 1:
-                    return Response(
-                        {
-                            "detail": "Version must be a positive integer.",
-                            "code": "invalid_version",
-                        },
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-
-                if expected_version != instance.version:
-                    return Response(
-                        {
-                            "detail": (
-                                "The resource has changed. "
-                                "Refresh and retry."
-                            ),
-                            "code": "version_conflict",
-                            "current_version": instance.version,
-                        },
-                        status=status.HTTP_409_CONFLICT,
-                    )
 
             instance.status = DigitalResource.Status.ARCHIVED
             instance.version += 1
@@ -370,6 +359,10 @@ def publish_resource(request, pk):
         except DigitalResource.DoesNotExist:
             raise Http404("Resource not found.")
 
+        version_error = resource_version_error(request.data, resource)
+        if version_error is not None:
+            return version_error
+
         if resource.status == DigitalResource.Status.ARCHIVED:
             return Response(
                 {
@@ -387,42 +380,6 @@ def publish_resource(request, pk):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-        expected_version = request.data.get("version")
-
-        if expected_version is not None:
-            try:
-                expected_version = int(expected_version)
-            except (TypeError, ValueError):
-                return Response(
-                    {
-                        "detail": "Version must be a positive integer.",
-                        "code": "invalid_version",
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            if expected_version < 1:
-                return Response(
-                    {
-                        "detail": "Version must be a positive integer.",
-                        "code": "invalid_version",
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            if expected_version != resource.version:
-                return Response(
-                    {
-                        "detail": (
-                            "The resource has changed. "
-                            "Refresh and retry."
-                        ),
-                        "code": "version_conflict",
-                        "current_version": resource.version,
-                    },
-                    status=status.HTTP_409_CONFLICT,
-                )
 
         errors = ResourceSerializer.publication_errors(resource)
         if errors:
