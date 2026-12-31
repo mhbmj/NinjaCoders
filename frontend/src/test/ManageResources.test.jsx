@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import App from '../App'
@@ -32,10 +32,106 @@ function openPage({ role, path = '/dashboard/resources', loadResources }) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   localStorage.clear()
   window.history.replaceState({}, '', '/')
+})
+
+function extractionPage(...stages) {
+  return { results: stages.map((status, index) => ({
+    ...firstPage.results[index],
+    processing: { status, can_retry: status === 'failed', attempt_id: 'current' },
+  })) }
+}
+
+async function advance(ms) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+}
+
+it('polls once per page until all extractions finish and preserves unsent search text', async () => {
+  vi.useFakeTimers()
+  const loadResources = vi.fn()
+    .mockResolvedValueOnce(extractionPage('pending', 'processing'))
+    .mockResolvedValueOnce(extractionPage('processing', 'ready'))
+    .mockResolvedValue(extractionPage('failed', 'ready'))
+  const get = openPage({ role: 'ADMIN', path: '/dashboard/resources?search=book&page=2', loadResources })
+  await advance(0)
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'عبارت جدید' } })
+  expect(screen.getByText(/استخراج متن • در صف/)).toBeVisible()
+  await advance(4999)
+  expect(loadResources).toHaveBeenCalledTimes(1)
+  await advance(1)
+  expect(screen.getByText(/استخراج متن • آماده/)).toBeVisible()
+  expect(screen.getByRole('searchbox')).toHaveValue('عبارت جدید')
+  expect(get).toHaveBeenLastCalledWith('/resources/', expect.objectContaining({
+    params: expect.objectContaining({ page: 2, search: 'book', include_processing: true }),
+  }))
+  await advance(5000)
+  expect(screen.getByRole('button', { name: 'تلاش مجدد برای کتاب ناتمام' })).toBeVisible()
+  await advance(15000)
+  expect(loadResources).toHaveBeenCalledTimes(3)
+  expect(get.mock.calls.filter(([url]) => url === '/categories/')).toHaveLength(1)
+})
+
+it('pauses while hidden, resumes on return and stops when the filtered list becomes empty', async () => {
+  vi.useFakeTimers()
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  const loadResources = vi.fn().mockResolvedValueOnce(extractionPage('processing')).mockResolvedValue({ results: [] })
+  const get = openPage({ role: 'LIBRARIAN', path: '/dashboard/resources?processing_status=processing', loadResources })
+  await advance(0)
+  hidden.mockReturnValue(true)
+  fireEvent(document, new Event('visibilitychange'))
+  await advance(10000)
+  expect(loadResources).toHaveBeenCalledTimes(1)
+  hidden.mockReturnValue(false)
+  fireEvent(document, new Event('visibilitychange'))
+  await advance(0)
+  expect(get).toHaveBeenLastCalledWith('/resources/', expect.objectContaining({
+    params: expect.objectContaining({ processing_status: 'processing' }),
+  }))
+  expect(screen.getByText('منبعی با این مشخصات پیدا نشد.')).toBeVisible()
+  await advance(10000)
+  expect(loadResources).toHaveBeenCalledTimes(2)
+})
+
+it('cancels slow polls on filter changes and ignores their late responses', async () => {
+  vi.useFakeTimers()
+  let finish
+  const pending = new Promise(resolve => { finish = resolve })
+  const loadResources = vi.fn().mockResolvedValueOnce(extractionPage('pending'))
+    .mockReturnValueOnce(pending).mockResolvedValue(extractionPage('ready'))
+  const get = openPage({ role: 'ADMIN', loadResources })
+  await advance(0)
+  await advance(15000)
+  expect(loadResources).toHaveBeenCalledTimes(2)
+  const signal = get.mock.lastCall[1].signal
+  expect(screen.getByText('کتاب ناتمام')).toBeVisible()
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'کتاب' } })
+  fireEvent.submit(screen.getByRole('search'))
+  await advance(0)
+  expect(signal.aborted).toBe(true)
+  finish(extractionPage('failed'))
+  await advance(10000)
+  expect(screen.getByText(/استخراج متن • آماده/)).toBeVisible()
+  expect(loadResources).toHaveBeenCalledTimes(3)
+})
+
+it('retains rows across a temporary poll failure but removes them when access is denied', async () => {
+  vi.useFakeTimers()
+  const loadResources = vi.fn().mockResolvedValueOnce(extractionPage('processing'))
+    .mockRejectedValueOnce(new Error('offline')).mockRejectedValue({ response: { status: 403 } })
+  openPage({ role: 'LIBRARIAN', loadResources })
+  await advance(0)
+  await advance(5000)
+  expect(screen.getByText('کتاب ناتمام')).toBeVisible()
+  expect(screen.getByText(/به‌روزرسانی وضعیت استخراج انجام نشد/)).toBeVisible()
+  await advance(5000)
+  expect(screen.queryByText('کتاب ناتمام')).toBeNull()
+  expect(screen.getByRole('alert')).toHaveTextContent('اجازه مدیریت منابع را ندارید.')
+  await advance(10000)
+  expect(loadResources).toHaveBeenCalledTimes(3)
 })
 
 it.each(['ADMIN', 'LIBRARIAN'])('shows resource titles, categories and statuses from the dashboard for %s', async role => {
