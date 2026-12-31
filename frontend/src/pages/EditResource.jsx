@@ -124,7 +124,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   const draft = meta.status === 'draft'
   const changes = changesSince(original, values)
   const dirty = Boolean(Object.keys(changes).length || files.file || files.cover_image)
-  const unsupported = !creating && !Number.isInteger(meta.version)
+  const unsupported = !creating && (!Number.isInteger(meta.version) || meta.version < 1)
   const locked = unsupported || meta.status === 'archived' || feedback.conflict
 
   function clearFieldError(name) {
@@ -195,7 +195,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
       const { data, status } = error.response ?? {}
       if (status === 409 && data?.code === 'similar_resource') {
         setSimilar(data.matches)
-      } else if (status === 409) {
+      } else if (status === 409 || data?.code === 'invalid_version') {
         setFeedback({ conflict: true, error: 'نسخهٔ منبع تغییر کرده است. با دریافت نسخهٔ جدید، تغییرات ذخیره‌نشده کنار گذاشته می‌شوند.' })
       } else {
         const { localized, formError } = resourceErrors(data)

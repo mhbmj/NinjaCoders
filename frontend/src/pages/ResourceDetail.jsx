@@ -108,7 +108,10 @@ function ResourceView({ id, isAuthenticated, isLibrarian }) {
             ) : (
               <>
                 <ActionIcon action="edit" label="ویرایش منبع" to={`/dashboard/resources/${id}/edit`} state={state} />
-                <ArchiveResourceButton key={resource.id} resource={resource} onArchived={archivedId => {
+                <ArchiveResourceButton key={resource.id} resource={resource} onRefresh={() => {
+                  setResource(null)
+                  setAttempt(n => n + 1)
+                }} onArchived={archivedId => {
                   setResource(current => current?.id === archivedId ? { ...current, status: 'archived' } : current)
                 }} />
               </>

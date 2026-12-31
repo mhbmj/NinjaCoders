@@ -144,8 +144,11 @@ it('shows missing publication fields without submitting', async () => {
   expect(post).not.toHaveBeenCalled()
 })
 
-it('retains the input after conflict until the user reloads', async () => {
-  vi.spyOn(axiosClient, 'patch').mockRejectedValue({ response: { status: 409 } })
+it.each([
+  [409, 'version_conflict'],
+  [400, 'invalid_version'],
+])('retains the input on %i %s until the user reloads', async (status, code) => {
+  vi.spyOn(axiosClient, 'patch').mockRejectedValue({ response: { status, data: { code } } })
   openPage({ role: 'ADMIN', response: draft })
   await screen.findByLabelText('عنوان')
   change('عنوان', 'موقت')
@@ -319,7 +322,7 @@ it('maps missing file metadata to the upload field and focuses it', async () => 
   await screen.findByLabelText('عنوان')
   click('انتشار منبع')
   await screen.findByText(/مشخصات فایل ناقص/)
-  expect(screen.getByLabelText('فایل اصلی')).toHaveFocus()
+  await waitFor(() => expect(screen.getByLabelText('فایل اصلی')).toHaveFocus())
   expect(screen.getAllByRole('alert')).toHaveLength(1)
 })
 
@@ -331,7 +334,7 @@ it('shows field-specific Persian errors without moving focus while the user corr
   const title = await screen.findByLabelText('عنوان')
   click('انتشار منبع')
   await screen.findByText('عنوان منبع را وارد کنید.')
-  expect(title).toHaveFocus()
+  await waitFor(() => expect(title).toHaveFocus())
   change('عنوان', 'کتاب')
   expect(title).toHaveFocus()
   expect(title).toHaveAttribute('aria-invalid', 'false')
