@@ -120,11 +120,7 @@ class ResourceSerializer(serializers.ModelSerializer):
         required=False,
     )
 
-    version = serializers.IntegerField(
-        required=False,
-        min_value=1,
-    )
-
+    version = serializers.IntegerField(read_only=True)
     file_type = serializers.CharField(read_only=True)
     file_hash = serializers.CharField(read_only=True)
     file_size = serializers.IntegerField(read_only=True)
@@ -343,8 +339,6 @@ class ResourceSerializer(serializers.ModelSerializer):
             DigitalResource.Status.DRAFT,
         )
 
-        validated_data.pop("version", None)
-
         resource = DigitalResource(
             **validated_data,
             created_by=self.context["request"].user,
@@ -472,20 +466,6 @@ class ResourceSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         tags = validated_data.pop("tags", None)
         collections = validated_data.pop("collections", None)
-        expected_version = validated_data.pop("version", None)
-
-        if (
-            expected_version is not None
-            and expected_version != instance.version
-        ):
-            raise serializers.ValidationError({
-                "code": "version_conflict",
-                "detail": (
-                    "This resource has been modified by another user. "
-                    "Refresh it before trying again."
-                ),
-                "current_version": instance.version,
-            })
 
         check_similarity(validated_data, instance=instance)
         validated_data.pop("confirm_similar", None)

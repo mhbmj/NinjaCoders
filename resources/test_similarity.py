@@ -44,7 +44,7 @@ class ResourceSimilarityTests(APITestCase):
         for _ in range(2):
             self.assertEqual(self.client.post(self.path + "drafts/", {}, format="json").status_code, 201)
         first = self.path + str(self.original.data["id"]) + "/"
-        response = self.client.patch(first, {"title": "كتاب هاي فارسي"}, format="json")
+        response = self.client.patch(first, {"version": self.original.data["version"], "title": "كتاب هاي فارسي"}, format="json")
         self.assertEqual(response.status_code, 200)
         book = DigitalResource.objects.order_by("-pk").first()
         edit = self.path + str(book.pk) + "/"

@@ -213,7 +213,7 @@ export default function ManageResources() {
                             {resource.status !== 'archived' && <div className="flex flex-wrap items-center gap-1">
                               <ActionIcon action="edit" to={`/dashboard/resources/${resource.id}/edit`} state={{ managementQuery: search }}
                                 label={'ویرایش ' + toPersianDigits(resource.title || 'بدون عنوان')} />
-                              <ArchiveResourceButton resource={resource} onArchived={markArchived} />
+                              <ArchiveResourceButton resource={resource} onRefresh={refresh} onArchived={markArchived} />
                             </div>}
                           </td>
                         </tr>
