@@ -34,7 +34,7 @@ class FavoriteListView(APIView):
         # Re-evaluate visibility before counting, even when a grant was valid at save time.
         visible = visible_books(request.user)
         if params["search"]:
-            visible = search(visible, params["search"])
+            visible = search(visible, params["search"], request.user)
         saved = Favorite.objects.filter(
             user=request.user, resource_id__in=visible.values("pk"),
         ).select_related("resource").prefetch_related("resource__authors").order_by("-created_at", "-pk")

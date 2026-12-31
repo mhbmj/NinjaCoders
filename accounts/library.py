@@ -113,7 +113,7 @@ class LibrarySummaryView(APIView):
         if access != "all":
             books = books.filter(**{access: True})
         if params["search"]:
-            books = search(books, params["search"])
+            books = search(books, params["search"], request.user)
         matched = books.count() if params["search"] else totals[access]
         pages = max(1, (matched + self.page_size - 1) // self.page_size)
         page = min(params["page"], pages)

@@ -3,8 +3,13 @@ import uuid
 from pathlib import Path
 
 from django.conf import settings
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
+
+from .search_normalization import normalized
+
+
+MAX_AUTOMATIC_RECOVERIES = 3
 
 
 def resource_upload_to(instance, filename):
@@ -119,9 +124,18 @@ class DigitalResource(models.Model):
         blank=True,
     )
 
-    tags = models.ManyToManyField("Tag", through="ResourceTag", related_name="resources", blank=True)
+    tags = models.ManyToManyField(
+        "Tag",
+        through="ResourceTag",
+        related_name="resources",
+        blank=True,
+    )
+
     collections = models.ManyToManyField(
-        "Collection", through="CollectionResource", related_name="resources", blank=True,
+        "Collection",
+        through="CollectionResource",
+        related_name="resources",
+        blank=True,
     )
 
     @property
@@ -187,6 +201,16 @@ class DigitalResource(models.Model):
     description = models.TextField(
         null=True,
         blank=True,
+    )
+
+    summary = models.TextField(
+        blank=True,
+        default="",
+    )
+
+    keywords = models.JSONField(
+        blank=True,
+        default=list,
     )
 
     file_path = models.FileField(
@@ -323,7 +347,10 @@ class Collection(models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     is_confidential = models.BooleanField(default=False)
-    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -341,7 +368,10 @@ class ResourceTag(models.Model):
     class Meta:
         db_table = "resource_tags"
         constraints = [
-            models.UniqueConstraint(fields=["resource", "tag"], name="unique_resource_tag"),
+            models.UniqueConstraint(
+                fields=["resource", "tag"],
+                name="unique_resource_tag",
+            ),
         ]
 
 
@@ -353,5 +383,111 @@ class CollectionResource(models.Model):
     class Meta:
         db_table = "collection_resources"
         constraints = [
-            models.UniqueConstraint(fields=["collection", "resource"], name="unique_collection_resource"),
+            models.UniqueConstraint(
+                fields=["collection", "resource"],
+                name="unique_collection_resource",
+            ),
         ]
+
+
+class ExtractedContent(models.Model):
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        PROCESSING = "processing", "Processing"
+        READY = "ready", "Ready"
+        FAILED = "failed", "Failed"
+
+    resource = models.OneToOneField(
+        DigitalResource,
+        on_delete=models.CASCADE,
+        related_name="extracted_content",
+    )
+
+    file_hash = models.CharField(max_length=64)
+
+    attempt_id = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        editable=False,
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+
+    content = models.TextField(blank=True, default="")
+    # Normalize once per write. Emptying content also clears the search key.
+    search_text = models.GeneratedField(
+        expression=normalized("content"),
+        output_field=models.TextField(),
+        db_persist=True,
+    )
+
+    indexed_at = models.DateTimeField(null=True, blank=True)
+
+    error_code = models.CharField(max_length=50, blank=True, default="")
+
+    heartbeat_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    automatic_attempts = models.PositiveSmallIntegerField(
+        default=0,
+        validators=[MaxValueValidator(MAX_AUTOMATIC_RECOVERIES)],
+    )
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "extracted_contents"
+        indexes = [
+            models.Index(
+                fields=["status", "updated_at"],
+                name="extracted_status_updated_idx",
+            ),
+            models.Index(
+                fields=["status", "heartbeat_at"],
+                name="extracted_status_heartbeat_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(
+                        status="ready",
+                        content__gt="",
+                        indexed_at__isnull=False,
+                        error_code="",
+                    )
+                    | models.Q(
+                        status="failed",
+                        content="",
+                        indexed_at__isnull=True,
+                        error_code__gt="",
+                    )
+                    | models.Q(
+                        status__in=["pending", "processing"],
+                        content="",
+                        indexed_at__isnull=True,
+                        error_code="",
+                    )
+                ),
+                name="extracted_content_status_consistency",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    automatic_attempts__lte=MAX_AUTOMATIC_RECOVERIES
+                ),
+                name="extracted_automatic_attempts_max_three",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"Extracted content for resource "
+            f"#{self.resource_id} ({self.status})"
+        )

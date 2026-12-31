@@ -5,7 +5,7 @@ from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q, Value
+from django.db.models import Exists, F, OuterRef, Q, Value
 from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, Http404
 from django.urls import reverse
@@ -31,7 +31,7 @@ from access.services import (
 from .downloads import download_access
 from .reading import read_access
 from .catalog import filter_catalog
-from .models import DigitalResource, Category, Author, Publisher
+from .models import DigitalResource, ExtractedContent, Category, Author, Publisher
 from .serializers import (
     ResourceSerializer,
     CategoryListSerializer,
@@ -109,10 +109,47 @@ class ResourceListCreateView(ResourceWriteErrorsMixin, generics.ListCreateAPIVie
     serializer_class = ResourceSerializer
     pagination_class = ResourcePagination
 
+    def has_processing_parameters(self):
+        params = self.request.query_params
+        return (
+            "include_processing" in params
+            or "processing_status" in params
+        )
+
     def get_permissions(self):
-        if self.request.method == "POST":
+        if (
+            self.request.method == "POST"
+            or self.has_processing_parameters()
+        ):
             return [CanManageResources()]
+
         return [AllowAny()]
+
+    def get_processing_options(self):
+        params = self.request.query_params
+        include = params.getlist("include_processing")
+        stages = params.getlist("processing_status")
+        errors = {}
+        if include and include != ["true"]:
+            errors["include_processing"] = ["فقط یک مقدار true مجاز است."]
+        if stages and (len(stages) != 1 or stages[0] not in ExtractedContent.Status.values):
+            errors["processing_status"] = ["یک وضعیت پردازش معتبر انتخاب کنید."]
+        if errors:
+            raise ValidationError({"errors": errors})
+        return bool(include or stages), stages[0] if stages else None
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(
+            request,
+            response,
+            *args,
+            **kwargs,
+        )
+
+        if self.has_processing_parameters():
+            response["Cache-Control"] = "private, no-store"
+
+        return response
 
     def get_queryset(self):
         queryset = (
@@ -135,16 +172,36 @@ class ResourceListCreateView(ResourceWriteErrorsMixin, generics.ListCreateAPIVie
             queryset,
         )
 
-        return filter_catalog(
+        queryset = filter_catalog(
             with_favorite_status(queryset, self.request.user),
             self.request.query_params,
             manager=can_manage_resources(self.request.user),
+            user=self.request.user,
         )
+
+        include_processing, processing_status = self.get_processing_options()
+        if include_processing:
+            queryset = queryset.select_related("extracted_content").defer("extracted_content__content", "extracted_content__search_text")
+        if processing_status:
+            queryset = queryset.filter(
+                extracted_content__status=processing_status,
+                extracted_content__file_hash=F("file_hash"),
+                file_path__gt="",
+                file_hash__gt="",
+            )
+
+        return queryset
 
     def list(self, request, *args, **kwargs):
         response = super().list(request, *args, **kwargs)
         add_never_cache_headers(response)
+
         return response
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["include_processing"] = self.request.method == "GET" and self.has_processing_parameters()
+        return context
 
     def perform_create(self, serializer):
         try:

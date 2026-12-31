@@ -5,7 +5,7 @@ from django.db.models import Value
 from rest_framework import serializers
 from rest_framework.exceptions import APIException
 
-from .catalog import normalized
+from .search_normalization import normalized
 from .models import DigitalResource
 from .services import calculate_file_hash
 
