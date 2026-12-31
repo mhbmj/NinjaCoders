@@ -490,6 +490,24 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     expect(axiosClient.post.mock.calls[0][1].has('confirm_similar')).toBe(false)
   })
 
+  it('shows the duplicate file error on the selected file and keeps the form', async () => {
+    axiosClient.post.mockRejectedValueOnce({ response: { status: 400, data: {
+      code: 'validation_error', detail: 'ورودی نامعتبر است.',
+      errors: { file_path: ['This file has already been uploaded.'] },
+    } } })
+    renderCreateResource()
+    const title = screen.getByLabelText(/عنوان منبع/)
+    fireEvent.change(title, { target: { value: 'کتاب جدید' } })
+    await choose(/دسته‌بندی/, 'کتاب')
+    const input = screen.getByLabelText('انتخاب فایل اصلی منبع')
+    const file = makeFile('book.pdf', 'application/pdf', '%PDF-1.4 test')
+    fireEvent.change(input, { target: { files: [file] } })
+    fireEvent.click(screen.getByRole('button', { name: /ثبت منبع/ }))
+    expect(await screen.findByText('این فایل قبلاً ثبت شده است.')).toBeVisible()
+    expect(title).toHaveValue('کتاب جدید')
+    expect(input.files[0]).toBe(file)
+  })
+
   it('opens the saved draft without announcing publication', async () => {
     axiosClient.post.mockResolvedValueOnce({ data: { id: 8, status: 'draft' } })
     renderCreateResource()

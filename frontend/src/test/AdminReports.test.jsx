@@ -129,6 +129,18 @@ it.each([false, true])('selects Persian report dates and submits the correspondi
   }
 })
 
+it('displays the editor and previous version for a file replacement', async () => {
+  vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { results: [{
+    id: 24, actor_id: 5, actor_username: 'library_editor', previous_version: 17,
+    target_entity: 'digital_resources', target_id: 42, action_type: 'resource.file_replaced',
+    result: 'success', created_at: '2026-12-29T11:24:00Z',
+  }] } })
+  show(<AdminReports audit />)
+  await screen.findByText('جایگزینی فایل منبع', { selector: 'bdi' })
+  expect(screen.getByText(/library_editor/)).toBeVisible()
+  expect(screen.getByText('نسخهٔ قبلی').nextElementSibling).toHaveTextContent('۱۷')
+})
+
 it('filters audit rows by actor and action and never renders arbitrary event payloads', async () => {
   const get = vi.spyOn(axiosClient, 'get').mockImplementation(async url => ({
     data: { results: url === '/admin/users/' ? [{ username: 'operator', id: 8 }] : [{

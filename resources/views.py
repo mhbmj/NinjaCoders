@@ -90,7 +90,22 @@ def with_favorite_status(queryset, user):
     return queryset.annotate(is_favorite=saved)
 
 
-class ResourceListCreateView(generics.ListCreateAPIView):
+class ResourceWriteErrorsMixin:
+    """Normalize field errors from validation, storage and duplicate checks."""
+    def handle_exception(self, exc):
+        response = super().handle_exception(exc)
+        if (self.request.method in {"POST", "PUT", "PATCH"}
+                and isinstance(exc, ValidationError) and isinstance(response.data, dict)
+                and "errors" not in response.data and "detail" not in response.data):
+            response.data = {
+                "code": "validation_error",
+                "detail": "ورودی نامعتبر است.",
+                "errors": response.data,
+            }
+        return response
+
+
+class ResourceListCreateView(ResourceWriteErrorsMixin, generics.ListCreateAPIView):
     serializer_class = ResourceSerializer
     pagination_class = ResourcePagination
 
@@ -148,7 +163,7 @@ class ResourceListCreateView(generics.ListCreateAPIView):
             raise
 
 
-class DraftCreateView(generics.CreateAPIView):
+class DraftCreateView(ResourceWriteErrorsMixin, generics.CreateAPIView):
     """Create an incomplete resource in draft status."""
 
     serializer_class = ResourceSerializer
@@ -188,7 +203,7 @@ def resource_version_error(data, resource):
     return None
 
 
-class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
+class ResourceDetailView(ResourceWriteErrorsMixin, generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ResourceSerializer
     lookup_field = "pk"
 
@@ -272,6 +287,8 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                     )
 
                 previous_policy = instance.access_policy
+                previous_file = instance.file_path.name
+                previous_version = instance.version
 
                 serializer = self.get_serializer(
                     instance,
@@ -284,6 +301,12 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                 self.perform_update(serializer)
 
                 updated_resource = serializer.instance
+
+                if previous_file and updated_resource.file_path.name != previous_file:
+                    record_action(
+                        request.user, "resource.file_replaced", updated_resource,
+                        previous_version=previous_version,
+                    )
 
                 if updated_resource.access_policy != previous_policy:
                     record_action(

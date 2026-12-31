@@ -440,7 +440,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 ).exists()
             ):
                 raise serializers.ValidationError({
-                    "file_path": "This file has already been uploaded."
+                    "file_path": ["This file has already been uploaded."]
                 }) from exc
 
             raise
@@ -628,7 +628,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 ).exclude(pk=instance.pk).exists()
             ):
                 raise serializers.ValidationError({
-                    "file_path": "This file has already been uploaded."
+                    "file_path": ["This file has already been uploaded."]
                 }) from exc
 
             raise

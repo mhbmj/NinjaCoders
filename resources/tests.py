@@ -640,7 +640,7 @@ class ResourceAPITests(APITestCase):
                             url, {field: value, "version": book.version}, format=encoding,
                         )
                         self.assertEqual(result.status_code, 400, result.data)
-                        self.assertIn(field, result.data)
+                        self.assertIn(field, result.data["errors"])
                         book.refresh_from_db()
                         self.assertEqual((book.language, book.access_policy, book.version), original)
                         self.assertFalse(AuditLog.objects.exists())
@@ -929,7 +929,7 @@ class ResourceAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("title", response.data)
+        self.assertIn("title", response.data["errors"])
 
         resource.refresh_from_db()
 
@@ -964,7 +964,7 @@ class ResourceAPITests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("category", response.data)
+        self.assertIn("category", response.data["errors"])
 
         resource.refresh_from_db()
 
@@ -1119,7 +1119,8 @@ class ResourceAPITests(APITestCase):
                 )
 
                 self.assertEqual(response.status_code, 400)
-                self.assertIn("file_path", response.data)
+                self.assertEqual(response.data["errors"]["file_path"], ["This file has already been uploaded."])
+                self.assertFalse(AuditLog.objects.filter(action_type="resource.file_replaced").exists())
 
                 resource.refresh_from_db()
 

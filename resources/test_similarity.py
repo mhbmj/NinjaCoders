@@ -65,8 +65,25 @@ class ResourceSimilarityTests(APITestCase):
                 "title": "کتاب‌های فارسی", "file_path": self.pdf("one"), "confirm_similar": flag,
             }, format="multipart")
             self.assertEqual(response.status_code, 400)
-            self.assertIn("file_path", response.data)
+            self.assertEqual(response.data["code"], "validation_error")
+            self.assertNotIn("file_path", response.data)
+            self.assertEqual(response.data["errors"]["file_path"], ["This file has already been uploaded."])
         self.assertEqual(DigitalResource.objects.count(), 1)
+
+    def test_invalid_uploads_share_the_field_error_envelope(self):
+        for send, url in [
+            (self.client.post, self.path),
+            (self.client.post, self.path + "drafts/"),
+            (self.client.patch, self.path + str(self.original.data["id"]) + "/"),
+        ]:
+            with self.subTest(path=url):
+                response = send(url, {
+                    "version": 1, "file_path": SimpleUploadedFile("broken.pdf", b"broken"),
+                }, format="multipart")
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.data["code"], "validation_error")
+                self.assertIsInstance(response.data["errors"]["file_path"], list)
+                self.assertNotIn("file_path", response.data)
 
     def test_member_cannot_query_matches(self):
         self.client.force_authenticate(get_user_model().objects.create_user("member", email="m@test.org"))

@@ -9,6 +9,9 @@ logger = logging.getLogger(__name__)
 class AuditLog(models.Model):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     action_type = models.CharField(max_length=50, db_index=True)
+    # Capture the editor's username at replacement time, even if later renamed.
+    actor_username = models.CharField(max_length=150, null=True, blank=True)
+    previous_version = models.PositiveIntegerField(null=True, blank=True)
     target_entity = models.CharField(max_length=50)
     target_id = models.PositiveBigIntegerField()
     result = models.CharField(max_length=20, default="success")
@@ -20,11 +23,13 @@ class AuditLog(models.Model):
         default_permissions = ("view",)
 
 
-def record_action(actor, action_type, target):
+def record_action(actor, action_type, target, *, previous_version=None):
     """Call inside the mutation transaction with a server-defined action name."""
     return AuditLog.objects.create(
         actor=actor,
         action_type=action_type,
+        previous_version=previous_version,
+        actor_username=actor.username if previous_version is not None else None,
         target_entity=target._meta.db_table,
         target_id=target.pk,
     )
