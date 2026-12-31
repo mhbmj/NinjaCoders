@@ -1,9 +1,11 @@
 import SectionHeading from '../components/ResourceSectionHeading'
-import { BookOpen, Building2, FileText, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Building2, Save, Send, ShieldCheck } from 'lucide-react'
 import ResourceGroups from '../components/ResourceGroups'
-import ResourceFilePicker from '../components/ResourceFilePicker'
+import SimilarResourceDialog from '../components/SimilarResourceDialog'
+import ResourceForm, { ResourceBasics } from '../components/ResourceForm'
 import GlassSelect from '../components/GlassSelect'
 import LoadingDots from '../components/LoadingDots'
+import FeedbackPanel from '../components/FeedbackPanel'
 import React, { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import axiosClient from '../api/axiosClient'
@@ -15,8 +17,6 @@ import {
   validateCoverImage, validateDocumentFile, validatePageCount,
 } from '../utils/resourceValidation'
 
-const secondary = 'glass-btn-secondary'
-const primary = 'glass-btn-primary'
 const calendars = [{ value: 'jalali', label: 'شمسی' }, { value: 'gregorian', label: 'میلادی' }]
 
 function initialValues(resource) {
@@ -98,6 +98,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   const [meta, setMeta] = useState(resource)
   const [errors, setErrors] = useState({})
   const [feedback, setFeedback] = useState({})
+  const [similar, setSimilar] = useState(null)
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const form = useRef(null)
@@ -123,7 +124,7 @@ function EditForm({ resource, detailPath, detailState, reload }) {
   const draft = meta.status === 'draft'
   const changes = changesSince(original, values)
   const dirty = Boolean(Object.keys(changes).length || files.file || files.cover_image)
-  const unsupported = !creating && !Number.isInteger(meta.version)
+  const unsupported = !creating && (!Number.isInteger(meta.version) || meta.version < 1)
   const locked = unsupported || meta.status === 'archived' || feedback.conflict
 
   function clearFieldError(name) {
@@ -143,7 +144,8 @@ function EditForm({ resource, detailPath, detailState, reload }) {
     if (!feedback.conflict) setFeedback({})
   }
 
-  async function submit(publish) {
+  async function submit(publish, confirmed = false) {
+    setSimilar(null)
     if (lock.current || locked || (publish && (dirty || !draft || creating))) return
     const invalid = {}
     const pageError = validatePageCount(values.page_count)
@@ -176,7 +178,11 @@ function EditForm({ resource, detailPath, detailState, reload }) {
         setMeta({ ...meta, status: 'published', version: data.version })
         setFeedback({ success: 'منبع منتشر شد.' })
       } else {
-        const payload = creating ? changes : { ...changes, version: meta.version }
+        const payload = {
+          ...changes,
+          ...(!creating && { version: meta.version }),
+          ...(confirmed && { confirm_similar: true }),
+        }
         const { data } = await saveResource(resource.id, payload, files)
         if (creating) {
           if (!data?.id || data.status !== 'draft') throw new Error('Unexpected draft response')
@@ -187,7 +193,9 @@ function EditForm({ resource, detailPath, detailState, reload }) {
       }
     } catch (error) {
       const { data, status } = error.response ?? {}
-      if (status === 409) {
+      if (status === 409 && data?.code === 'similar_resource') {
+        setSimilar(data.matches)
+      } else if (status === 409 || data?.code === 'invalid_version') {
         setFeedback({ conflict: true, error: 'نسخهٔ منبع تغییر کرده است. با دریافت نسخهٔ جدید، تغییرات ذخیره‌نشده کنار گذاشته می‌شوند.' })
       } else {
         const { localized, formError } = resourceErrors(data)
@@ -210,7 +218,9 @@ function EditForm({ resource, detailPath, detailState, reload }) {
     const { choices, status, multiple, multiline, numeric } = options
     const props = {
       id: 'resource-' + name, name, onChange: event => setField(name, event.target.value),
-      className: 'glass-field mt-2 ' + (errors[name] ? 'glass-field-invalid' : ''),
+      className: 'glass-field mt-2 placeholder:font-normal placeholder:text-right ' + (multiline ? 'resize-y !leading-8 ' : '') +
+        (errors[name] ? 'glass-field-invalid' : ''),
+      'aria-required': meta.status === 'published' && ['title', 'category', 'language', 'access_policy'].includes(name),
       'aria-invalid': Boolean(errors[name]),
       'aria-describedby': errors[name] ? name + '-error' : undefined,
     }
@@ -223,9 +233,9 @@ function EditForm({ resource, detailPath, detailState, reload }) {
             placeholder={'انتخاب ' + label} clearLabel={multiple ? undefined : 'انتخاب ' + label}
             onSelect={next => setField(name, next)} disabled={Boolean(status && status !== 'ready')} />
         ) : multiline ? (
-          <textarea {...props} rows={4} value={value} />
+          <textarea {...props} rows={5} value={value} placeholder="خلاصه‌ای از محتوای منبع، موضوع و مخاطب آن…" />
         ) : (
-          <input {...props} value={value} dir={numeric ? 'ltr' : 'auto'} inputMode={numeric ? 'numeric' : undefined} />
+          <input {...props} value={value} placeholder={options.placeholder} dir={numeric ? 'ltr' : value ? 'auto' : 'rtl'} inputMode={numeric ? 'numeric' : undefined} />
         )}
         {status === 'error' && <p role="status">فهرست {label} دریافت نشد.</p>}
         {errors[name] && <p id={name + '-error'} role="alert" className="mt-1 text-sm text-rose-700 dark:text-rose-300">{errors[name]}</p>}
@@ -233,62 +243,83 @@ function EditForm({ resource, detailPath, detailState, reload }) {
     )
   }
 
+  const archived = meta.status === 'archived'
+  const hint = creating ? 'می‌توانید پیش‌نویس ناقص را ذخیره و بعداً تکمیل کنید.'
+    : archived ? 'منبع بایگانی شده است.'
+    : draft ? 'این پیش‌نویس هنوز در کاتالوگ منتشر نشده است.'
+    : 'اگر فایل جدیدی انتخاب نکنید، فایل و جلد فعلی حفظ می‌شوند.'
+  const canPublish = draft && !creating && !dirty && !locked
+
   return (
-    <form ref={form} onSubmit={event => { event.preventDefault(); if (dirty) submit(false) }}>
-      <fieldset disabled={busy || meta.status === 'archived'} className="min-w-0 space-y-5">
-        <section className="space-y-5">
-          <SectionHeading icon={BookOpen} title="اطلاعات اصلی" />
-          {field('title', 'عنوان')}
-          <div className="grid gap-5 sm:grid-cols-2">
-            {field('category', 'دسته‌بندی', { choices: categories, status: categoryStatus })}
-            {field('language', 'زبان', { choices: LANGUAGE_OPTIONS })}
-          </div>
+    <ResourceForm formRef={form} onSubmit={event => { event.preventDefault(); if (dirty) submit(false) }}
+      title={creating ? 'پیش‌نویس جدید' : 'ویرایش منبع'} hint={hint}
+      aside={!creating && (
+        <Link to={detailPath} state={detailState}
+          className="inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-xl text-sm font-bold text-indigo-700 hover:underline dark:text-cyan-300 sm:self-center">
+          <ArrowRight size={18} aria-hidden="true" />بازگشت به جزئیات
+        </Link>
+      )}>
+      <fieldset disabled={busy || archived} className="min-w-0 space-y-9 md:space-y-10">
+        <section>
+          <ResourceBasics files={files} errors={errors} resource={meta} disabled={busy || archived} onSelect={selectFile}>
+            {field('title', 'عنوان', { placeholder: 'مثال: مبانی مهندسی نرم‌افزار' })}
+            <div className="grid gap-6 sm:grid-cols-2">
+              {field('category', 'دسته‌بندی', { choices: categories, status: categoryStatus })}
+              {field('language', 'زبان', { choices: LANGUAGE_OPTIONS })}
+            </div>
+          </ResourceBasics>
           {field('description', 'توضیحات', { multiline: true })}
         </section>
-        <section className="space-y-5 border-t border-slate-200 pt-5 dark:border-white/10">
+
+        <section className="border-t border-stone-200 pt-8 dark:border-white/10">
           <SectionHeading icon={Building2} title="پدیدآورندگان و مشخصات نشر" />
-          <div className="grid gap-5 sm:grid-cols-2">
-            {field('authors', 'نویسندگان', { choices: Array.from(authorOptions, ([id, name]) => ({ id, name })), multiple: true, status: authorStatus })}
-            {field('publisher', 'ناشر', { choices: publishers, status: publisherStatus })}
-          </div>
-          <BookMetadataFields values={values} errors={errors} setField={setField} existing={resource.translators ?? []} />
-          <div className="grid gap-5 sm:grid-cols-3">
-            {field('publication_year', 'سال انتشار', { numeric: true })}
-            {field('calendar_type', 'نوع تقویم', { choices: calendars })}
-            {field('isbn', 'شابک', { numeric: true })}
+          <div className="space-y-6">
+            <div className="grid gap-6 sm:grid-cols-2">
+              {field('authors', 'نویسندگان', { choices: Array.from(authorOptions, ([id, name]) => ({ id, name })), multiple: true, status: authorStatus })}
+              {field('publisher', 'ناشر', { choices: publishers, status: publisherStatus })}
+            </div>
+            <BookMetadataFields wide values={values} errors={errors} setField={setField} existing={resource.translators ?? []} />
+            <div className="grid gap-6 sm:grid-cols-3">
+              {field('publication_year', 'سال انتشار', { numeric: true, placeholder: 'مثال: ۱۴۰۲' })}
+              {field('calendar_type', 'نوع تقویم', { choices: calendars })}
+              {field('isbn', 'شابک', { numeric: true, placeholder: 'اختیاری' })}
+            </div>
           </div>
         </section>
-        <section className="border-t border-slate-200 pt-5 dark:border-white/10">
+
+        <section className="border-t border-stone-200 pt-8 dark:border-white/10">
           <SectionHeading icon={ShieldCheck} title="دسترسی و انتشار" />
           <ResourceGroups values={values} errors={errors} setField={setField} />
           {field('access_policy', 'سیاست دسترسی', { choices: ACCESS_POLICY_OPTIONS })}
         </section>
-        <section className="min-w-0 border-t border-slate-200 pt-5 dark:border-white/10">
-          <SectionHeading icon={FileText} title="فایل و جلد" />
-          <div className="grid gap-4 sm:grid-cols-2">
-            {['file', 'cover_image'].map(name => (
-              <ResourceFilePicker key={name} name={name} file={files[name]} error={errors[name]}
-                onSelect={file => selectFile(name, file)} />
-            ))}
-          </div>
-          {!creating && <p className="mt-3 text-sm">اگر فایل جدیدی انتخاب نکنید، فایل و جلد فعلی حفظ می‌شوند.</p>}
-        </section>
-        {creating && <p className="text-sm">می‌توانید پیش‌نویس ناقص را ذخیره و بعداً تکمیل کنید.</p>}
-        {meta.status === 'archived' ? <p>منبع بایگانی شده است.</p> :
-          unsupported ? <p>برای ویرایش، دریافت نسخهٔ منبع از سرور لازم است.</p> :
-          draft && dirty && !creating && <p className="text-sm">پیش از انتشار، تغییرات را ذخیره کنید.</p>}
-        {feedback.success && <p role="status" className="text-emerald-700 dark:text-emerald-300">{feedback.success}</p>}
-        {feedback.error && <p role="alert" className="text-rose-700 dark:text-rose-300">{feedback.error}</p>}
-        <div className="flex flex-wrap gap-3">
-          {feedback.conflict && <button type="button" className={secondary} onClick={reload}>دریافت نسخهٔ جدید</button>}
-          <button type="submit" disabled={locked || !dirty} className={primary}>
-            {busy && dirty && <LoadingDots inline />} {draft ? 'ذخیره پیش‌نویس' : 'ذخیره تغییرات'}
-          </button>
-          {draft && !creating && <button type="button" className={secondary + ' border border-current disabled:opacity-50'} disabled={locked || dirty} onClick={() => submit(true)}>{busy && !dirty && <LoadingDots inline />} انتشار منبع</button>}
-          {!busy && <Link to={detailPath} state={detailState} className={secondary}>انصراف</Link>}
-        </div>
       </fieldset>
-    </form>
+
+      <footer className="mt-9 space-y-4 border-t border-stone-200 pt-7 text-sm leading-7 dark:border-white/10">
+        {unsupported && <p>برای ویرایش، دریافت نسخهٔ منبع از سرور لازم است.</p>}
+        {draft && dirty && !creating && !locked && <p className="text-slate-600 dark:text-slate-300">پیش از انتشار، تغییرات را ذخیره کنید.</p>}
+        {feedback.success && <p role="status" className="text-emerald-700 dark:text-emerald-300">{feedback.success}</p>}
+        {feedback.error && <p role="alert" className="break-words rounded-xl bg-rose-50 p-4 text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">{feedback.error}</p>}
+        <div className="flex flex-col gap-3 sm:flex-row-reverse sm:flex-wrap">
+          {feedback.conflict && <button type="button" className="glass-btn-primary min-h-12" onClick={reload}>دریافت نسخهٔ جدید</button>}
+          {!archived && <>
+            <button type="submit" disabled={busy || locked || !dirty}
+              className={'min-h-12 sm:min-w-44 ' + (canPublish || feedback.conflict ? 'glass-btn-secondary' : 'glass-btn-primary')}>
+              {busy && dirty ? <LoadingDots inline /> : <Save size={18} aria-hidden="true" />}
+              {draft ? 'ذخیره پیش‌نویس' : 'ذخیره تغییرات'}
+            </button>
+            {draft && !creating && (
+              <button type="button" className={'min-h-12 ' + (canPublish ? 'glass-btn-primary' : 'glass-btn-secondary')}
+                disabled={busy || !canPublish} onClick={() => submit(true)}>
+                {busy && !dirty ? <LoadingDots inline /> : <Send size={18} aria-hidden="true" />}انتشار منبع
+              </button>
+            )}
+          </>}
+          {!busy && <Link to={detailPath} state={detailState} className="glass-btn-secondary min-h-12 sm:ml-auto">انصراف</Link>}
+        </div>
+      </footer>
+      {similar && <SimilarResourceDialog matches={similar} onCancel={() => setSimilar(null)}
+        onConfirm={() => submit(false, true)} />}
+    </ResourceForm>
   )
 }
 
@@ -305,46 +336,34 @@ function ResourceEditor({ id, detailState }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    axiosClient.get(`/resources/${id}/`, { signal: controller.signal }).then(({ data }) => {
+    axiosClient.get(`/resources/${id}/`, { signal: controller.signal, inlineFeedback: true }).then(({ data }) => {
       if (!controller.signal.aborted) setResource(data)
     }).catch(error => {
       if (controller.signal.aborted) return
-      setError(error.response?.status === 404 ? 'منبع پیدا نشد.' : 'دریافت اطلاعات منبع ممکن نشد.')
+      setError(error.response?.status || true)
     })
     return () => controller.abort()
   }, [id, attempt])
 
+  if (resource) {
+    return <EditForm reload={reload} resource={resource} detailPath={detailPath} detailState={detailState} />
+  }
+
   return (
-    <div dir="rtl" className="mx-auto max-w-3xl px-3 sm:px-6">
-      <section className="glass-card p-5 text-slate-900 dark:text-slate-100 sm:p-8">
-        <Link to={detailPath} state={detailState} className={secondary}>بازگشت به جزئیات</Link>
-        <h1 className="mb-6 mt-2 text-2xl font-bold">ویرایش منبع</h1>
-        {error ? (
-          <div>
-            <p role="alert" className="text-rose-700 dark:text-rose-300">{error}</p>
-            <button type="button" className={secondary} onClick={() => {
-              setError('')
-              setAttempt(current => current + 1)
-            }}>تلاش دوباره</button>
-          </div>
-        ) : resource ? (
-          <EditForm reload={reload} resource={resource} detailPath={detailPath} detailState={detailState} />
-        ) : (
-          <LoadingDots label="در حال دریافت اطلاعات منبع…" />
-        )}
-      </section>
-    </div>
+    <section className="space-y-6">
+      <Link to={detailPath} state={detailState} className="glass-btn-secondary">بازگشت به جزئیات</Link>
+      {error ? (
+        <FeedbackPanel kind={error === 403 ? 'forbidden' : 'error'}
+          message={error === 403 ? 'اجازه ویرایش این منبع را ندارید.' : error === 404 ? 'منبع پیدا نشد.' : 'دریافت اطلاعات منبع ممکن نشد.'}
+          onRetry={reload} />
+      ) : <LoadingDots label="در حال دریافت اطلاعات منبع…" />}
+    </section>
   )
 }
 
 export default function EditResource() {
   const { id } = useParams()
   const { state } = useLocation()
-  if (!id) return (
-    <section className="glass-card mx-auto max-w-3xl p-5 sm:p-8">
-      <h1 className="mb-6 text-2xl font-bold">پیش‌نویس جدید</h1>
-      <EditForm resource={{ status: 'draft' }} detailPath="/dashboard" />
-    </section>
-  )
+  if (!id) return <EditForm resource={{ status: 'draft' }} detailPath="/dashboard" />
   return <ResourceEditor key={id} id={id} detailState={state} />
 }

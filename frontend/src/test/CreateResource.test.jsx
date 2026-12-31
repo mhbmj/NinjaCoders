@@ -178,6 +178,12 @@ describe('اعتبارسنجی فیلدهای الزامی فرم', () => {
     expect(errors.file).toBe('بارگذاری فایل اصلی منبع الزامی است.')
   })
 
+  it('برای سال انتشار نوع تقویم می‌خواهد', () => {
+    const values = { ...baseValues, publication_year: '1402' }
+    expect(validateResourceForm({ ...values, calendar_type: '' }, validFile).calendar_type).toBeTruthy()
+    expect(validateResourceForm({ ...values, calendar_type: 'jalali' }, validFile).calendar_type).toBeUndefined()
+  })
+
   it('سال انتشار غیرعددی را رد می‌کند', () => {
     const errors = validateResourceForm({ ...baseValues, publication_year: 'سال' }, validFile)
     expect(errors.publication_year).toBe('سال انتشار باید عدد باشد.')
@@ -315,6 +321,13 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.click(screen.getByRole('button', { name: /ثبت منبع/ }))
 
     expect(await screen.findByText('عنوان منبع الزامی است.')).toBeInTheDocument()
+    const title = screen.getByLabelText(/عنوان منبع/)
+    expect(title).toHaveFocus()
+    expect(title).toHaveAccessibleDescription('عنوان منبع الزامی است.')
+    expect(screen.getByLabelText('انتخاب فایل اصلی منبع')).toHaveAccessibleDescription('بارگذاری فایل اصلی منبع الزامی است.')
+    fireEvent.change(title, { target: { value: 'ریاضی' } })
+    expect(title).not.toHaveAttribute('aria-describedby')
+    expect(title).toHaveFocus()
     expect(screen.queryByText('نام حداقل یک نویسنده الزامی است.')).toBeNull()
     expect(screen.getByText('انتخاب دسته‌بندی الزامی است.')).toBeInTheDocument()
     expect(screen.getByText('بارگذاری فایل اصلی منبع الزامی است.')).toBeInTheDocument()
@@ -352,6 +365,33 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     expect(screen.queryByText('book.pdf')).toBeNull()
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(axiosClient.post).not.toHaveBeenCalled()
+  })
+
+  it('replaces a dropped file and restores keyboard focus after removal', () => {
+    renderCreateResource()
+    const input = screen.getByLabelText('انتخاب فایل اصلی منبع')
+    const drop = (target, file) => fireEvent.drop(target, { dataTransfer: { files: [file] } })
+    drop(screen.getByText('انتخاب فایل'), makeFile('first.pdf', 'application/pdf', '%PDF-1.4'))
+    expect(screen.getByText('first.pdf')).toBeVisible()
+    drop(screen.getByText('تغییر فایل'), makeFile('second.epub', 'application/epub+zip', 'epub'))
+    expect(screen.queryByText('first.pdf')).toBeNull()
+    expect(screen.getByText('second.epub')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'حذف فایل' }))
+    expect(input).toHaveFocus()
+    expect(screen.queryByText('second.epub')).toBeNull()
+    expect(axiosClient.post).not.toHaveBeenCalled()
+  })
+
+  it('shows a cover error immediately and clears it on a valid replacement', () => {
+    renderCreateResource()
+    const input = screen.getByLabelText('انتخاب تصویر جلد')
+    fireEvent.change(input, { target: { files: [makeFile('cover.gif', 'image/gif', 'gif')] } })
+    expect(input).toHaveAccessibleDescription(/JPG/)
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByAltText('پیش‌نمایش جلد')).toBeNull()
+    fireEvent.change(input, { target: { files: [makeFile('cover.png', 'image/png', 'png')] } })
+    expect(input).toHaveAttribute('aria-invalid', 'false')
+    expect(screen.getByAltText('پیش‌نمایش جلد')).toBeVisible()
   })
 
   it('پیش‌نمایش جلد را پس از انتخاب تصویر نشان می‌دهد', async () => {
@@ -424,6 +464,50 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/resources', { replace: true }))
   })
 
+  it('preserves the form on cancel and confirms only the requested similar book', async () => {
+    const warning = { response: { status: 409, data: { code: 'similar_resource', matches: ['title', 'isbn'] } } }
+    axiosClient.post.mockRejectedValueOnce(warning).mockRejectedValueOnce(warning)
+      .mockResolvedValueOnce({ data: { id: 21, status: 'draft' } })
+    renderCreateResource()
+    const title = screen.getByLabelText(/عنوان منبع/)
+    fireEvent.change(title, { target: { value: 'اثر مشترک' } })
+    await choose(/دسته‌بندی/, 'کتاب')
+    await choose('وضعیت انتشار', 'ذخیره به‌عنوان پیش‌نویس')
+    const file = makeFile('book.pdf', 'application/pdf', '%PDF-1.4 test')
+    fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), { target: { files: [file] } })
+    const save = screen.getByRole('button', { name: 'ذخیره پیش‌نویس' })
+    fireEvent.click(save)
+    expect(await screen.findByRole('dialog')).toHaveTextContent('عنوان و شابک')
+    fireEvent.click(screen.getByRole('button', { name: 'انصراف' }))
+    expect(title).toHaveValue('اثر مشترک')
+    expect(axiosClient.post).toHaveBeenCalledTimes(1)
+    fireEvent.click(save)
+    fireEvent.click(await screen.findByRole('button', { name: 'تأیید و ذخیره' }))
+    await waitFor(() => expect(navigateMock).toHaveBeenCalled())
+    const body = axiosClient.post.mock.calls[2][1]
+    expect(body.get('file_path')).toBe(file)
+    expect(body.get('confirm_similar')).toBe('true')
+    expect(axiosClient.post.mock.calls[0][1].has('confirm_similar')).toBe(false)
+  })
+
+  it('shows the duplicate file error on the selected file and keeps the form', async () => {
+    axiosClient.post.mockRejectedValueOnce({ response: { status: 400, data: {
+      code: 'validation_error', detail: 'ورودی نامعتبر است.',
+      errors: { file_path: ['This file has already been uploaded.'] },
+    } } })
+    renderCreateResource()
+    const title = screen.getByLabelText(/عنوان منبع/)
+    fireEvent.change(title, { target: { value: 'کتاب جدید' } })
+    await choose(/دسته‌بندی/, 'کتاب')
+    const input = screen.getByLabelText('انتخاب فایل اصلی منبع')
+    const file = makeFile('book.pdf', 'application/pdf', '%PDF-1.4 test')
+    fireEvent.change(input, { target: { files: [file] } })
+    fireEvent.click(screen.getByRole('button', { name: /ثبت منبع/ }))
+    expect(await screen.findByText('این فایل قبلاً ثبت شده است.')).toBeVisible()
+    expect(title).toHaveValue('کتاب جدید')
+    expect(input.files[0]).toBe(file)
+  })
+
   it('opens the saved draft without announcing publication', async () => {
     axiosClient.post.mockResolvedValueOnce({ data: { id: 8, status: 'draft' } })
     renderCreateResource()
@@ -433,7 +517,7 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.change(screen.getByLabelText('انتخاب فایل اصلی منبع'), {
       target: { files: [makeFile('book.pdf', 'application/pdf', '%PDF-1.4 test')] },
     })
-    fireEvent.click(screen.getByRole('button', { name: /ثبت منبع|ذخیره پیش‌نویس/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'ذخیره پیش‌نویس' }))
     await waitFor(() => expect(navigateMock).toHaveBeenCalledWith('/dashboard/resources/8/edit', expect.anything()))
     expect(toast.success).toHaveBeenCalledWith(expect.stringContaining('پیش‌نویس'))
   })
@@ -455,6 +539,7 @@ describe('صفحه ثبت منبع (CreateResource)', () => {
     fireEvent.click(screen.getByRole('button', { name: /ثبت منبع/ }))
 
     expect(await screen.findByText('منبعی با این عنوان وجود دارد.')).toBeInTheDocument()
+    expect(screen.getByLabelText(/عنوان منبع/)).toHaveFocus()
     const body = axiosClient.post.mock.calls[0][1]
     expect(body.has('authors')).toBe(false)
     expect(body.has('publisher')).toBe(false)

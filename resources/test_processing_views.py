@@ -137,7 +137,18 @@ class ResourceProcessingStatusTests(APITestCase):
             "private, no-store",
         )
 
+    def test_status_ignores_stale_hash(self):
+        self.resource.file_path = "resources/test.pdf"
+        self.resource.file_hash = "b" * 64
+        self.resource.save()
+        self.create_extracted_content(ExtractedContent.Status.FAILED, error_code="no_text")
+        self.client.force_authenticate(user=self.admin)
+        self.assertIsNone(self.client.get(self.status_url).data["processing"])
+
     def test_failed_processing_cannot_retry_without_file(self):
+        self.resource.file_path = "resources/missing.pdf"
+        self.resource.file_hash = "a" * 64
+        self.resource.save()
         extracted = self.create_extracted_content(
             ExtractedContent.Status.FAILED,
             error_code="no_text",
@@ -319,3 +330,10 @@ class ResourceProcessingRetryTests(APITestCase):
             response["Cache-Control"],
             "private, no-store",
         )
+
+    def test_retry_rejects_extra_fields(self):
+        response = self.client.post(self.retry_url, {
+            "attempt_id": str(self.extracted.attempt_id), "other": 1,
+        }, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("other", response.data["errors"])

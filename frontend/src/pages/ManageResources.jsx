@@ -1,3 +1,4 @@
+import FeedbackPanel from '../components/FeedbackPanel'
 import ResourceListFeedback from '../components/ResourceListFeedback'
 import LoadingDots from '../components/LoadingDots'
 import React, { useEffect, useRef, useState } from 'react'
@@ -6,6 +7,8 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import ActionIcon from '../components/ActionIcon'
 import axiosClient from '../api/axiosClient'
 import ArchiveResourceButton from '../components/ArchiveResourceButton'
+import { useAuth } from '../context/AuthContext'
+import PermanentDeleteButton from '../components/PermanentDeleteButton'
 import BatchDrafts from '../components/BatchDrafts'
 import { RefreshCw, RotateCcw } from 'lucide-react'
 import { toPersianDigits } from '../utils/digits'
@@ -36,10 +39,13 @@ function Processing({ resource, refresh }) {
     } finally { setBusy(false) }
   }
   return <div className={`mt-2 text-xs leading-6 ${failed ? 'text-rose-800 dark:text-rose-300' : 'text-slate-600 dark:text-slate-300'}`}>
-    استخراج متن • {stages[state?.status] || 'بدون پردازش'}
+    <span className="inline-flex items-center gap-2">
+      {['pending', 'processing'].includes(state?.status) && <LoadingDots inline />}
+      استخراج متن • {stages[state?.status] || 'بدون پردازش'}
+    </span>
     {failed && <p>{state.error_message || 'متن فایل استخراج نشد.'}</p>}
     {failed && resource.status !== 'archived' && state.can_retry === true && state.attempt_id &&
-      <button type="button" aria-label={'تلاش مجدد برای ' + resource.title} disabled={busy} onClick={retry}
+      <button type="button" aria-label={busy ? 'در حال ارسال درخواست پردازش…' : 'تلاش مجدد برای ' + resource.title} aria-busy={busy} disabled={busy} onClick={retry}
         className="inline-flex min-h-11 items-center gap-1 font-bold text-indigo-800 dark:text-cyan-200">
         <RotateCcw size={14} />{busy ? 'در حال ارسال…' : 'تلاش مجدد'}
       </button>}
@@ -47,6 +53,7 @@ function Processing({ resource, refresh }) {
 }
 
 export default function ManageResources() {
+  const { isAdmin } = useAuth()
   const searchField = useRef(null)
   const [params, setParams] = useSearchParams()
   const { search } = useLocation()
@@ -75,7 +82,7 @@ export default function ManageResources() {
   useEffect(() => {
     const controller = new AbortController()
     const query = { page, search: term || undefined, status: status || undefined, include_processing: true, processing_status: processing || undefined }
-    axiosClient.get('/resources/', { params: query, inlineForbidden: true, signal: controller.signal }).then(({ data }) => {
+    axiosClient.get('/resources/', { params: query, inlineFeedback: true, signal: controller.signal }).then(({ data }) => {
       if (controller.signal.aborted) return
       const rows = Array.isArray(data) ? data : data.results
       if (page > 1 && !rows.length) {
@@ -119,7 +126,7 @@ export default function ManageResources() {
     setParams(next)
   }
 
-  const markArchived = id => {
+  const markArchived = (id, version) => {
     if (status) {
       setResponse(null)
       setAttempt(value => value + 1)
@@ -127,7 +134,7 @@ export default function ManageResources() {
     }
     setResponse(current => current?.state === 'ready' ? {
       ...current,
-      rows: current.rows.map(row => row.id === id ? { ...row, status: 'archived' } : row),
+      rows: current.rows.map(row => row.id === id ? { ...row, status: 'archived', version } : row),
     } : current)
   }
 
@@ -171,7 +178,7 @@ export default function ManageResources() {
         {result.state === 'ready' && (
           <>
             {result.rows.length === 0 ? (
-              <p className="rounded-xl border border-slate-200 p-5 dark:border-slate-700">{term || status || processing ? 'منبعی با این مشخصات پیدا نشد.' : 'هنوز منبعی ثبت نشده است.'}</p>
+              <FeedbackPanel message={term || status || processing ? 'منبعی با این مشخصات پیدا نشد.' : 'هنوز منبعی ثبت نشده است.'} />
             ) : (
               <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
                 <table className="block w-full table-fixed text-start text-sm sm:table">
@@ -206,11 +213,14 @@ export default function ManageResources() {
                             <Processing resource={resource} refresh={refresh} />
                           </td>
                           <td className="col-span-2 break-words px-2 py-3">
-                            {resource.status !== 'archived' && <div className="flex flex-wrap items-center gap-1">
-                              <ActionIcon action="edit" to={`/dashboard/resources/${resource.id}/edit`} state={{ managementQuery: search }}
-                                label={'ویرایش ' + toPersianDigits(resource.title || 'بدون عنوان')} />
-                              <ArchiveResourceButton resource={resource} onArchived={markArchived} />
-                            </div>}
+                            <div className="flex flex-wrap items-center gap-1">
+                              {resource.status !== 'archived' && <>
+                                <ActionIcon action="edit" to={`/dashboard/resources/${resource.id}/edit`} state={{ managementQuery: search }}
+                                  label={'ویرایش ' + toPersianDigits(resource.title || 'بدون عنوان')} />
+                                <ArchiveResourceButton resource={resource} onRefresh={refresh} onArchived={markArchived} />
+                              </>}
+                              {isAdmin && <PermanentDeleteButton resource={resource} refresh={refresh} />}
+                            </div>
                           </td>
                         </tr>
                       )

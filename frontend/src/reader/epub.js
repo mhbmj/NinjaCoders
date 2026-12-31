@@ -66,12 +66,16 @@ function chapterContent(body, assets) {
 export async function openEpub(source) {
   const { signal } = source
   const zip = new ZipReader(new BookReader(source), { useWebWorkers: false, checkCrc32: true })
-  const urls = new Set()
-  function releaseImages() {
-    urls.forEach(url => URL.revokeObjectURL(url))
-    urls.clear()
+  // Neighbouring chapters can be on screen at the same time.
+  const chapters = new Map()
+  function release(content) {
+    chapters.get(content)?.forEach(url => URL.revokeObjectURL(url))
+    chapters.delete(content)
   }
-  signal.addEventListener('abort', () => { releaseImages(); void zip.close() }, { once: true })
+  signal.addEventListener('abort', () => {
+    for (const content of chapters.keys()) release(content)
+    void zip.close()
+  }, { once: true })
   const entries = new Map()
   for await (const entry of zip.getEntriesGenerator({ signal })) {
     if (entries.size >= 10000) throw new Error('Archive too large')
@@ -120,26 +124,30 @@ export async function openEpub(source) {
   }
 
   async function load(index) {
-    releaseImages()
     const path = sections[index]
     const body = parse(await bytes(path)).querySelector('body')
     if (!body) throw new Error('Missing chapter')
     const assets = new Map()
     let remaining = 24 * 1024 * 1024
-    for (const img of body.querySelectorAll('img[src]')) {
-      const ref = img.getAttribute('src')
-      const file = pathOf(ref, path)
-      const type = imageTypes.get(file)
-      const length = entries.get(file)?.uncompressedSize
-      if (!type || !length || length > remaining || assets.has(ref)) continue
-      remaining -= length
-      const data = await bytes(file)
-      signal.throwIfAborted()
-      const url = URL.createObjectURL(new Blob([data], { type }))
-      urls.add(url)
-      assets.set(ref, url)
+    try {
+      for (const img of body.querySelectorAll('img[src]')) {
+        const ref = img.getAttribute('src')
+        const file = pathOf(ref, path)
+        const type = imageTypes.get(file)
+        const length = entries.get(file)?.uncompressedSize
+        if (!type || !length || length > remaining || assets.has(ref)) continue
+        remaining -= length
+        const data = await bytes(file)
+        signal.throwIfAborted()
+        assets.set(ref, URL.createObjectURL(new Blob([data], { type })))
+      }
+      const content = chapterContent(body, assets)
+      chapters.set(content, assets)
+      return content
+    } catch (error) {
+      assets.forEach(url => URL.revokeObjectURL(url))
+      throw error
     }
-    return chapterContent(body, assets)
   }
-  return { type: 'epub', count: sections.length, labels: sections.map(path => labels.get(path)), load }
+  return { type: 'epub', count: sections.length, labels: sections.map(path => labels.get(path)), load, release }
 }

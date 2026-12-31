@@ -40,6 +40,10 @@ class TranslatorInline(CreditInline):
 class ResourceAdmin(admin.ModelAdmin):
     inlines = [AuthorInline, TranslatorInline]
 
+    def has_delete_permission(self, request, obj=None):
+        # Permanent deletion requires the audited API and file cleanup.
+        return False
+
 
 admin.site.register(Category)
 admin.site.register(Publisher)

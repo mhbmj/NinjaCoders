@@ -9,9 +9,9 @@ const firstPage = {
   next: '/api/resources/?page=2',
   previous: null,
   results: [
-    { id: 1, title: 'کتاب ناتمام', category: 7, status: 'draft' },
-    { id: 2, title: 'کتاب در دسترس', category: 7, status: 'published' },
-    { id: 3, title: 'کتاب قدیمی', category: null, status: 'archived' },
+    { id: 1, version: 3, title: 'کتاب ناتمام', category: 7, status: 'draft' },
+    { id: 2, version: 4, title: 'کتاب در دسترس', category: 7, status: 'published' },
+    { id: 3, version: 8, title: 'کتاب قدیمی', category: null, status: 'archived' },
   ],
 }
 
@@ -22,7 +22,7 @@ function openPage({ role, path = '/dashboard/resources', loadResources }) {
     if (url === '/categories/') return { data: [{ id: 7, name: 'ادبیات' }] }
     if (url === '/resources/') return { data: await loadResources(config.params.page) }
     if (url === '/resources/1/') {
-      return { data: { id: 1, title: 'کتاب ناتمام', description: 'توضیحات پیش‌نویس کتاب' } }
+      return { data: { id: 1, version: 6, title: 'کتاب ناتمام', description: 'توضیحات پیش‌نویس کتاب' } }
     }
     throw new Error(`Unexpected request: ${url}`)
   })
@@ -142,13 +142,44 @@ it('archives from the table after confirmation and keeps the archived row', asyn
   expect(archive).not.toHaveBeenCalled()
   await user.click(action)
   await user.click(screen.getByText('تأیید بایگانی'))
-  expect(archive).toHaveBeenCalledExactlyOnceWith('/resources/1/')
+  expect(archive).toHaveBeenCalledExactlyOnceWith('/resources/1/', { data: { version: 3 } })
   expect(action).toBeDisabled()
   await user.click(action)
   expect(archive).toHaveBeenCalledTimes(1)
   finish({})
   expect(await row.findByText('بایگانی‌شده')).toBeVisible()
   expect(row.queryByRole('button')).toBeNull()
+})
+
+it('reloads a stale resource and requires a new confirmation before archiving', async () => {
+  const loadResources = vi.fn().mockResolvedValueOnce(firstPage).mockResolvedValue({
+    results: [{ ...firstPage.results[0], version: 4, title: 'عنوان جدید' }],
+  })
+  openPage({ role: 'LIBRARIAN', loadResources })
+  const archive = vi.spyOn(axiosClient, 'delete')
+    .mockRejectedValueOnce({ response: { status: 409, data: { code: 'version_conflict', current_version: 4 } } })
+    .mockResolvedValueOnce({})
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'بایگانی کتاب ناتمام' }))
+  await user.click(screen.getByText('تأیید بایگانی'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('نسخهٔ منبع تغییر کرده')
+  await user.click(screen.getByText('دریافت نسخهٔ جدید'))
+  const next = await screen.findByRole('button', { name: 'بایگانی عنوان جدید' })
+  expect(archive).toHaveBeenCalledExactlyOnceWith('/resources/1/', { data: { version: 3 } })
+  await user.click(next)
+  await user.click(screen.getByText('تأیید بایگانی'))
+  expect(archive).toHaveBeenLastCalledWith('/resources/1/', { data: { version: 4 } })
+  expect(await screen.findByText('بایگانی‌شده')).toBeVisible()
+})
+
+it('does not send an archive request without a version', async () => {
+  const loadResources = () => ({ results: [{ id: 8, title: 'بدون نسخه', status: 'draft' }] })
+  openPage({ role: 'ADMIN', loadResources })
+  const archive = vi.spyOn(axiosClient, 'delete')
+  const user = userEvent.setup()
+  await user.click(await screen.findByRole('button', { name: 'بایگانی بدون نسخه' }))
+  await user.click(screen.getByText('دریافت نسخهٔ جدید'))
+  expect(archive).not.toHaveBeenCalled()
 })
 
 it('shows an archive error and keeps the resource available for retry', async () => {
@@ -165,11 +196,12 @@ it('shows an archive error and keeps the resource available for retry', async ()
 
 it('archives from the detail page and displays the archived status', async () => {
   openPage({ role: 'ADMIN', path: '/resources/1' })
-  vi.spyOn(axiosClient, 'delete').mockResolvedValue({})
+  const archive = vi.spyOn(axiosClient, 'delete').mockResolvedValue({})
   const main = within(screen.getByRole('main'))
   await userEvent.setup().click(await main.findByRole('button', { name: 'بایگانی کتاب ناتمام' }))
   await userEvent.setup().click(screen.getByText('تأیید بایگانی'))
   expect(await main.findByText('بایگانی‌شده')).toBeVisible()
+  expect(archive).toHaveBeenCalledExactlyOnceWith('/resources/1/', { data: { version: 6 } })
   expect(main.queryByRole('button', { name: 'بایگانی کتاب ناتمام' })).toBeNull()
   expect(main.queryByRole('link', { name: 'ویرایش منبع' })).toBeNull()
 })
@@ -216,4 +248,42 @@ it('filters before pagination and offers direct editing for editable rows', asyn
   }))
   await user.click(screen.getByText('صفحهٔ بعد'))
   expect(new URLSearchParams(window.location.search).get('status')).toBe('draft')
+})
+
+it('only lets an admin permanently delete a named target after explicit confirmation', async () => {
+  const user = userEvent.setup()
+  const remove = vi.spyOn(axiosClient, 'delete').mockResolvedValue({ status: 204 })
+  const loadResources = vi.fn().mockResolvedValueOnce(firstPage).mockResolvedValue({ results: [] })
+  openPage({ role: 'ADMIN', loadResources })
+  const action = await screen.findByRole('button', { name: 'حذف دائمی کتاب قدیمی' })
+  await user.click(action)
+  expect(screen.getByRole('dialog')).toHaveTextContent('کتاب قدیمی')
+  expect(screen.getByRole('dialog')).toHaveTextContent('قابل بازگشت نیست')
+  await user.click(screen.getByText('انصراف'))
+  expect(remove).not.toHaveBeenCalled()
+  await user.click(action)
+  await user.click(screen.getByText('تأیید حذف دائمی'))
+  expect(remove).toHaveBeenCalledExactlyOnceWith('/resources/3/permanent/', {
+    data: { version: 8, confirm: true },
+  })
+  expect(await screen.findByText('منبع به‌صورت دائمی حذف شد.')).toBeVisible()
+  expect(screen.queryByText('کتاب قدیمی')).toBeNull()
+})
+
+it('hides permanent deletion for librarians even on archived resources', async () => {
+  openPage({ role: 'LIBRARIAN', loadResources: () => firstPage })
+  await screen.findByText('کتاب قدیمی')
+  expect(screen.queryByRole('button', { name: /حذف دائمی/ })).toBeNull()
+})
+
+it('keeps protected resources visible and explains why deletion was blocked', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(axiosClient, 'delete').mockRejectedValue({
+    response: { status: 409, data: { code: 'resource_protected', detail: 'سابقهٔ استفاده دارد' } },
+  })
+  openPage({ role: 'ADMIN', loadResources: () => firstPage })
+  await user.click(await screen.findByRole('button', { name: 'حذف دائمی کتاب قدیمی' }))
+  await user.click(screen.getByText('تأیید حذف دائمی'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('سابقهٔ استفاده دارد')
+  expect(screen.getByText('کتاب قدیمی')).toBeVisible()
 })

@@ -1,5 +1,6 @@
 
 import hashlib
+from io import StringIO
 import tempfile
 import uuid
 from datetime import timedelta
@@ -7,6 +8,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.base import ContentFile
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -138,6 +140,23 @@ class ExtractionServiceTests(TestCase):
         )
 
         return extracted
+
+    def test_backfill_only_schedules_missing_or_replaced_files(self):
+        empty = DigitalResource.objects.create(title="Empty draft", created_by=self.user)
+        call_command("backfill_extracted_content", stdout=StringIO())
+        self.assertFalse(ExtractedContent.objects.filter(resource=empty).exists())
+        row = ExtractedContent.objects.get(resource=self.resource)
+        original = row.attempt_id
+        self.assertEqual(row.status, "pending")
+        call_command("backfill_extracted_content", stdout=StringIO())
+        row.refresh_from_db()
+        self.assertEqual(row.attempt_id, original)
+        self.resource.file_hash = "b" * 64
+        self.resource.save(update_fields=["file_hash"])
+        call_command("backfill_extracted_content", stdout=StringIO())
+        row.refresh_from_db()
+        self.assertNotEqual(row.attempt_id, original)
+        self.assertEqual(row.file_hash, self.resource.file_hash)
 
     def test_schedule_extraction_creates_pending_record(self):
         attempt_id = schedule_extraction(

@@ -21,21 +21,22 @@ export default function BatchDrafts({ refresh }) {
   const [busy, setBusy] = useState(false)
   const pending = useRef(null)
   useEffect(() => () => pending.current?.abort(), [])
-  const ready = rows.some(row => !row.error && !row.id)
+  const ready = rows.some(row => !row.error && !row.id && !row.similar)
 
-  async function submit(event) {
+  async function submit(event, confirmIndex = null) {
     event.preventDefault()
-    if (!ready || pending.current) return
+    if ((!ready && confirmIndex === null) || pending.current) return
     const controller = new AbortController()
     pending.current = controller
     setBusy(true)
     let added = 0
     for (const [index, row] of rows.entries()) {
-      if (row.error || row.id) continue
+      if (row.error || row.id || (confirmIndex === null ? row.similar : index !== confirmIndex)) continue
       const update = changes => setRows(prev => prev.map((item, i) => index === i ? { ...item, ...changes } : item))
-      update({ sending: true })
+      update({ sending: true, similar: false })
       const body = new FormData()
       body.append('file_path', row.file)
+      if (index === confirmIndex) body.append('confirm_similar', 'true')
       body.append('title', row.file.name.replace(/\.[^.]+$/, ''))
       try {
         const { data } = await axiosClient.post('/resources/drafts/', body, {
@@ -47,6 +48,10 @@ export default function BatchDrafts({ refresh }) {
         added++
       } catch (error) {
         if (controller.signal.aborted) return
+        if (error.response?.status === 409 && error.response.data?.code === 'similar_resource') {
+          update({ similar: true, sending: false })
+          continue
+        }
         update({ error: explain(error), sending: false })
         if ([401, 403].includes(error.response?.status)) break
       }
@@ -71,7 +76,10 @@ export default function BatchDrafts({ refresh }) {
         <ol className="max-h-72 divide-y overflow-auto dark:divide-white/10">
           {rows.map((row, i) => <li key={i} className="flex flex-wrap justify-between gap-2 py-2">
             <span className="min-w-0 break-all">{fa(i + 1)}. <bdi>{row.file.name}</bdi></span>
-            {row.error ? <span className="text-rose-700 dark:text-rose-300">{row.error}</span> : row.id
+            {row.similar ? <span className="text-amber-800 dark:text-amber-200">
+              عنوان مشابه پیدا شد. <button type="button" className="font-bold underline" disabled={busy}
+                onClick={event => submit(event, i)}>تأیید و ثبت این ردیف</button>
+            </span> : row.error ? <span className="text-rose-700 dark:text-rose-300">{row.error}</span> : row.id
               ? <Link className="text-emerald-800 underline dark:text-emerald-300" to={`/dashboard/resources/${row.id}/edit`}>ثبت شد · ویرایش</Link>
               : <span>{row.sending ? 'در حال ثبت…' : 'آماده ثبت'}</span>}
           </li>)}

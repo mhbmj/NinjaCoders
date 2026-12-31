@@ -74,6 +74,7 @@ class ResourceAuditLogTests(APITestCase):
             publisher=self.publisher,
             category=self.category,
             publication_year=2024,
+            calendar_type="gregorian",
             language="en",
             file_path=f"resources/{title.replace(' ', '_')}.pdf",
             file_type=DigitalResource.FileType.PDF,
@@ -116,6 +117,51 @@ class ResourceAuditLogTests(APITestCase):
         self.assertEqual(event.result, "success")
         return event
 
+    def test_replacement_records_original_version_and_editor_only_for_existing_files(self):
+        with tempfile.TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
+            self.resource.file_path = None
+            self.resource.file_hash = None
+            self.resource.save()
+            url = reverse("resource-detail", args=[self.resource.pk])
+
+            def update(**fields):
+                with self.captureOnCommitCallbacks(execute=True):
+                    response = self.client.patch(url, {
+                        "version": self.resource.version, **fields,
+                    }, format="multipart")
+                self.assertEqual(response.status_code, 200, response.data)
+                self.resource.refresh_from_db()
+
+            update(file_path=SimpleUploadedFile("first.pdf", create_valid_pdf()))
+            update(title="Edited metadata")
+            update(cover_image=SimpleUploadedFile("cover.png", create_valid_png()))
+            self.assertFalse(AuditLog.objects.exists())
+            previous = self.resource.version
+            update(file_path=SimpleUploadedFile("second.pdf", create_valid_pdf() + b"new"))
+            event = self.assert_audit_event(self.resource, "resource.file_replaced")
+            self.assertEqual(event.previous_version, previous)
+            self.assertEqual(self.resource.version, previous + 1)
+            self.assertIsNotNone(event.created_at)
+            self.librarian.username = "renamed"
+            self.librarian.save(update_fields=["username"])
+            event.refresh_from_db()
+            self.assertEqual(event.actor_username, "audit_librarian")
+
+    def test_failed_replacement_audit_preserves_original_and_removes_upload(self):
+        with tempfile.TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
+            self.attach_valid_file(self.resource)
+            before = get_stored_files(root)
+            version = self.resource.version
+            upload = SimpleUploadedFile("new.pdf", create_valid_pdf() + b"new")
+            with patch("resources.views.record_action", side_effect=RuntimeError), self.assertRaises(RuntimeError):
+                self.client.patch(reverse("resource-detail", args=[self.resource.pk]), {
+                    "version": version, "file_path": upload,
+                }, format="multipart")
+            self.resource.refresh_from_db()
+            self.assertEqual(self.resource.version, version)
+            self.assertEqual(get_stored_files(root), before)
+            self.assertFalse(AuditLog.objects.exists())
+
     def test_publishing_resource_creates_audit_event(self):
         with tempfile.TemporaryDirectory() as media_root:
             with override_settings(MEDIA_ROOT=media_root):
@@ -126,7 +172,7 @@ class ResourceAuditLogTests(APITestCase):
                     kwargs={"pk": self.resource.pk},
                 )
 
-                response = self.client.post(url)
+                response = self.client.post(url, {"version": self.resource.version}, format="json")
 
                 self.assertEqual(
                     response.status_code,
@@ -162,6 +208,7 @@ class ResourceAuditLogTests(APITestCase):
                         "publisher": self.publisher.pk,
                         "category": self.category.pk,
                         "publication_year": 2025,
+                        "calendar_type": "gregorian",
                         "language": "en",
                         "file_path": uploaded_file,
                         "access_policy": "public",
@@ -196,7 +243,7 @@ class ResourceAuditLogTests(APITestCase):
             kwargs={"pk": self.resource.pk},
         )
 
-        response = self.client.delete(url)
+        response = self.client.delete(url, {"version": self.resource.version}, format="json")
 
         self.assertEqual(
             response.status_code,
@@ -237,7 +284,7 @@ class ResourceAuditLogTests(APITestCase):
 
         response = self.client.patch(
             url,
-            {"access_policy": new_policy},
+            {"version": self.resource.version, "access_policy": new_policy},
             format="json",
         )
 
@@ -269,7 +316,7 @@ class ResourceAuditLogTests(APITestCase):
 
         response = self.client.patch(
             url,
-            {"title": "Updated Without Policy Change"},
+            {"version": self.resource.version, "title": "Updated Without Policy Change"},
             format="json",
         )
 
@@ -319,6 +366,7 @@ class ResourceAuditLogTests(APITestCase):
                             "publisher": self.publisher.pk,
                             "category": self.category.pk,
                             "publication_year": 2025,
+                            "calendar_type": "gregorian",
                             "language": "en",
                             "file_path": uploaded_file,
                             "access_policy": "public",
@@ -392,6 +440,7 @@ class ResourceAuditLogTests(APITestCase):
                     self.client.patch(
                         url,
                         {
+                            "version": self.resource.version,
                             "access_policy": available_policies[0],
                             "file_path": new_file,
                         },
@@ -489,6 +538,7 @@ class ResourceAuditLogTests(APITestCase):
                     self.client.patch(
                         url,
                         {
+                            "version": self.resource.version,
                             "access_policy": available_policies[0],
                             "cover_image": new_cover,
                         },

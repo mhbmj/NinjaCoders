@@ -16,6 +16,7 @@ from .models import (
     Publisher,
 )
 from .services import save_resource_file
+from .similarity import check_similarity
 from .extraction_services import schedule_extraction
 from .validators import (
     validate_resource_file,
@@ -131,18 +132,10 @@ class PublisherListSerializer(serializers.ModelSerializer):
 
 
 class ResourceSerializer(serializers.ModelSerializer):
-    publisher_name = serializers.CharField(
-        source="publisher.name",
-        read_only=True,
-        default=None,
-    )
-
-    category_name = serializers.CharField(
-        source="category.name",
-        read_only=True,
-        default=None,
-    )
-
+    is_favorite = serializers.BooleanField(read_only=True)
+    confirm_similar = serializers.BooleanField(write_only=True, required=False)
+    publisher_name = serializers.CharField(source="publisher.name", read_only=True, default=None)
+    category_name = serializers.CharField(source="category.name", read_only=True, default=None)
     effective_access_policy = serializers.ReadOnlyField()
 
     tags = serializers.PrimaryKeyRelatedField(
@@ -180,7 +173,8 @@ class ResourceSerializer(serializers.ModelSerializer):
 
     language = serializers.CharField(
         max_length=10,
-        required=False,
+        # Keep omitted draft metadata incomplete instead of assuming the model's "fa".
+        default=serializers.CreateOnlyDefault(""),
         allow_blank=True,
     )
 
@@ -206,11 +200,7 @@ class ResourceSerializer(serializers.ModelSerializer):
         required=False,
     )
 
-    version = serializers.IntegerField(
-        required=False,
-        min_value=1,
-    )
-
+    version = serializers.IntegerField(read_only=True)
     file_type = serializers.CharField(read_only=True)
     file_hash = serializers.CharField(read_only=True)
     file_size = serializers.IntegerField(read_only=True)
@@ -220,6 +210,8 @@ class ResourceSerializer(serializers.ModelSerializer):
         model = DigitalResource
         fields = [
             "id",
+            "is_favorite",
+            "confirm_similar",
             "title",
             "publisher",
             "publisher_name",
@@ -276,6 +268,10 @@ class ResourceSerializer(serializers.ModelSerializer):
                 if not collection.is_confidential
             ]
 
+        if self.context.get("include_processing"):
+            from .processing_views import processing_payload
+
+            data["processing"] = processing_payload(instance, getattr(instance, "extracted_content", None))
         return data
 
     def to_internal_value(self, data):
@@ -345,22 +341,44 @@ class ResourceSerializer(serializers.ModelSerializer):
         return None
 
     @staticmethod
-    def _publication_errors(resource):
-        """Return field-specific errors for an incomplete resource."""
-
+    def _metadata_errors(resource, changes):
+        """Check the resulting metadata, preserving fields omitted on edit."""
+        title = changes.get("title", resource.title)
+        language = changes.get("language", resource.language)
+        policy = changes.get("access_policy", resource.access_policy)
         errors = {}
 
-        if not resource.title or not resource.title.strip():
+        if not title or not title.strip():
             errors["title"] = ["Title is required."]
 
-        if resource.category_id is None:
+        if changes.get("category", resource.category_id) is None:
             errors["category"] = ["Category is required."]
 
-        if not resource.language or not resource.language.strip():
+        if not language or not language.strip():
             errors["language"] = ["Language is required."]
 
-        if not resource.access_policy:
+        if not policy:
             errors["access_policy"] = ["Access policy is required."]
+        elif policy == DigitalResource.AccessPolicy.INHERIT:
+            groups = changes.get("collections")
+            if not (groups if groups is not None else resource.collections.exists()):
+                errors["collections"] = ["برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."]
+
+        return errors
+
+    @staticmethod
+    def _calendar_errors(instance, changes):
+        year = changes.get("publication_year", getattr(instance, "publication_year", None))
+        calendar = changes.get("calendar_type", getattr(instance, "calendar_type", None))
+        if year is not None and calendar not in DigitalResource.Calendar.values:
+            return {"calendar_type": ["نوع تقویم سال انتشار را انتخاب کنید."]}
+        return {}
+
+    @classmethod
+    def publication_errors(cls, resource):
+        """Validate both direct publication and publication of a saved draft."""
+        errors = cls._metadata_errors(resource, {})
+        errors.update(cls._calendar_errors(resource, {}))
 
         if not resource.file_path or not resource.file_path.name:
             errors["file_path"] = ["A resource file is required."]
@@ -399,27 +417,9 @@ class ResourceSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         instance = self.instance
-
-        policy = attrs.get(
-            "access_policy",
-            getattr(instance, "access_policy", None),
-        )
-
-        status = getattr(instance, "status", attrs.get("status"))
-
-        if status == "published" and policy == "inherit":
-            groups = attrs.get("collections")
-
-            if not (
-                groups
-                if groups is not None
-                else instance and instance.collections.exists()
-            ):
-                raise serializers.ValidationError({
-                    "collections": [
-                        "برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."
-                    ]
-                })
+        errors = self._calendar_errors(instance, attrs)
+        if errors:
+            raise serializers.ValidationError(errors)
 
         if instance is None:
             requested_status = attrs.get(
@@ -449,27 +449,15 @@ class ResourceSerializer(serializers.ModelSerializer):
             })
 
         if instance.status == DigitalResource.Status.PUBLISHED:
-            title = attrs.get("title", instance.title)
-            category = attrs.get("category", instance.category)
-
-            errors = {}
-
-            if not title or not title.strip():
-                errors["title"] = [
-                    "A published resource must have a title."
-                ]
-
-            if category is None:
-                errors["category"] = [
-                    "A published resource must have a category."
-                ]
-
+            errors = self._metadata_errors(instance, attrs)
             if errors:
                 raise serializers.ValidationError(errors)
 
         return attrs
 
     def create(self, validated_data):
+        check_similarity(validated_data)
+        validated_data.pop("confirm_similar", None)
         tags = validated_data.pop("tags", [])
         collections = validated_data.pop("collections", [])
         authors = validated_data.pop("authors", [])
@@ -480,8 +468,6 @@ class ResourceSerializer(serializers.ModelSerializer):
             "status",
             DigitalResource.Status.DRAFT,
         )
-
-        validated_data.pop("version", None)
 
         resource = DigitalResource(
             **validated_data,
@@ -521,7 +507,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 resource.collections.set(collections)
 
                 if requested_status == DigitalResource.Status.PUBLISHED:
-                    errors = self._publication_errors(resource)
+                    errors = self.publication_errors(resource)
 
                     if errors:
                         raise serializers.ValidationError({
@@ -582,7 +568,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 ).exists()
             ):
                 raise serializers.ValidationError({
-                    "file_path": "This file has already been uploaded."
+                    "file_path": ["This file has already been uploaded."]
                 }) from exc
 
             raise
@@ -622,20 +608,9 @@ class ResourceSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         tags = validated_data.pop("tags", None)
         collections = validated_data.pop("collections", None)
-        expected_version = validated_data.pop("version", None)
 
-        if (
-            expected_version is not None
-            and expected_version != instance.version
-        ):
-            raise serializers.ValidationError({
-                "code": "version_conflict",
-                "detail": (
-                    "This resource has been modified by another user. "
-                    "Refresh it before trying again."
-                ),
-                "current_version": instance.version,
-            })
+        check_similarity(validated_data, instance=instance)
+        validated_data.pop("confirm_similar", None)
 
         authors = validated_data.pop(
             "authors",
@@ -789,7 +764,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 ).exclude(pk=instance.pk).exists()
             ):
                 raise serializers.ValidationError({
-                    "file_path": "This file has already been uploaded."
+                    "file_path": ["This file has already been uploaded."]
                 }) from exc
 
             raise

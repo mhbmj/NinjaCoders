@@ -63,7 +63,9 @@ export default function Navbar() {
             onClick={() => setOpen(!open)}>
               <span className="lg:hidden">{open ? <X size={21} /> : <Menu size={21} />}</span>
               <span className="hidden size-8 place-items-center rounded-full bg-indigo-600 text-sm font-bold text-white lg:grid dark:bg-cyan-300 dark:text-slate-950">
-                {isAuthenticated ? name.trim().charAt(0).toUpperCase() : <UserRound size={18} />}
+                {isAuthenticated && user?.avatar
+                  ? <img src={user.avatar} alt="" className="size-8 rounded-full object-cover" />
+                  : isAuthenticated ? name.trim().charAt(0).toUpperCase() : <UserRound size={18} />}
               </span>
               <bdi className="hidden max-w-32 truncate text-sm font-bold lg:block">{isAuthenticated ? name : 'ورود و عضویت'}</bdi>
               <ChevronDown size={16} className={'hidden lg:block motion-safe:transition-transform ' + (open ? 'rotate-180' : '')} />
@@ -73,11 +75,16 @@ export default function Navbar() {
         <nav ref={navigation} id="library-navigation" aria-label="ناوبری اصلی" className={`${open ? 'flex' : 'hidden'} absolute inset-x-0 top-full z-10 mt-2 flex-col gap-1 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-lg backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95 max-h-[70dvh] overflow-y-auto lg:right-auto lg:w-72`}>
           {isAuthenticated && (
             <div className="flex min-w-0 items-center gap-2 border-b border-slate-200 px-3 py-2.5 dark:border-slate-700 justify-between">
-              <bdi className="max-w-40 truncate text-sm font-semibold">{name}</bdi>
+              <span className="flex min-w-0 items-center gap-2">
+                {user?.avatar && <img src={user.avatar} alt="" className="size-8 shrink-0 rounded-full object-cover" />}
+                <bdi className="max-w-40 truncate text-sm font-semibold">{name}</bdi>
+              </span>
               <span className="shrink-0 rounded-full bg-indigo-50 px-2 py-1 text-xs text-indigo-700 dark:bg-indigo-950 dark:text-indigo-200">{roles[role] || 'عضو عادی'}</span>
             </div>
           )}
           <div className="contents">
+            {isAuthenticated && <NavLink end to="/my-library" className={action}><BookOpen size={18} aria-hidden="true" />کتابخانه من</NavLink>}
+            {isAuthenticated && <NavLink to="/my-library/profile" className={action}><UserRound size={18} aria-hidden="true" />پروفایل من</NavLink>}
             <NavLink to="/resources" className={action}><Library size={18} aria-hidden="true" />کاتالوگ</NavLink>
             <NavLink to="/subscriptions" className={action}><CreditCard size={18} />{isAuthenticated ? 'اشتراک من' : 'طرح‌های اشتراک'}</NavLink>
             {isAuthenticated && isLibrarian && <>

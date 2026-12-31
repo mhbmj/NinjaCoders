@@ -1,7 +1,7 @@
 
 import uuid
 
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.http import Http404
 from django.urls import reverse
 
@@ -55,7 +55,7 @@ def can_retry_extraction(resource, extracted):
 
 
 def processing_payload(resource, extracted):
-    if extracted is None:
+    if not resource.file_path or not resource.file_hash or extracted is None or extracted.file_hash != resource.file_hash:
         return None
 
     failed = extracted.status == ExtractedContent.Status.FAILED
@@ -111,6 +111,7 @@ class ResourceProcessingStatusView(PrivateNoStoreAPIView):
         extracted = (
             ExtractedContent.objects
             .filter(resource=resource)
+            .defer("content", "search_text")
             .first()
         )
 
@@ -123,6 +124,11 @@ class ResourceProcessingStatusView(PrivateNoStoreAPIView):
 
 class RetryResourceProcessingView(PrivateNoStoreAPIView):
     def post(self, request, pk):
+        if not isinstance(request.data, dict):
+            return Response({"errors": {"non_field_errors": ["یک شیء JSON ارسال کنید."]}}, status=400)
+        extra = set(request.data) - {"attempt_id"}
+        if extra:
+            return Response({"errors": {key: ["فیلد غیرمجاز است."] for key in extra}}, status=400)
         supplied_attempt_id = request.data.get("attempt_id")
 
         if not supplied_attempt_id:
@@ -130,6 +136,7 @@ class RetryResourceProcessingView(PrivateNoStoreAPIView):
                 {
                     "detail": "شناسه تلاش قبلی الزامی است.",
                     "code": "attempt_id_required",
+                    "errors": {"attempt_id": ["شناسه تلاش قبلی الزامی است."]},
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
@@ -141,10 +148,20 @@ class RetryResourceProcessingView(PrivateNoStoreAPIView):
                 {
                     "detail": "شناسه تلاش معتبر نیست.",
                     "code": "invalid_attempt_id",
+                    "errors": {"attempt_id": ["شناسه تلاش معتبر نیست."]},
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        try:
+            return self.enqueue(pk, supplied_attempt_id)
+        except DatabaseError:
+            return Response(
+                {"code": "processing_unavailable", "detail": "ثبت پردازش ممکن نشد. وضعیت را دوباره بررسی کنید."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+    def enqueue(self, pk, supplied_attempt_id):
         with transaction.atomic():
             try:
                 resource = (
@@ -192,7 +209,7 @@ class RetryResourceProcessingView(PrivateNoStoreAPIView):
                     "تلاش پردازش موردنظر دیگر وجود ندارد.",
                 )
 
-            if extracted.attempt_id != supplied_attempt_id:
+            if extracted.attempt_id != supplied_attempt_id or extracted.file_hash != resource.file_hash:
                 return conflict_response(
                     "stale_attempt",
                     "این تلاش قدیمی است. وضعیت فعلی پردازش را دوباره بررسی کنید.",
@@ -202,15 +219,6 @@ class RetryResourceProcessingView(PrivateNoStoreAPIView):
                 return conflict_response(
                     "not_retryable",
                     "فقط پردازش‌های ناموفق امکان تلاش مجدد دارند.",
-                )
-
-            if (
-                not resource.file_hash
-                or extracted.file_hash != resource.file_hash
-            ):
-                return conflict_response(
-                    "stale_attempt",
-                    "فایل منبع تغییر کرده است. وضعیت فعلی پردازش را بررسی کنید.",
                 )
 
             extracted.attempt_id = uuid.uuid4()

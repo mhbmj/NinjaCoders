@@ -4,10 +4,6 @@ import unicodedata
 from pathlib import Path
 from zipfile import BadZipFile
 
-from bs4 import BeautifulSoup
-from ebooklib import ITEM_DOCUMENT, epub
-from ebooklib.exceptions import EpubException
-from pypdf import PdfReader
 
 
 class TextExtractionError(Exception):
@@ -64,6 +60,8 @@ def _send_heartbeat(heartbeat_callback):
 
 def extract_pdf_text(file_object, heartbeat_callback=None):
     """Extract text from a text-based PDF."""
+    from pypdf import PdfReader
+
     try:
         file_object.seek(0)
         reader = PdfReader(file_object)
@@ -124,6 +122,10 @@ def extract_pdf_text(file_object, heartbeat_callback=None):
 
 def extract_epub_text(file_object, heartbeat_callback=None):
     """Extract readable text from EPUB XHTML documents."""
+    from bs4 import BeautifulSoup
+    from ebooklib import ITEM_DOCUMENT, epub
+    from ebooklib.exceptions import EpubException
+
     try:
         file_object.seek(0)
         book = epub.read_epub(file_object)

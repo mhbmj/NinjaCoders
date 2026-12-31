@@ -216,7 +216,7 @@ class ResourceMetadataSerializerTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("keywords", response.data)
+        self.assertIn("keywords", response.data["errors"])
 
     def test_keywords_reject_non_list_json_value(self):
         response = self.client.post(
@@ -234,7 +234,7 @@ class ResourceMetadataSerializerTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("keywords", response.data)
+        self.assertIn("keywords", response.data["errors"])
 
     def test_keywords_reject_non_string_items(self):
         response = self.client.post(
@@ -256,7 +256,7 @@ class ResourceMetadataSerializerTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("keywords", response.data)
+        self.assertIn("keywords", response.data["errors"])
 
     def test_patch_preserves_omitted_metadata_fields(self):
         resource, _ = self.create_resource(
@@ -270,6 +270,7 @@ class ResourceMetadataSerializerTests(APITestCase):
         response = self.client.patch(
             self.get_detail_url(resource),
             {
+                "version": resource.version,
                 "title": "Updated Metadata Book",
             },
             format="json",
@@ -308,6 +309,7 @@ class ResourceMetadataSerializerTests(APITestCase):
         response = self.client.patch(
             self.get_detail_url(resource),
             {
+                "version": resource.version,
                 "summary": "",
                 "keywords": [],
             },
@@ -337,6 +339,7 @@ class ResourceMetadataSerializerTests(APITestCase):
         response = self.client.patch(
             self.get_detail_url(resource),
             {
+                "version": resource.version,
                 "summary": "خلاصه جدید",
             },
             format="json",
@@ -365,6 +368,7 @@ class ResourceMetadataSerializerTests(APITestCase):
         response = self.client.patch(
             self.get_detail_url(resource),
             {
+                "version": resource.version,
                 "keywords": [
                     "جنگو",
                     "برنامه نویسی",

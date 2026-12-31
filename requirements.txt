@@ -13,4 +13,3 @@ tzdata==2026.6
 pypdf==7.4.2
 EbookLib==0.21
 beautifulsoup4==4.15.0
-reportlab==5.2.0

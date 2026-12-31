@@ -64,6 +64,58 @@ describe('تست‌های جامع فرم ثبت‌نام دو مرحله‌ای
     fireEvent.click(utils.getContinueButton())
   }
 
+  it.each(['OrdinaryLettersAlone', '123456789!', ' ShinyDays48', 'a1'.repeat(65)])(
+    'rejects invalid passwords before contacting the server (%#)', value => {
+      const ui = renderComponent()
+      goToStep2(ui)
+      fireEvent.change(ui.getUsernameInput(), { target: { value: 'reader' } })
+      for (const input of [ui.getPasswordInput(), ui.getConfirmPasswordInput()]) {
+        fireEvent.change(input, { target: { value } })
+      }
+      fireEvent.click(ui.getSubmitButton())
+      expect(ui.getPasswordInput()).toHaveAttribute('aria-invalid', 'true')
+      expect(screen.getByText('خیلی ضعیف')).toBeInTheDocument()
+      expect(mockRegister).not.toHaveBeenCalled()
+    },
+  )
+
+  it('moves focus between steps, errors and contact editing', () => {
+    const ui = renderComponent()
+    fireEvent.click(ui.getContinueButton())
+    expect(ui.getIdentifierInput()).toHaveFocus()
+    goToStep2(ui)
+    expect(ui.getFirstNameInput()).toHaveFocus()
+    fireEvent.click(ui.getSubmitButton())
+    expect(ui.getUsernameInput()).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'ویرایش ایمیل' }))
+    expect(ui.getIdentifierInput()).toHaveFocus()
+    fireEvent.click(screen.getByText('ثبت‌نام با موبایل'))
+    expect(ui.getIdentifierInput()).toHaveFocus()
+  })
+
+  it('submits a separate email and normalized phone and focuses the server error', async () => {
+    const ui = renderComponent()
+    fireEvent.click(screen.getByText('ثبت‌نام با موبایل'))
+    goToStep2(ui, '۰۹۱۲۳۴۵۶۷۸۹')
+    const email = screen.getByLabelText(/آدرس ایمیل/)
+    expect(email).toHaveFocus()
+    fireEvent.click(ui.getSubmitButton())
+    expect(email).toHaveAccessibleDescription(/الزامی/)
+    expect(mockRegister).not.toHaveBeenCalled()
+    fireEvent.change(email, { target: { value: 'sample@example.org' } })
+    fireEvent.change(ui.getUsernameInput(), { target: { value: 'reader' } })
+    for (const field of [ui.getPasswordInput(), ui.getConfirmPasswordInput()]) {
+      fireEvent.change(field, { target: { value: 'Secret123!' } })
+    }
+    mockRegister.mockResolvedValueOnce({ success: false, fieldErrors: { email: ['ایمیل تکراری است.'] } })
+    fireEvent.click(ui.getSubmitButton())
+    expect(await screen.findByText('ایمیل تکراری است.')).toBeVisible()
+    expect(email).toHaveFocus()
+    expect(mockRegister).toHaveBeenCalledWith(expect.objectContaining({
+      email: 'sample@example.org', phone_number: '09123456789',
+    }))
+  })
+
   describe('۱. مرحله اول: ورود ایمیل یا شماره موبایل (Step 1)', () => {
     it('رندر اولیه: فیلد ایمیل با برچسب شناور و دکمه ادامه نمایش داده می‌شود', () => {
       const utils = renderComponent()

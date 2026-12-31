@@ -142,7 +142,7 @@ class ResourceCoverUploadTests(APITestCase):
             kwargs={"pk": response.data["id"]},
         )
 
-        publish_response = self.client.post(publish_url)
+        publish_response = self.client.post(publish_url, {"version": response.data["version"]}, format="json")
 
         if publish_response.status_code != 200:
             self.fail(

@@ -162,6 +162,7 @@ class DuplicateResourceTests(TestCase):
             publisher=self.publisher,
             category=self.category,
             publication_year=2024,
+            calendar_type="gregorian",
             language="en",
             file_path="resources/existing.pdf",
             file_type=DigitalResource.FileType.PDF,
@@ -184,6 +185,7 @@ class DuplicateResourceTests(TestCase):
             publisher=self.publisher,
             category=self.category,
             publication_year=2024,
+            calendar_type="gregorian",
             language="en",
             file_type=DigitalResource.FileType.PDF,
             access_policy=DigitalResource.AccessPolicy.PUBLIC,
@@ -199,6 +201,7 @@ class DuplicateResourceTests(TestCase):
             publisher=self.publisher,
             category=self.category,
             publication_year=2024,
+            calendar_type="gregorian",
             language="en",
             file_path="resources/replacement.pdf",
             file_type=DigitalResource.FileType.PDF,
@@ -304,6 +307,7 @@ class ResourceAPITests(APITestCase):
             publisher=self.publisher,
             category=self.category,
             publication_year=2024,
+            calendar_type="gregorian",
             language="en",
             file_path=f"resources/{title.replace(' ', '_')}.pdf",
             file_type=DigitalResource.FileType.PDF,
@@ -482,6 +486,7 @@ class ResourceAPITests(APITestCase):
                         "category": self.category.id,
                         "authors": [self.author.id],
                         "publication_year": 2025,
+                        "calendar_type": "gregorian",
                         "language": "en",
                         "file_path": uploaded_file,
                         "file_type": "pdf",
@@ -541,6 +546,7 @@ class ResourceAPITests(APITestCase):
                         "category": self.category.id,
                         "authors": [self.author.id],
                         "publication_year": 2025,
+                        "calendar_type": "gregorian",
                         "language": "en",
                         "file_path": uploaded_file,
                         "access_policy": "public",
@@ -576,6 +582,78 @@ class ResourceAPITests(APITestCase):
                     os.path.exists(resource.file_path.path)
                 )
                 self.assert_event(resource, "resource.published")
+
+    def test_direct_publication_requires_explicit_language_and_access_policy(self):
+        self.client.force_authenticate(user=self.librarian)
+        with tempfile.TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
+            for missing in ("language", "access_policy"):
+                with self.subTest(missing=missing):
+                    data = {
+                        "title": "Missing metadata",
+                        "category": self.category.pk,
+                        "language": "en",
+                        "access_policy": "public",
+                        "file_path": SimpleUploadedFile("book.pdf", create_valid_pdf(), "application/pdf"),
+                        "status": "published",
+                    }
+                    del data[missing]
+                    response = self.client.post(self.list_url, data, format="multipart")
+                    self.assertEqual(response.status_code, 400, response.data)
+                    self.assertEqual(response.data["code"], "resource_validation_failed")
+                    self.assertEqual(set(response.data["errors"]), {missing})
+                    self.assertFalse(DigitalResource.objects.filter(title=data["title"]).exists())
+                    self.assertFalse(any(files for _, _, files in os.walk(root)))
+                    self.assertFalse(AuditLog.objects.exists())
+
+    def test_draft_without_metadata_must_be_completed_before_publication(self):
+        self.client.force_authenticate(user=self.librarian)
+        with tempfile.TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
+            draft = self.client.post(self.draft_url, {
+                "title": "Incomplete draft",
+                "category": self.category.pk,
+                "file_path": SimpleUploadedFile("book.pdf", create_valid_pdf(), "application/pdf"),
+            }, format="multipart")
+            self.assertEqual(draft.status_code, 201, draft.data)
+            self.assertEqual(draft.data["language"], "")
+            pk = draft.data["id"]
+            publish_url = reverse("resource-publish", args=[pk])
+            result = self.client.post(publish_url, {"version": draft.data["version"]})
+            self.assertEqual(result.status_code, 400, result.data)
+            self.assertEqual(set(result.data["errors"]), {"language", "access_policy"})
+            updated = self.client.patch(reverse("resource-detail", args=[pk]), {
+                "language": "fa", "access_policy": "members", "version": draft.data["version"],
+            }, format="json")
+            self.assertEqual(updated.status_code, 200, updated.data)
+            result = self.client.post(publish_url, {"version": updated.data["version"]})
+            self.assertEqual(result.status_code, 200, result.data)
+
+    def test_published_metadata_cannot_be_cleared(self):
+        self.client.force_authenticate(user=self.librarian)
+        book = self.published_resource
+        url = reverse("resource-detail", args=[book.pk])
+        original = (book.language, book.access_policy, book.version)
+        for method in ("patch", "put"):
+            for field in ("language", "access_policy"):
+                for value, encoding in (("", "json"), ("   ", "json"), (None, "json"), ("", "multipart")):
+                    with self.subTest(method=method, field=field, value=value, encoding=encoding):
+                        result = getattr(self.client, method)(
+                            url, {field: value, "version": book.version}, format=encoding,
+                        )
+                        self.assertEqual(result.status_code, 400, result.data)
+                        self.assertIn(field, result.data["errors"])
+                        book.refresh_from_db()
+                        self.assertEqual((book.language, book.access_policy, book.version), original)
+                        self.assertFalse(AuditLog.objects.exists())
+
+    def test_unrelated_patch_preserves_published_metadata(self):
+        self.client.force_authenticate(user=self.librarian)
+        book = self.published_resource
+        result = self.client.patch(reverse("resource-detail", args=[book.pk]), {
+            "description": "Revised", "version": book.version,
+        }, format="json")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data["language"], book.language)
+        self.assertEqual(result.data["access_policy"], book.access_policy)
 
     def test_member_cannot_archive_resource(self):
         self.client.force_authenticate(user=self.member)
@@ -619,7 +697,7 @@ class ResourceAPITests(APITestCase):
                     kwargs={"pk": resource.id}
                 )
 
-                response = self.client.delete(url)
+                response = self.client.delete(url, {"version": resource.version}, format="json")
 
                 self.assertEqual(response.status_code, 200)
 
@@ -649,7 +727,7 @@ class ResourceAPITests(APITestCase):
             kwargs={"pk": archived_resource.id}
         )
 
-        response = self.client.delete(url)
+        response = self.client.delete(url, {"version": archived_resource.version}, format="json")
 
         self.assertEqual(response.status_code, 400)
 
@@ -769,6 +847,7 @@ class ResourceAPITests(APITestCase):
         response = self.client.patch(
             url,
             {
+                "version": self.draft_resource.version,
                 "title": "Updated Draft Title",
             },
             format="json"
@@ -798,6 +877,7 @@ class ResourceAPITests(APITestCase):
         response = self.client.patch(
             url,
             {
+                "version": self.draft_resource.version,
                 "title": "Only Title Changed",
             },
             format="json"
@@ -842,13 +922,14 @@ class ResourceAPITests(APITestCase):
         response = self.client.patch(
             url,
             {
+                "version": resource.version,
                 "title": "",
             },
             format="json"
         )
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("title", response.data)
+        self.assertIn("title", response.data["errors"])
 
         resource.refresh_from_db()
 
@@ -876,13 +957,14 @@ class ResourceAPITests(APITestCase):
         response = self.client.patch(
             url,
             {
+                "version": resource.version,
                 "category": None,
             },
             format="json"
         )
 
         self.assertEqual(response.status_code, 400)
-        self.assertIn("category", response.data)
+        self.assertIn("category", response.data["errors"])
 
         resource.refresh_from_db()
 
@@ -1030,13 +1112,15 @@ class ResourceAPITests(APITestCase):
                 response = self.client.patch(
                     url,
                     {
+                        "version": resource.version,
                         "file_path": duplicate_file,
                     },
                     format="multipart"
                 )
 
                 self.assertEqual(response.status_code, 400)
-                self.assertIn("file_path", response.data)
+                self.assertEqual(response.data["errors"]["file_path"], ["This file has already been uploaded."])
+                self.assertFalse(AuditLog.objects.filter(action_type="resource.file_replaced").exists())
 
                 resource.refresh_from_db()
 
@@ -1085,6 +1169,7 @@ class ResourceAPITests(APITestCase):
         response = self.client.patch(
             url,
             {
+                "version": archived_resource.version,
                 "title": "Trying to Update Archived Book",
             },
             format="json"
@@ -1128,7 +1213,7 @@ class ResourceAPITests(APITestCase):
                     kwargs={"pk": resource.id}
                 )
 
-                response = self.client.post(url)
+                response = self.client.post(url, {"version": resource.version}, format="json")
 
                 self.assertEqual(response.status_code, 200)
 
@@ -1167,7 +1252,7 @@ class ResourceAPITests(APITestCase):
             kwargs={"pk": self.draft_resource.id}
         )
 
-        response = self.client.post(url)
+        response = self.client.post(url, {"version": self.draft_resource.version}, format="json")
 
         self.assertEqual(response.status_code, 400)
 
@@ -1197,7 +1282,7 @@ class ResourceAPITests(APITestCase):
             kwargs={"pk": archived_resource.id}
         )
 
-        response = self.client.post(url)
+        response = self.client.post(url, {"version": archived_resource.version}, format="json")
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(
@@ -1220,7 +1305,7 @@ class ResourceAPITests(APITestCase):
             kwargs={"pk": self.published_resource.id}
         )
 
-        response = self.client.post(url)
+        response = self.client.post(url, {"version": self.published_resource.version}, format="json")
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(

@@ -209,6 +209,7 @@ export const validateResourceForm = (values = {}, files = {}) => {
   if (!values.access_policy) errors.access_policy = 'انتخاب سیاست دسترسی الزامی است.'
 
   if (values.publication_year) {
+    if (!['jalali', 'gregorian'].includes(values.calendar_type)) errors.calendar_type = 'نوع تقویم را انتخاب کنید.'
     const year = String(values.publication_year).trim()
     if (!NUMBER_PATTERN.test(year)) {
       errors.publication_year = 'سال انتشار باید عدد باشد.'

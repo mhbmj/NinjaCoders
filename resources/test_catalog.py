@@ -509,6 +509,20 @@ class CatalogTests(APITestCase):
             [self.confidential.pk],
         )
 
+    def test_content_visibility_changes_immediately_on_revocation_and_archive(self):
+        self.client.force_authenticate(user=self.reader)
+        self.grant_permission(CustomPermission.PermissionType.VIEW_METADATA)
+        grant = self.grant_permission(CustomPermission.PermissionType.ONLINE_READ)
+        self.assertEqual(self.ids(search=self.secret_phrase), [self.confidential.pk])
+        grant.revoked_at = timezone.now()
+        grant.save(update_fields=["revoked_at"])
+        self.assertEqual(self.ids(search=self.secret_phrase), [])
+        grant.revoked_at = None
+        grant.save(update_fields=["revoked_at"])
+        self.confidential.status = DigitalResource.Status.ARCHIVED
+        self.confidential.save(update_fields=["status"])
+        self.assertEqual(self.ids(search=self.secret_phrase), [])
+
     def test_calendar_boundaries_exclude_unknown_year_systems(self):
         self.assertEqual(
             self.ids(

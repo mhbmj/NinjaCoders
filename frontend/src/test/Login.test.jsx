@@ -58,6 +58,39 @@ describe('تست‌های جامع فرم ورود (Login Component)', () => {
     }
   }
 
+  it('shows the remaining lock only for the affected login and re-enables it at expiry', async () => {
+    mockLogin.mockResolvedValueOnce({ success: false, retryAfter: 300 })
+    const { usernameInput, passwordInput, submitButton } = renderComponent()
+    const start = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+    try {
+      fireEvent.change(usernameInput, { target: { value: 'reader' } })
+      fireEvent.change(passwordInput, { target: { value: 'incorrect' } })
+      fireEvent.click(submitButton)
+      expect(await screen.findByRole('timer')).toHaveTextContent('۰۵:۰۰')
+      expect(submitButton).toBeDisabled()
+      expect(passwordInput).toHaveValue('')
+      fireEvent.change(usernameInput, { target: { value: 'other' } })
+      expect(submitButton).toBeEnabled()
+      fireEvent.change(usernameInput, { target: { value: 'Reader' } })
+      expect(submitButton).toBeDisabled()
+      clock.mockReturnValue(start + 300000)
+      await waitFor(() => expect(submitButton).toBeEnabled(), { timeout: 2500 })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it('focuses the first invalid input only on submission', () => {
+    const { usernameInput, passwordInput, submitButton } = renderComponent()
+    fireEvent.click(submitButton)
+    expect(usernameInput).toHaveFocus()
+    fireEvent.change(usernameInput, { target: { value: 'test' } })
+    expect(usernameInput).toHaveFocus()
+    fireEvent.click(submitButton)
+    expect(passwordInput).toHaveFocus()
+  })
+
   it('۱. رندر اولیه: فیلدهای ورود، دکمه ورود و لینک ثبت‌نام به درستی نمایش داده می‌شوند', () => {
     const { usernameInput, passwordInput, submitButton } = renderComponent()
 

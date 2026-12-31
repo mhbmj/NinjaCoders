@@ -1,4 +1,5 @@
 import LoadingDots from '../components/LoadingDots'
+import FeedbackPanel from '../components/FeedbackPanel'
 import React, { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CalendarDays, Download } from 'lucide-react'
@@ -21,7 +22,7 @@ function formatDate(value) {
 }
 
 export function SubscriptionStatus({ data }) {
-  if (data.has_subscription === false) return <p>اشتراکی برای حساب شما ثبت نشده است.</p>
+  if (data.has_subscription === false) return <FeedbackPanel message="اشتراکی برای حساب شما ثبت نشده است." />
   const subscription = data.subscription
   const status = statuses[subscription?.status]
   if (!subscription?.plan || !status) return <p role="alert">وضعیت اشتراک مشخص نیست.</p>
@@ -47,7 +48,7 @@ function Plans({ data }) {
   const rows = Array.isArray(data) ? data : data.results
   if (!Array.isArray(rows)) return <p role="alert">اطلاعات طرح‌ها قابل نمایش نیست.</p>
   const active = rows.filter(plan => plan.is_active !== false)
-  if (!active.length) return <p>در حال حاضر طرح فعالی وجود ندارد.</p>
+  if (!active.length) return <FeedbackPanel message="در حال حاضر طرح فعالی وجود ندارد." />
   return (
     <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
       {active.map(plan => (
@@ -72,7 +73,7 @@ function SubscriptionSection({ path, children }) {
   const [result, setResult] = useState(null)
   useEffect(() => {
     const controller = new AbortController()
-    axiosClient.get(path, { signal: controller.signal }).then(({ data }) => {
+    axiosClient.get(path, { signal: controller.signal, inlineFeedback: true }).then(({ data }) => {
       if (!controller.signal.aborted) setResult({ data })
     }).catch(error => {
       if (!controller.signal.aborted) setResult({ error: error.response?.status })
@@ -82,22 +83,17 @@ function SubscriptionSection({ path, children }) {
 
   if (!result) return <LoadingDots label="در حال دریافت اطلاعات…" />
   if (result.data) return children(result.data)
-  if (result.error === 403) return <p role="alert">دسترسی به این بخش برای حساب شما مجاز نیست.</p>
+  if (result.error === 403) return <FeedbackPanel kind="forbidden" message="دسترسی به این بخش برای حساب شما مجاز نیست." />
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <p role="alert">{result.error === 404 ? 'سرویس اشتراک هنوز در دسترس نیست.' : 'دریافت اطلاعات ممکن نشد.'}</p>
-      <button type="button" className="rounded-xl px-3 py-3 font-bold text-blue-700 hover:underline dark:text-cyan-300" onClick={() => {
-        setResult(null)
-        setAttempt(value => value + 1)
-      }}>تلاش دوباره</button>
-    </div>
+    <FeedbackPanel kind="error" message={result.error === 404 ? 'سرویس اشتراک هنوز در دسترس نیست.' : 'دریافت اطلاعات ممکن نشد.'}
+      onRetry={() => { setResult(null); setAttempt(value => value + 1) }} />
   )
 }
 
 export default function Subscriptions() {
   const { isAuthenticated, loading, user } = useAuth()
   return (
-    <div dir="rtl" className="mx-auto max-w-6xl space-y-8 px-4 py-6 text-slate-900 dark:text-slate-100 sm:px-8">
+    <div dir="rtl" className={'space-y-8 text-slate-900 dark:text-slate-100' + (user && isAuthenticated ? '' : ' mx-auto max-w-6xl px-4 py-6 sm:px-8')}>
       <h1 className="text-2xl font-black sm:text-3xl">طرح‌ها و وضعیت اشتراک</h1>
       <section className="glass-card p-6 sm:p-8">
         <h2 className="mb-4 text-lg font-bold">اشتراک من</h2>

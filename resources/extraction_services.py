@@ -29,7 +29,7 @@ HEARTBEAT_INTERVAL_SECONDS = 120
 MAX_AUTOMATIC_RECOVERIES = 3
 
 
-def schedule_extraction(resource_id):
+def schedule_extraction(resource_id, *, only_missing=False):
     """
     Create or reset the extraction record for the resource's current file.
 
@@ -51,6 +51,13 @@ def schedule_extraction(resource_id):
             or not resource.file_hash
             or not resource.file_type
         ):
+            return None
+
+        # Recheck under the resource lock in case an upload or another
+        # backfill scheduled this file after the initial scan.
+        if only_missing and ExtractedContent.objects.filter(
+            resource=resource, file_hash=resource.file_hash
+        ).exists():
             return None
 
         attempt_id = uuid.uuid4()

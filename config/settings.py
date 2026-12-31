@@ -119,6 +119,7 @@ CORS_ALLOWED_ORIGINS = ["http://localhost:5173"]
 
 # Custom user model
 AUTH_USER_MODEL = "accounts.CustomUser"
+AUTHENTICATION_BACKENDS = ["accounts.backends.LoginBackend"]
 
 # Django REST Framework
 REST_FRAMEWORK = {
@@ -138,4 +139,5 @@ SIMPLE_JWT = {
 
 from corsheaders.defaults import default_headers
 
-CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key")
+CORS_ALLOW_HEADERS = (*default_headers, "idempotency-key", "range", "x-read-ticket")
+CORS_EXPOSE_HEADERS = ["Content-Range", "Accept-Ranges", "Retry-After"]

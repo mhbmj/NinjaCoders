@@ -6,6 +6,8 @@ from django.conf import settings
 from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 
+from .search_normalization import normalized
+
 
 MAX_AUTOMATIC_RECOVERIES = 3
 
@@ -417,6 +419,12 @@ class ExtractedContent(models.Model):
     )
 
     content = models.TextField(blank=True, default="")
+    # Normalize once per write. Emptying content also clears the search key.
+    search_text = models.GeneratedField(
+        expression=normalized("content"),
+        output_field=models.TextField(),
+        db_persist=True,
+    )
 
     indexed_at = models.DateTimeField(null=True, blank=True)
 

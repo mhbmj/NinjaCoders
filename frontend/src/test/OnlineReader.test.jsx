@@ -54,6 +54,58 @@ it('clears the chapter if authorization changes on navigation', async () => {
   expect(axiosClient.post.mock.calls[0][2].signal.aborted).toBe(true)
 })
 
+function scrollChapters(top) {
+  const region = screen.getByRole('region', { name: 'محتوای کتاب' })
+  Object.defineProperty(region, 'clientHeight', { configurable: true, value: 600 })
+  Array.from(region.children).forEach((el, i) => {
+    Object.defineProperty(el, 'offsetTop', { configurable: true, value: i * 800 })
+  })
+  fireEvent.scroll(region, { target: { scrollTop: top } })
+}
+
+it('scrolls both ways without starting another session or removing the neighbouring chapter', async () => {
+  open()
+  await screen.findByText('صبح')
+  scrollChapters(700)
+  expect(await screen.findByText('شب')).toBeVisible()
+  expect(screen.getByText('صبح')).toBeVisible()
+  expect(screen.getByLabelText('فهرست فصل‌ها')).toHaveValue('۲. دوم')
+  expect(screen.getByLabelText('بخش بعدی')).toBeDisabled()
+  scrollChapters(680)
+  expect(axiosClient.get).toHaveBeenCalledOnce()
+  scrollChapters(100)
+  expect(screen.getByLabelText('فهرست فصل‌ها')).toHaveValue('۱. اول')
+  expect(axiosClient.get).toHaveBeenCalledTimes(2)
+  expect(axiosClient.post).toHaveBeenCalledOnce()
+})
+
+it('stops scrolling into cached content after access is revoked', async () => {
+  open()
+  await screen.findByText('صبح')
+  scrollChapters(700)
+  await screen.findByText('شب')
+  axiosClient.get.mockRejectedValueOnce({ response: { status: 403 } })
+  scrollChapters(0)
+  expect(await screen.findByRole('alert')).toHaveTextContent('مجوز مطالعه')
+  expect(screen.queryByText('صبح')).toBeNull()
+  expect(screen.queryByText('شب')).toBeNull()
+})
+
+it('supports distraction-free reading and Escape without native fullscreen', async () => {
+  open()
+  await screen.findByText('صبح')
+  const reader = screen.getByLabelText('کتاب‌خوان')
+  fireEvent.click(screen.getByLabelText('تمام‌صفحه'))
+  expect(reader).toHaveClass('reader-fullscreen')
+  expect(screen.getByLabelText('محتوای کتاب')).toHaveFocus()
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(reader).not.toHaveClass('reader-fullscreen')
+  fireEvent.click(screen.getByLabelText('تمام‌صفحه'))
+  fireEvent.click(screen.getByLabelText('خروج از تمام‌صفحه'))
+  expect(reader).not.toHaveClass('reader-fullscreen')
+  expect(axiosClient.post).toHaveBeenCalledOnce()
+})
+
 it.each([[403, 'مجوز'], [404, 'در دسترس نیست'], [410, 'پایان'], [422, 'ناخوانا'], [503, 'سرویس']])(
   'shows a safe error for %s and allows a fresh session', async (status, message) => {
     axiosClient.post.mockRejectedValueOnce({ response: { status } })

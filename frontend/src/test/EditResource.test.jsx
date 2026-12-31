@@ -63,9 +63,12 @@ it('clears optional metadata without modifying authors', async () => {
   const patch = vi.spyOn(axiosClient, 'patch').mockResolvedValue({ data: { version: 4 } })
   openPage({ role: 'ADMIN', response: translated })
   expect(await screen.findByLabelText('تعداد صفحات')).toHaveValue('۳۵۰')
-  for (const name of ['اطلاعات اصلی', 'پدیدآورندگان و مشخصات نشر', 'دسترسی و انتشار', 'فایل و جلد']) {
+  for (const name of ['اطلاعات اصلی', 'پدیدآورندگان و مشخصات نشر', 'دسترسی و انتشار']) {
     expect(screen.getByRole('heading', { name })).toBeVisible()
   }
+  const basics = screen.getByRole('heading', { name: 'اطلاعات اصلی' }).closest('section')
+  expect(within(basics).getByLabelText('فایل اصلی')).toBeEnabled()
+  expect(within(basics).getByLabelText('تصویر جلد')).toBeEnabled()
   change('تعداد صفحات', '')
   await choose('زبان اصلی اثر', 'ترجمه‌نشده یا نامشخص')
   click('حذف مترجم سارا')
@@ -141,8 +144,11 @@ it('shows missing publication fields without submitting', async () => {
   expect(post).not.toHaveBeenCalled()
 })
 
-it('retains the input after conflict until the user reloads', async () => {
-  vi.spyOn(axiosClient, 'patch').mockRejectedValue({ response: { status: 409 } })
+it.each([
+  [409, 'version_conflict'],
+  [400, 'invalid_version'],
+])('retains the input on %i %s until the user reloads', async (status, code) => {
+  vi.spyOn(axiosClient, 'patch').mockRejectedValue({ response: { status, data: { code } } })
   openPage({ role: 'ADMIN', response: draft })
   await screen.findByLabelText('عنوان')
   change('عنوان', 'موقت')
@@ -272,6 +278,30 @@ it('allows replacing and clearing draft uploads independently before saving', as
   expect(save).toBeDisabled()
 })
 
+it('restores saved file details when the pending replacement is removed', async () => {
+  openPage({ role: 'LIBRARIAN', response: { ...draft, file_size: 2048 } })
+  expect(await screen.findByText('PDF')).toBeVisible()
+  expect(screen.getByText('۲ کیلوبایت')).toBeVisible()
+  const file = new File(['book'], 'replace.epub', { type: 'application/epub+zip' })
+  fireEvent.drop(screen.getByText('تغییر فایل'), { dataTransfer: { files: [file] } })
+  expect(screen.getByText('replace.epub')).toBeVisible()
+  expect(screen.queryByText('PDF')).toBeNull()
+  expect(screen.getByRole('button', { name: 'انتشار منبع' })).toBeDisabled()
+  click('حذف فایل اصلی')
+  expect(screen.getByText('PDF')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'انتشار منبع' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'ذخیره پیش‌نویس' })).toBeDisabled()
+})
+
+it('does not accept dropped files for an archived resource', async () => {
+  openPage({ role: 'ADMIN', response: { ...draft, status: 'archived' } })
+  expect(await screen.findByLabelText('فایل اصلی')).toBeDisabled()
+  const file = new File(['data'], 'archived.pdf', { type: 'application/pdf' })
+  fireEvent.drop(screen.getByText('تغییر فایل'), { dataTransfer: { files: [file] } })
+  expect(screen.queryByText('archived.pdf')).toBeNull()
+  expect(screen.getByText('PDF')).toBeVisible()
+})
+
 it('submits a file-only draft as multipart', async () => {
   const post = vi.spyOn(axiosClient, 'post').mockResolvedValue({ data: { id: 8, status: 'draft' } })
   openPage({ role: 'LIBRARIAN', path: '/dashboard/resources/new', response: draft })
@@ -292,7 +322,7 @@ it('maps missing file metadata to the upload field and focuses it', async () => 
   await screen.findByLabelText('عنوان')
   click('انتشار منبع')
   await screen.findByText(/مشخصات فایل ناقص/)
-  expect(screen.getByLabelText('فایل اصلی')).toHaveFocus()
+  await waitFor(() => expect(screen.getByLabelText('فایل اصلی')).toHaveFocus())
   expect(screen.getAllByRole('alert')).toHaveLength(1)
 })
 
@@ -304,7 +334,7 @@ it('shows field-specific Persian errors without moving focus while the user corr
   const title = await screen.findByLabelText('عنوان')
   click('انتشار منبع')
   await screen.findByText('عنوان منبع را وارد کنید.')
-  expect(title).toHaveFocus()
+  await waitFor(() => expect(title).toHaveFocus())
   change('عنوان', 'کتاب')
   expect(title).toHaveFocus()
   expect(title).toHaveAttribute('aria-invalid', 'false')
@@ -320,4 +350,19 @@ it('saves collection IDs and clears removed tags without changing other metadata
   click('ذخیره پیش‌نویس')
   await screen.findByRole('heading', { name: resource.title })
   expect(patch).toHaveBeenCalledWith('/resources/8/', { version: 3, tags: [], collections: [20] })
+})
+
+it('distinguishes a similarity warning from an outdated version and retries with the same version', async () => {
+  const patch = vi.spyOn(axiosClient, 'patch').mockRejectedValueOnce({
+    response: { status: 409, data: { code: 'similar_resource', matches: ['title'] } },
+  }).mockResolvedValueOnce({ data: { version: 4 } })
+  openPage({ role: 'LIBRARIAN', response: draft })
+  await screen.findByLabelText('عنوان')
+  change('عنوان', 'نام مشترک')
+  click('ذخیره پیش‌نویس')
+  expect(await screen.findByRole('dialog')).toHaveTextContent('عنوان مشابه')
+  click('تأیید و ذخیره')
+  await waitFor(() => expect(patch).toHaveBeenLastCalledWith('/resources/8/', {
+    version: 3, title: 'نام مشترک', confirm_similar: true,
+  }))
 })

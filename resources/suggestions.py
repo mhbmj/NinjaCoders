@@ -1,7 +1,7 @@
 
 """Generate search suggestions from resources visible to the caller."""
 
-from .catalog import normalize_term
+from .search_normalization import normalize_term
 
 
 MAX_CANDIDATES_PER_SOURCE = 5000
@@ -227,7 +227,7 @@ def get_search_suggestions(
         for candidate in candidates:
             normalized_candidate = normalize_term(candidate["text"])
 
-            if not normalized_candidate:
+            if abs(len(normalized_candidate) - len(normalized_query)) > threshold:
                 continue
 
             distance = levenshtein_distance(
@@ -235,6 +235,9 @@ def get_search_suggestions(
                 normalized_candidate,
             )
 
+            if distance == 0:
+                best_candidate = None
+                break
             if distance < best_distance:
                 best_distance = distance
                 best_candidate = candidate

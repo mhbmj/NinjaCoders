@@ -4,10 +4,9 @@ from zipfile import ZIP_STORED, ZipFile
 
 from django.test import SimpleTestCase
 
-from ebooklib import epub
 from pypdf import PdfWriter
-from reportlab.lib.pagesizes import A4
-from reportlab.pdfgen import canvas
+
+from .management.commands.seed_data import create_sample_pdf
 
 from .text_extraction import (
     TextExtractionError,
@@ -55,17 +54,12 @@ class TextExtractionTests(SimpleTestCase):
 
     @staticmethod
     def create_pdf(text):
-        buffer = BytesIO()
-
-        pdf = canvas.Canvas(buffer, pagesize=A4)
-        pdf.drawString(100, 750, text)
-        pdf.save()
-
-        buffer.seek(0)
-        return buffer
+        return BytesIO(create_sample_pdf(text))
 
     @staticmethod
     def create_epub(text):
+        from ebooklib import epub
+
         book = epub.EpubBook()
         book.set_identifier("test-book")
         book.set_title("کتاب آزمایشی")

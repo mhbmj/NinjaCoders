@@ -7,11 +7,13 @@ from zipfile import ZIP_STORED, ZipFile
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from .management.commands.seed_data import create_sample_pdf
 from .models import (
     Author,
     Category,
@@ -96,6 +98,7 @@ class SerializerExtractionIntegrationTests(APITestCase):
                 "category": self.category.id,
                 "authors": [self.author.id],
                 "publication_year": 2025,
+                "calendar_type": "gregorian",
                 "language": "en",
                 "file_path": uploaded_file,
                 "file_type": filename.rsplit(".", 1)[-1],
@@ -114,6 +117,20 @@ class SerializerExtractionIntegrationTests(APITestCase):
         return DigitalResource.objects.get(
             pk=response.data["id"],
         )
+
+    def test_pdf_upload_worker_and_content_search(self):
+        with tempfile.TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
+            book = self.create_resource_with_file(
+                "Sample book", "sample.pdf", create_sample_pdf("OrchardTestPhrase"), "application/pdf",
+            )
+            params = {"search": "OrchardTestPhrase"}
+            self.assertEqual(self.client.get(self.list_url, params).data["count"], 0)
+            call_command("process_extracted_content", once=True, limit=1)
+            row = ExtractedContent.objects.get(resource=book)
+            self.assertEqual(row.status, ExtractedContent.Status.READY)
+            response = self.client.get(self.list_url, params)
+            self.assertEqual(response.data["count"], 1)
+            self.assertEqual(response.data["results"][0]["id"], book.pk)
 
     def test_creating_resource_with_file_schedules_extraction(self):
         with tempfile.TemporaryDirectory() as media_root:
@@ -253,6 +270,7 @@ class SerializerExtractionIntegrationTests(APITestCase):
                     url,
                     {
                         "title": "Updated Extraction Title",
+                        "version": resource.version,
                     },
                     format="json",
                 )

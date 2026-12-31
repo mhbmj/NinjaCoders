@@ -222,3 +222,18 @@ it('offers a way out of an unknown route', () => {
   expect(screen.getByRole('heading', { name: /۴۰۴/ })).toBeVisible()
   expect(screen.getByRole('link', { name: 'بازگشت به کاتالوگ' })).toHaveAttribute('href', '/resources')
 })
+
+it('returns from the mobile panel menu with Escape and skips panel navigation', async () => {
+  localStorage.setItem('access_token', 'test-token')
+  vi.spyOn(axiosClient, 'get').mockResolvedValue({ data: { role: 'ADMIN' } })
+  window.history.replaceState({}, '', '/dashboard')
+  render(<App />)
+  const trigger = await screen.findByRole('button', { name: /باز کردن منوی پنل/ })
+  fireEvent.click(trigger)
+  expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.keyDown(screen.getByRole('link', { name: 'پیشخوان' }), { key: 'Escape' })
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(trigger).toHaveFocus()
+  fireEvent.click(screen.getByRole('link', { name: 'رفتن به محتوای اصلی' }))
+  expect(screen.getByRole('region', { name: 'محتوای پنل' })).toHaveFocus()
+})

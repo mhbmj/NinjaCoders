@@ -1,4 +1,6 @@
 
+from hashlib import sha256
+
 from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
@@ -70,6 +72,9 @@ class ResourceProcessingListTests(APITestCase):
     def create_resource(self, title):
         return DigitalResource.objects.create(
             title=title,
+            file_path="resources/missing.pdf",
+            file_type="pdf",
+            file_hash=sha256(title.encode()).hexdigest(),
             created_by=self.admin,
             status=DigitalResource.Status.DRAFT,
             access_policy=DigitalResource.AccessPolicy.PUBLIC,
@@ -90,7 +95,7 @@ class ResourceProcessingListTests(APITestCase):
 
         return ExtractedContent.objects.create(
             resource=resource,
-            file_hash="a" * 64,
+            file_hash=resource.file_hash,
             status=status_value,
             error_code=error_code,
             content=content,
@@ -299,25 +304,17 @@ class ResourceProcessingListTests(APITestCase):
             {self.ready_resource.id},
         )
 
-    def test_processing_status_requires_include_processing(self):
+    def test_processing_status_implies_inclusion_and_excludes_stale_results(self):
         self.client.force_authenticate(user=self.admin)
-
-        response = self.client.get(
-            self.list_url,
-            {"processing_status": "failed"},
-        )
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_400_BAD_REQUEST,
-        )
-
-        self.assertIn("processing_status", response.data)
-
-        self.assertEqual(
-            response["Cache-Control"],
-            "private, no-store",
-        )
+        params = {"processing_status": "failed"}
+        response = self.client.get(self.list_url, params)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["processing"]["status"], "failed")
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        self.failed_resource.file_hash = "f" * 64
+        self.failed_resource.save(update_fields=["file_hash"])
+        self.assertEqual(self.client.get(self.list_url, params).data["count"], 0)
 
     def test_invalid_processing_status_is_rejected(self):
         self.client.force_authenticate(user=self.admin)
@@ -335,7 +332,7 @@ class ResourceProcessingListTests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
-        self.assertIn("processing_status", response.data)
+        self.assertIn("processing_status", response.data["errors"])
 
         self.assertEqual(
             response["Cache-Control"],
@@ -355,7 +352,7 @@ class ResourceProcessingListTests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
-        self.assertIn("include_processing", response.data)
+        self.assertIn("include_processing", response.data["errors"])
 
         self.assertEqual(
             response["Cache-Control"],
@@ -374,7 +371,7 @@ class ResourceProcessingListTests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
-        self.assertIn("include_processing", response.data)
+        self.assertIn("include_processing", response.data["errors"])
 
         self.assertEqual(
             response["Cache-Control"],
@@ -394,7 +391,7 @@ class ResourceProcessingListTests(APITestCase):
             status.HTTP_400_BAD_REQUEST,
         )
 
-        self.assertIn("processing_status", response.data)
+        self.assertIn("processing_status", response.data["errors"])
 
         self.assertEqual(
             response["Cache-Control"],
@@ -443,30 +440,12 @@ class ResourceProcessingListTests(APITestCase):
             )
         )
 
-    def test_include_processing_false_does_not_add_processing_field(self):
+    def test_include_processing_false_is_invalid(self):
         self.client.force_authenticate(user=self.admin)
-
-        response = self.client.get(
-            self.list_url,
-            {"include_processing": "false"},
-        )
-
-        self.assertEqual(
-            response.status_code,
-            status.HTTP_200_OK,
-        )
-
-        self.assertEqual(
-            response["Cache-Control"],
-            "private, no-store",
-        )
-
-        self.assertTrue(
-            all(
-                "processing" not in item
-                for item in response.data["results"]
-            )
-        )
+        response = self.client.get(self.list_url, {"include_processing": "false"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("include_processing", response.data["errors"])
+        self.assertEqual(response["Cache-Control"], "private, no-store")
 
     def test_processing_status_filter_is_applied_before_pagination(self):
         self.client.force_authenticate(user=self.admin)

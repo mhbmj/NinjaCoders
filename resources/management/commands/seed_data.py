@@ -255,6 +255,7 @@ class Command(BaseCommand):
                     "publisher": publisher,
                     "category": category,
                     "publication_year": book["year"],
+                    "calendar_type": "gregorian",
                     "language": "fa",
                     "file_type": DigitalResource.FileType.PDF,
                     "file_size": len(pdf_content),

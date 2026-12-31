@@ -4,12 +4,14 @@ import time
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from rest_framework.test import APIClient
 
 from resources.models import (
     Category,
     DigitalResource,
+    ExtractedContent,
     Publisher,
 )
 
@@ -81,8 +83,24 @@ class CatalogPerformanceTests(TestCase):
         self.url = reverse("resource-list-create")
 
     def test_catalog_search_response_time(self):
+        self.measure_search("benchmark")
+
+    def test_content_only_response_time(self):
+        reader = User.objects.create_user(username="benchmark_reader", email="reader@example.test")
+        self.client.force_authenticate(user=reader)
+        text = ("این یک فصل آزمایشی برای سنجش سرعت جستجوی فارسی است. " * 80) + "عبارت یکتای متن"
+        ExtractedContent.objects.bulk_create([
+            ExtractedContent(
+                resource=book, file_hash=book.file_hash, status=ExtractedContent.Status.READY,
+                content=text, indexed_at=timezone.now(),
+            )
+            for book in DigitalResource.objects.all()
+        ])
+        self.measure_search("عبارت یکتای متن")
+
+    def measure_search(self, term):
         params = {
-            "search": "benchmark",
+            "search": term,
             "page": 1,
             "page_size": 20,
         }
@@ -116,13 +134,14 @@ class CatalogPerformanceTests(TestCase):
                 response.data,
             )
 
+            self.assertEqual(response.data["count"], self.RESOURCE_COUNT)
             response_times.append(elapsed)
 
         average_time = sum(response_times) / len(response_times)
         minimum_time = min(response_times)
         maximum_time = max(response_times)
 
-        print("\nCatalog Search Performance Benchmark")
+        print(f"\nCatalog Search Performance Benchmark ({term})")
         print("------------------------------------")
         print(f"Resources: {self.RESOURCE_COUNT}")
         print(f"Measured requests: {self.MEASURED_REQUESTS}")

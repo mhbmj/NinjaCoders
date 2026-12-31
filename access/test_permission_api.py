@@ -84,6 +84,38 @@ class PermissionApiBase(APITestCase):
 
 
 class GrantPermissionTests(PermissionApiBase):
+    def grant_many(self, operations, **overrides):
+        body = {"user_id": self.member.pk, "resource_id": self.resource.pk, "permission_types": operations}
+        return self.client.post(reverse("admin-permission-create"), {**body, **overrides}, format="json")
+
+    def test_batch_permissions_are_audited_and_revoked_independently(self):
+        res = self.grant_many(["online_read", "download"])
+        self.assertEqual(res.status_code, 201)
+        read, download = res.data
+        self.assertEqual([read["permission_type"], download["permission_type"]], ["online_read", "download"])
+        self.assertEqual(read["start_date"], download["start_date"])
+        self.assertCountEqual(
+            AuditLog.objects.filter(action_type="permission.grant").values_list("target_id", flat=True),
+            [read["id"], download["id"]],
+        )
+        self.assertEqual(self.revoke(download["id"]).status_code, 200)
+        self.assertTrue(can_access(self.member, self.resource, "online_read"))
+        self.assertFalse(can_access(self.member, self.resource, DOWNLOAD))
+
+    def test_batch_overlap_does_not_grant_remaining_operations(self):
+        self.grant()
+        res = self.grant_many(["preview", "download"])
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(res.data["conflicts"], ["download"])
+        self.assertEqual(CustomPermission.objects.count(), 1)
+        self.assertEqual(AuditLog.objects.count(), 1)
+
+    def test_invalid_or_ambiguous_batch_is_rejected(self):
+        for values in ([], ["preview", "preview"], ["download", "unknown"], "download"):
+            self.assertEqual(self.grant_many(values).status_code, 400)
+        self.assertEqual(self.grant_many(["preview"], permission_type="download").status_code, 400)
+        self.assert_nothing_changed()
+
     def test_admin_grants_user_permission_and_records_audit(self):
         res = self.grant()
         self.assertEqual(res.status_code, 201)
@@ -401,6 +433,7 @@ class ListPermissionTests(PermissionApiBase):
         self.assertEqual(res.data["count"], 4)
         self.assertEqual([item["id"] for item in res.data["results"]], [self.p4.id, self.p3.id])
         self.assertIsNotNone(res.data["next"])
+        self.assertIsNone(res.data["results"][0]["revoked_by"])
 
     def test_status_is_computed_from_server_time(self):
         now = timezone.now()
@@ -441,6 +474,19 @@ class ListPermissionTests(PermissionApiBase):
 
 
 class RevokePermissionTests(PermissionApiBase):
+    def test_revocation_displays_the_actual_actor_in_the_response_and_list(self):
+        granted = self.grant().data
+        self.assertIsNone(granted["revoked_by"])
+        other_admin = make_user("second_admin", role="ADMIN")
+        use_token(self.client, other_admin)
+        revoked = self.revoke(granted["id"], {"revoked_by": self.admin.pk}).data
+        use_token(self.client, self.admin)
+        listed = self.client.get(reverse("admin-permission-create")).data["results"][0]
+        for item in (revoked, listed):
+            self.assertEqual(item["granted_by"]["id"], self.admin.pk)
+            self.assertEqual(item["revoked_by"], {"id": other_admin.pk, "username": other_admin.username})
+            self.assertEqual(item["revoked_at"], revoked["revoked_at"])
+
     def test_revoke_sets_fields_and_records_audit(self):
         granted = self.grant()
         res = self.revoke(granted.data["id"])

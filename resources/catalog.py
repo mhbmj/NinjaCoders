@@ -1,7 +1,5 @@
-
 """Search only the resources already visible to the caller."""
 
-import unicodedata
 from collections import defaultdict
 
 from django.db.models import (
@@ -9,17 +7,15 @@ from django.db.models import (
     F,
     IntegerField,
     Q,
-    TextField,
-    Value,
     When,
 )
-from django.db.models.functions import Cast, Lower, Replace
 from rest_framework import serializers
 from rest_framework.exceptions import ValidationError
 
 from access.services import ONLINE_READ, accessible_resources
 
 from .models import Category, DigitalResource, ExtractedContent
+from .search_normalization import normalized, normalize_term
 
 
 class CatalogQuery(serializers.Serializer):
@@ -124,69 +120,6 @@ def category_tree(ids):
     return seen
 
 
-SUBSTITUTIONS = (
-    ("ي", "ی"),
-    ("ى", "ی"),
-    ("ك", "ک"),
-    ("\u200c", ""),
-    (" ", ""),
-    ("\t", ""),
-    ("\r", ""),
-    ("\n", ""),
-    ("\u00a0", ""),
-)
-
-DIACRITICS = (
-    "\u064b", "\u064c", "\u064d", "\u064e", "\u064f",
-    "\u0650", "\u0651", "\u0652", "\u0653", "\u0654",
-    "\u0655", "\u0656", "\u0657", "\u0658", "\u0670",
-    "\u06d6", "\u06d7", "\u06d8", "\u06d9", "\u06da",
-    "\u06db", "\u06dc", "\u06df", "\u06e0", "\u06e1",
-    "\u06e2", "\u06e3", "\u06e4", "\u06e7", "\u06e8",
-    "\u06ea", "\u06eb", "\u06ec", "\u06ed",
-)
-
-
-def normalize_term(value):
-    """Normalize user input without changing stored metadata."""
-    value = unicodedata.normalize("NFC", str(value)).lower()
-
-    value = "".join(
-        character
-        for character in value
-        if character not in DIACRITICS
-    )
-
-    for old, new in SUBSTITUTIONS:
-        value = value.replace(old, new)
-
-    return value
-
-
-def normalized(field):
-    """Build a database text expression with an explicit output type."""
-    expr = Cast(F(field), output_field=TextField())
-    expr = Lower(expr, output_field=TextField())
-
-    for mark in DIACRITICS:
-        expr = Replace(
-            expr,
-            Value(mark, output_field=TextField()),
-            Value("", output_field=TextField()),
-            output_field=TextField(),
-        )
-
-    for old, new in SUBSTITUTIONS:
-        expr = Replace(
-            expr,
-            Value(old, output_field=TextField()),
-            Value(new, output_field=TextField()),
-            output_field=TextField(),
-        )
-
-    return expr
-
-
 def search(queryset, term, user):
     term = normalize_term(term)
 
@@ -261,11 +194,8 @@ def search(queryset, term, user):
         .filter(
             extracted_content__status=ExtractedContent.Status.READY,
             extracted_content__file_hash=F("file_hash"),
+            extracted_content__search_text__contains=term,
         )
-        .alias(
-            catalog_content=normalized("extracted_content__content"),
-        )
-        .filter(catalog_content__contains=term)
         .values("pk")
     )
 

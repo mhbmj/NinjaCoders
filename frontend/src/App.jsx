@@ -4,6 +4,7 @@ import { BrowserRouter as Router, Routes, Route, Link } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { ThemeProvider } from './context/ThemeContext'
 import MainLayout from './components/MainLayout'
+import AccountLayout from './components/AccountLayout'
 import ResourceDetail from './pages/ResourceDetail'
 import ProtectedRoute from './components/ProtectedRoute'
 import Home from './pages/Home'
@@ -24,6 +25,9 @@ const ManageCollections = React.lazy(() => import('./pages/ManageCollections'))
 const ManagePermissions = React.lazy(() => import('./pages/ManagePermissions'))
 const OnlineReader = React.lazy(() => import('./pages/OnlineReader'))
 const AdminReports = React.lazy(() => import('./pages/AdminReports'))
+const Profile = React.lazy(() => import('./pages/Profile'))
+const MyLibrary = React.lazy(() => import('./pages/MyLibrary'))
+const Favorites = React.lazy(() => import('./pages/Favorites'))
 
 function App() {
   return (
@@ -42,7 +46,30 @@ function App() {
                 </ProtectedRoute>
               } />
               <Route path="/" element={<Home />} />
-              <Route path="/subscriptions" element={<Subscriptions />} />
+              <Route element={<AccountLayout />}>
+                <Route path="/subscriptions" element={<Subscriptions />} />
+                <Route path="/my-library" element={
+                  <ProtectedRoute allowedRoles={['MEMBER', 'RESEARCHER', 'LIBRARIAN', 'ADMIN']}>
+                    <React.Suspense fallback={<LoadingDots label="در حال دریافت کتابخانه…" />}>
+                      <MyLibrary />
+                    </React.Suspense>
+                  </ProtectedRoute>
+                } />
+                <Route path="/my-library/favorites" element={
+                  <ProtectedRoute allowedRoles={['MEMBER', 'RESEARCHER', 'LIBRARIAN', 'ADMIN']}>
+                    <React.Suspense fallback={<LoadingDots label="در حال دریافت علاقه‌مندی‌ها…" />}>
+                      <Favorites />
+                    </React.Suspense>
+                  </ProtectedRoute>
+                } />
+                <Route path="/my-library/profile" element={
+                  <ProtectedRoute allowedRoles={['MEMBER', 'RESEARCHER', 'LIBRARIAN', 'ADMIN']}>
+                    <React.Suspense fallback={<LoadingDots label="در حال دریافت پروفایل…" />}>
+                      <Profile />
+                    </React.Suspense>
+                  </ProtectedRoute>
+                } />
+              </Route>
               <Route path="/login" element={<Login />} />
               <Route path="/register" element={<Register />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />

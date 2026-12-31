@@ -1,4 +1,5 @@
 from django.urls import path
+from .coverage import PlanCoverageView
 
 from .admin_views import (
     AdminSubscriptionCancelView,
@@ -7,6 +8,7 @@ from .admin_views import (
 )
 
 urlpatterns = [
+    path("subscription-plans/<int:pk>/collections/", PlanCoverageView.as_view(), name="admin-plan-collections"),
     path(
         "subscriptions/",
         AdminSubscriptionListCreateView.as_view(),

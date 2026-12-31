@@ -1,9 +1,12 @@
 
+import logging
 import mimetypes
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Exists, F, OuterRef, Q, Value
+from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, Http404
 from django.urls import reverse
 from django.utils.cache import add_never_cache_headers
@@ -15,7 +18,9 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 
-from audit.models import record_action
+from accounts.models import Favorite
+from accounts.permissions import IsAdminUser
+from audit.models import AuditLog, record_action
 from access.services import (
     PREVIEW,
     VIEW_METADATA,
@@ -24,6 +29,7 @@ from access.services import (
 )
 
 from .downloads import download_access
+from .reading import read_access
 from .catalog import filter_catalog
 from .models import DigitalResource, ExtractedContent, Category, Author, Publisher
 from .serializers import (
@@ -79,7 +85,27 @@ def get_accessible_resource_queryset(user, queryset=None):
     )
 
 
-class ResourceListCreateView(generics.ListCreateAPIView):
+def with_favorite_status(queryset, user):
+    saved = Exists(Favorite.objects.filter(user=user, resource_id=OuterRef("pk"))) if user.is_authenticated else Value(False)
+    return queryset.annotate(is_favorite=saved)
+
+
+class ResourceWriteErrorsMixin:
+    """Normalize field errors from validation, storage and duplicate checks."""
+    def handle_exception(self, exc):
+        response = super().handle_exception(exc)
+        if (self.request.method in {"POST", "PUT", "PATCH"}
+                and isinstance(exc, ValidationError) and isinstance(response.data, dict)
+                and "errors" not in response.data and "detail" not in response.data):
+            response.data = {
+                "code": "validation_error",
+                "detail": "ورودی نامعتبر است.",
+                "errors": response.data,
+            }
+        return response
+
+
+class ResourceListCreateView(ResourceWriteErrorsMixin, generics.ListCreateAPIView):
     serializer_class = ResourceSerializer
     pagination_class = ResourcePagination
 
@@ -101,58 +127,16 @@ class ResourceListCreateView(generics.ListCreateAPIView):
 
     def get_processing_options(self):
         params = self.request.query_params
-
-        include_values = params.getlist("include_processing")
-        status_values = params.getlist("processing_status")
-
-        if len(include_values) > 1:
-            raise ValidationError({
-                "include_processing": [
-                    "This parameter must be provided only once."
-                ]
-            })
-
-        if len(status_values) > 1:
-            raise ValidationError({
-                "processing_status": [
-                    "This parameter must be provided only once."
-                ]
-            })
-
-        include_processing = False
-
-        if include_values:
-            value = include_values[0].lower()
-
-            if value not in ("true", "false"):
-                raise ValidationError({
-                    "include_processing": [
-                        "Value must be true or false."
-                    ]
-                })
-
-            include_processing = value == "true"
-
-        processing_status = None
-
-        if status_values:
-            processing_status = status_values[0].lower()
-
-            if processing_status not in ExtractedContent.Status.values:
-                raise ValidationError({
-                    "processing_status": [
-                        "Invalid processing status."
-                    ]
-                })
-
-            if not include_processing:
-                raise ValidationError({
-                    "processing_status": [
-                        "This parameter requires include_processing=true."
-                    ]
-                })
-
-        return include_processing, processing_status
+        include = params.getlist("include_processing")
+        stages = params.getlist("processing_status")
+        errors = {}
+        if include and include != ["true"]:
+            errors["include_processing"] = ["فقط یک مقدار true مجاز است."]
+        if stages and (len(stages) != 1 or stages[0] not in ExtractedContent.Status.values):
+            errors["processing_status"] = ["یک وضعیت پردازش معتبر انتخاب کنید."]
+        if errors:
+            raise ValidationError({"errors": errors})
+        return bool(include or stages), stages[0] if stages else None
 
     def finalize_response(self, request, response, *args, **kwargs):
         response = super().finalize_response(
@@ -189,73 +173,35 @@ class ResourceListCreateView(generics.ListCreateAPIView):
         )
 
         queryset = filter_catalog(
-            queryset,
+            with_favorite_status(queryset, self.request.user),
             self.request.query_params,
             manager=can_manage_resources(self.request.user),
             user=self.request.user,
         )
 
-        include_processing, processing_status = (
-            self.get_processing_options()
-        )
-
+        include_processing, processing_status = self.get_processing_options()
+        if include_processing:
+            queryset = queryset.select_related("extracted_content").defer("extracted_content__content", "extracted_content__search_text")
         if processing_status:
             queryset = queryset.filter(
-                extracted_content__status=processing_status
+                extracted_content__status=processing_status,
+                extracted_content__file_hash=F("file_hash"),
+                file_path__gt="",
+                file_hash__gt="",
             )
 
         return queryset
 
     def list(self, request, *args, **kwargs):
         response = super().list(request, *args, **kwargs)
-
-        include_processing, _ = self.get_processing_options()
-
-        if not include_processing:
-            return response
-
-        if isinstance(response.data, dict):
-            resources_data = response.data.get("results", [])
-        else:
-            resources_data = response.data
-
-        resource_ids = [
-            item["id"]
-            for item in resources_data
-            if "id" in item
-        ]
-
-        if not resource_ids:
-            return response
-
-        resources = DigitalResource.objects.filter(
-            pk__in=resource_ids
-        ).in_bulk()
-
-        extracted_contents = ExtractedContent.objects.filter(
-            resource_id__in=resource_ids
-        ).in_bulk(field_name="resource_id")
-
-        # Import here to avoid a circular import.
-        from .processing_views import processing_payload
-
-        for item in resources_data:
-            resource_id = item.get("id")
-
-            resource = resources.get(resource_id)
-
-            if resource is None:
-                item["processing"] = None
-                continue
-
-            extracted = extracted_contents.get(resource_id)
-
-            item["processing"] = processing_payload(
-                resource,
-                extracted,
-            )
+        add_never_cache_headers(response)
 
         return response
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["include_processing"] = self.request.method == "GET" and self.has_processing_parameters()
+        return context
 
     def perform_create(self, serializer):
         try:
@@ -274,7 +220,7 @@ class ResourceListCreateView(generics.ListCreateAPIView):
             raise
 
 
-class DraftCreateView(generics.CreateAPIView):
+class DraftCreateView(ResourceWriteErrorsMixin, generics.CreateAPIView):
     """Create an incomplete resource in draft status."""
 
     serializer_class = ResourceSerializer
@@ -284,7 +230,37 @@ class DraftCreateView(generics.CreateAPIView):
         serializer.save(status=DigitalResource.Status.DRAFT)
 
 
-class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
+def resource_version_error(data, resource):
+    """Compare with the locked row before checking state or writing files."""
+    version = data.get("version") if isinstance(data, dict) else None
+    if hasattr(data, "getlist"):
+        # Multipart fields arrive as text. Never accept duplicate or fractional values.
+        if (len(data.getlist("version")) == 1 and isinstance(version, str)
+                and len(version) <= 10 and version.isascii() and version.isdecimal()):
+            version = int(version)
+        else:
+            version = None
+
+    if type(version) is not int or not 1 <= version <= 2147483647:
+        message = "Version must be a positive integer."
+        return Response(
+            {"detail": message, "code": "invalid_version", "errors": {"version": [message]}},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    if version != resource.version:
+        return Response(
+            {
+                "detail": "The resource has changed. Refresh and retry.",
+                "code": "version_conflict",
+                "current_version": resource.version,
+            },
+            status=status.HTTP_409_CONFLICT,
+        )
+    return None
+
+
+class ResourceDetailView(ResourceWriteErrorsMixin, generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ResourceSerializer
     lookup_field = "pk"
 
@@ -310,17 +286,18 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             )
         )
 
-        return get_accessible_resource_queryset(
-            self.request.user,
-            queryset,
-        )
+        visible = get_accessible_resource_queryset(self.request.user, queryset)
+        return with_favorite_status(visible, self.request.user) if self.request.method == "GET" else visible
 
     def retrieve(self, request, *args, **kwargs):
         resource = self.get_object()
         data = self.get_serializer(resource).data
 
         decision = download_access(request.user, resource)
-        data["access"] = {"download": decision}
+        reading = read_access(request.user, resource)
+        data["access"] = {"online_read": reading, "download": decision}
+        if reading["allowed"]:
+            data["online_read_url"] = reverse("resource-read", args=[resource.pk])
 
         if decision["allowed"]:
             data["download_link_url"] = reverse(
@@ -353,6 +330,10 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                 ).exists():
                     raise Http404("Resource not found.")
 
+                version_error = resource_version_error(request.data, instance)
+                if version_error is not None:
+                    return version_error
+
                 if instance.status == DigitalResource.Status.ARCHIVED:
                     return Response(
                         {
@@ -363,6 +344,8 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                     )
 
                 previous_policy = instance.access_policy
+                previous_file = instance.file_path.name
+                previous_version = instance.version
 
                 serializer = self.get_serializer(
                     instance,
@@ -372,22 +355,15 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
                 serializer.is_valid(raise_exception=True)
 
-                try:
-                    self.perform_update(serializer)
-
-                except ValidationError as exc:
-                    if (
-                        isinstance(exc.detail, dict)
-                        and str(exc.detail.get("code")) == "version_conflict"
-                    ):
-                        return Response(
-                            exc.detail,
-                            status=status.HTTP_409_CONFLICT,
-                        )
-
-                    raise
+                self.perform_update(serializer)
 
                 updated_resource = serializer.instance
+
+                if previous_file and updated_resource.file_path.name != previous_file:
+                    record_action(
+                        request.user, "resource.file_replaced", updated_resource,
+                        previous_version=previous_version,
+                    )
 
                 if updated_resource.access_policy != previous_policy:
                     record_action(
@@ -402,6 +378,7 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
             raise
 
+        # Response serialization must stay outside the cleanup try/except.
         return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
@@ -415,6 +392,10 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
             except DigitalResource.DoesNotExist:
                 raise Http404("Resource not found.")
 
+            version_error = resource_version_error(request.data, instance)
+            if version_error is not None:
+                return version_error
+
             if instance.status == DigitalResource.Status.ARCHIVED:
                 return Response(
                     {
@@ -423,42 +404,6 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-
-            expected_version = request.data.get("version")
-
-            if expected_version is not None:
-                try:
-                    expected_version = int(expected_version)
-                except (TypeError, ValueError):
-                    return Response(
-                        {
-                            "detail": "Version must be a positive integer.",
-                            "code": "invalid_version",
-                        },
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-
-                if expected_version < 1:
-                    return Response(
-                        {
-                            "detail": "Version must be a positive integer.",
-                            "code": "invalid_version",
-                        },
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-
-                if expected_version != instance.version:
-                    return Response(
-                        {
-                            "detail": (
-                                "The resource has changed. "
-                                "Refresh and retry."
-                            ),
-                            "code": "version_conflict",
-                            "current_version": instance.version,
-                        },
-                        status=status.HTTP_409_CONFLICT,
-                    )
 
             instance.status = DigitalResource.Status.ARCHIVED
             instance.version += 1
@@ -497,6 +442,10 @@ def publish_resource(request, pk):
         except DigitalResource.DoesNotExist:
             raise Http404("Resource not found.")
 
+        version_error = resource_version_error(request.data, resource)
+        if version_error is not None:
+            return version_error
+
         if resource.status == DigitalResource.Status.ARCHIVED:
             return Response(
                 {
@@ -515,83 +464,7 @@ def publish_resource(request, pk):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        expected_version = request.data.get("version")
-
-        if expected_version is not None:
-            try:
-                expected_version = int(expected_version)
-            except (TypeError, ValueError):
-                return Response(
-                    {
-                        "detail": "Version must be a positive integer.",
-                        "code": "invalid_version",
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            if expected_version < 1:
-                return Response(
-                    {
-                        "detail": "Version must be a positive integer.",
-                        "code": "invalid_version",
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            if expected_version != resource.version:
-                return Response(
-                    {
-                        "detail": (
-                            "The resource has changed. "
-                            "Refresh and retry."
-                        ),
-                        "code": "version_conflict",
-                        "current_version": resource.version,
-                    },
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-        errors = {}
-
-        if not resource.title or not resource.title.strip():
-            errors["title"] = ["Title is required."]
-
-        if resource.category_id is None:
-            errors["category"] = ["Category is required."]
-
-        if not resource.language or not resource.language.strip():
-            errors["language"] = ["Language is required."]
-
-        if resource.access_policy == "inherit" and not resource.collections.exists():
-            errors["collections"] = [
-                "برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."
-            ]
-
-        if not resource.access_policy:
-            errors["access_policy"] = ["Access policy is required."]
-
-        if not resource.file_path or not resource.file_path.name:
-            errors["file_path"] = ["A resource file is required."]
-        else:
-            try:
-                if not resource.file_path.storage.exists(resource.file_path.name):
-                    errors["file_path"] = [
-                        "The resource file does not exist in storage."
-                    ]
-            except (OSError, ValueError):
-                errors["file_path"] = [
-                    "The resource file could not be accessed."
-                ]
-
-        if not resource.file_type:
-            errors["file_type"] = ["File type is required."]
-
-        if resource.file_size is None:
-            errors["file_size"] = ["File size is required."]
-
-        if not resource.file_hash:
-            errors["file_hash"] = ["File hash is required."]
-
+        errors = ResourceSerializer.publication_errors(resource)
         if errors:
             return Response(
                 {
@@ -624,6 +497,57 @@ def publish_resource(request, pk):
         response_data,
         status=status.HTTP_200_OK,
     )
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAdminUser])
+def permanent_delete_resource(request, pk):
+    """Preserve protected history and defer filesystem changes until commit."""
+    failures = []
+    try:
+        with transaction.atomic():
+            resource = DigitalResource.objects.select_for_update().get(pk=pk)
+            error = resource_version_error(request.data, resource)
+            if error is not None:
+                return error
+            if request.data.get("confirm") is not True:
+                return Response({"code": "confirmation_required", "detail": "حذف دائمی را تأیید کنید."}, status=400)
+
+            files = [(field.storage, field.name) for field in (resource.file_path, resource.cover_image) if field]
+            event = record_action(request.user, "resource.deleted", resource)
+            resource.delete()
+
+            def cleanup():
+                for storage, name in files:
+                    try:
+                        # Keep legacy files still referenced by another record.
+                        if not DigitalResource.objects.filter(Q(file_path=name) | Q(cover_image=name)).exists():
+                            storage.delete(name)
+                    except (OSError, ValueError):
+                        failures.append(name)
+                        logging.getLogger(__name__).exception("Failed to remove file %s for resource %s", name, pk)
+                if failures:
+                    # Audit history is append-only. Keep the original deletion event.
+                    AuditLog.objects.create(
+                        actor_id=event.actor_id, action_type="resource.cleanup_failed",
+                        target_entity=event.target_entity, target_id=event.target_id, result="failure",
+                    )
+
+            transaction.on_commit(cleanup)
+    except DigitalResource.DoesNotExist:
+        raise Http404("Resource not found.")
+    except ProtectedError:
+        return Response({
+            "code": "resource_protected",
+            "detail": "این منبع سابقهٔ استفاده دارد. برای حفظ سوابق، فقط می‌توانید آن را بایگانی کنید.",
+        }, status=409)
+
+    if failures:
+        return Response({
+            "code": "cleanup_failed",
+            "detail": "رکورد حذف شد اما پاک‌سازی فایل کامل نشد. گزارش سرور را بررسی کنید.",
+        })
+    return Response(status=204)
 
 
 class CategoryListView(generics.ListAPIView):
