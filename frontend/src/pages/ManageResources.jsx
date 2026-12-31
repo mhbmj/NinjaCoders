@@ -20,6 +20,8 @@ const statuses = {
 }
 const secondary = 'glass-btn-secondary'
 const stages = { pending: 'در صف', processing: 'در حال پردازش', ready: 'آماده', failed: 'ناموفق' }
+const processingPollMs = 5000
+const isExtracting = resource => ['pending', 'processing'].includes(resource.processing?.status)
 
 function Processing({ resource, refresh }) {
   const [busy, setBusy] = useState(false)
@@ -39,8 +41,8 @@ function Processing({ resource, refresh }) {
     } finally { setBusy(false) }
   }
   return <div className={`mt-2 text-xs leading-6 ${failed ? 'text-rose-800 dark:text-rose-300' : 'text-slate-600 dark:text-slate-300'}`}>
-    <span className="inline-flex items-center gap-2">
-      {['pending', 'processing'].includes(state?.status) && <LoadingDots inline />}
+    <span className="inline-flex items-center gap-2" aria-live="polite">
+      {isExtracting(resource) && <LoadingDots inline />}
       استخراج متن • {stages[state?.status] || 'بدون پردازش'}
     </span>
     {failed && <p>{state.error_message || 'متن فایل استخراج نشد.'}</p>}
@@ -82,24 +84,59 @@ export default function ManageResources() {
   useEffect(() => {
     const controller = new AbortController()
     const query = { page, search: term || undefined, status: status || undefined, include_processing: true, processing_status: processing || undefined }
-    axiosClient.get('/resources/', { params: query, inlineFeedback: true, signal: controller.signal }).then(({ data }) => {
-      if (controller.signal.aborted) return
-      const rows = Array.isArray(data) ? data : data.results
-      if (page > 1 && !rows.length) {
-        setResponse({ search, state: 'error', status: 404 })
-        return
+    let timer
+
+    function cancelPoll() {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', poll)
+    }
+
+    function poll() {
+      if (document.hidden) return
+      cancelPoll()
+      loadPage(true)
+    }
+
+    // Wait for the current response before scheduling another list request.
+    function schedulePoll() {
+      document.addEventListener('visibilitychange', poll)
+      if (!document.hidden) timer = setTimeout(poll, processingPollMs)
+    }
+
+    async function loadPage(background = false) {
+      try {
+        const { data } = await axiosClient.get('/resources/', { params: query, inlineFeedback: true, signal: controller.signal })
+        if (controller.signal.aborted) return
+        const rows = Array.isArray(data) ? data : data.results
+        if (page > 1 && !rows.length) {
+          setResponse({ search, state: 'error', status: 404 })
+          return
+        }
+        setResponse({
+          search,
+          state: 'ready',
+          rows,
+          hasNext: Boolean(data.next),
+          hasPrevious: Boolean(data.previous),
+        })
+        if (rows.some(isExtracting)) schedulePoll()
+      } catch (error) {
+        if (controller.signal.aborted) return
+        const code = error.response?.status
+        if (background && (!code || code >= 500)) {
+          setResponse(current => current && { ...current, stale: true })
+          schedulePoll()
+          return
+        }
+        setResponse({ search, state: 'error', status: code })
       }
-      setResponse({
-        search,
-        state: 'ready',
-        rows,
-        hasNext: Boolean(data.next),
-        hasPrevious: Boolean(data.previous),
-      })
-    }).catch(error => {
-      if (!controller.signal.aborted) setResponse({ search, state: 'error', status: error?.response?.status })
-    })
-    return () => controller.abort()
+    }
+
+    loadPage()
+    return () => {
+      cancelPoll()
+      controller.abort()
+    }
   }, [page, attempt, search, term, status, processing])
 
   function refresh(message = '') {
@@ -127,7 +164,7 @@ export default function ManageResources() {
   }
 
   const markArchived = (id, version) => {
-    if (status) {
+    if (status || result.rows?.some(isExtracting)) {
       setResponse(null)
       setAttempt(value => value + 1)
       return
@@ -165,6 +202,7 @@ export default function ManageResources() {
           {(term || status || processing) && <button type="button" className={secondary} onClick={() => { setParams({}); setNotice('') }}>پاک کردن فیلترها</button>}
         </form>
         {notice && <p role="status" className="mb-4 text-sm">{notice}</p>}
+        {result.stale && <p role="status" className="mb-4 text-sm">به‌روزرسانی وضعیت استخراج انجام نشد. دوباره تلاش می‌کنیم.</p>}
 
         {result.state === 'loading' && <LoadingDots label="در حال دریافت منابع…" />}
         {result.state === 'error' && (
