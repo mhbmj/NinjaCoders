@@ -723,6 +723,16 @@
             "format": "int64",
             "minimum": 1
           },
+          "actor_username": {
+            "type": "string",
+            "maxLength": 150,
+            "nullable": true
+          },
+          "previous_version": {
+            "type": "integer",
+            "minimum": 1,
+            "nullable": true
+          },
           "action_type": {
             "type": "string",
             "minLength": 1,

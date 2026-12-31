@@ -23,6 +23,7 @@ const asLocalDay = iso => new Date(iso + 'T12:00:00')
 const todayInTehran = () => asLocalDay(tehranDay.format(new Date()))
 const actions = new Map([
   ['resource.published', 'انتشار منبع'], ['resource.archived', 'بایگانی منبع'], ['resource.deleted', 'حذف دائمی منبع'],
+  ['resource.file_replaced', 'جایگزینی فایل منبع'],
   ['resource.cleanup_failed', 'خطا در پاک‌سازی فایل'],
   ['resource.access_policy_changed', 'تغییر سیاست دسترسی'], ['permission.grant', 'اعطای مجوز'],
   ['permission.revoke', 'لغو مجوز'],
@@ -186,7 +187,10 @@ function Audit({ rows }) {
         <time className="block text-xs font-normal" dateTime={row.created_at}>{formatDate.format(new Date(row.created_at))}</time>
       </div>
       <dl>
-        <div><dt>عامل</dt><dd>{number(row.actor_id)}</dd></div>
+        <div><dt>عامل</dt><dd className="break-all">
+          {row.actor_username && <bdi>{row.actor_username} · </bdi>}{number(row.actor_id)}
+        </dd></div>
+        {row.previous_version != null && <div><dt>نسخهٔ قبلی</dt><dd>{number(row.previous_version)}</dd></div>}
         <div><dt>هدف</dt><dd><bdi>{row.target_entity === 'digital_resources' ? 'منبع' : row.target_entity} · {number(row.target_id)}</bdi></dd></div>
         <div><dt>نتیجه</dt><dd>{row.result === 'success' ? 'موفق' : row.result === 'failure' ? 'ناموفق' : row.result}</dd></div>
       </dl>
