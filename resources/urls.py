@@ -8,6 +8,7 @@ from .views import (
     ResourceListCreateView,
     ResourceDetailView,
     DraftCreateView,
+    permanent_delete_resource,
     publish_resource,
     CategoryListView,
     AuthorListView,
@@ -16,6 +17,7 @@ from .views import (
 
 
 urlpatterns = [
+    path("<int:pk>/permanent/", permanent_delete_resource, name="resource-permanent-delete"),
     path("<int:pk>/download-link/", issue_download_link, name="resource-download-link"),
     path("<int:pk>/views/", record_view, name="resource-record-view"),
     path("<int:pk>/read/", start_reading, name="resource-read"),

@@ -178,6 +178,12 @@ describe('اعتبارسنجی فیلدهای الزامی فرم', () => {
     expect(errors.file).toBe('بارگذاری فایل اصلی منبع الزامی است.')
   })
 
+  it('برای سال انتشار نوع تقویم می‌خواهد', () => {
+    const values = { ...baseValues, publication_year: '1402' }
+    expect(validateResourceForm({ ...values, calendar_type: '' }, validFile).calendar_type).toBeTruthy()
+    expect(validateResourceForm({ ...values, calendar_type: 'jalali' }, validFile).calendar_type).toBeUndefined()
+  })
+
   it('سال انتشار غیرعددی را رد می‌کند', () => {
     const errors = validateResourceForm({ ...baseValues, publication_year: 'سال' }, validFile)
     expect(errors.publication_year).toBe('سال انتشار باید عدد باشد.')

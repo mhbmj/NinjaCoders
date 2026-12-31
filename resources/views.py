@@ -1,10 +1,12 @@
 
+import logging
 import mimetypes
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Value
+from django.db.models import Exists, OuterRef, Q, Value
+from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, Http404
 from django.urls import reverse
 from django.utils.cache import add_never_cache_headers
@@ -17,7 +19,8 @@ from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 
 from accounts.models import Favorite
-from audit.models import record_action
+from accounts.permissions import IsAdminUser
+from audit.models import AuditLog, record_action
 from access.services import (
     PREVIEW,
     VIEW_METADATA,
@@ -414,6 +417,57 @@ def publish_resource(request, pk):
         response_data,
         status=status.HTTP_200_OK,
     )
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAdminUser])
+def permanent_delete_resource(request, pk):
+    """Preserve protected history and defer filesystem changes until commit."""
+    failures = []
+    try:
+        with transaction.atomic():
+            resource = DigitalResource.objects.select_for_update().get(pk=pk)
+            error = resource_version_error(request.data, resource)
+            if error is not None:
+                return error
+            if request.data.get("confirm") is not True:
+                return Response({"code": "confirmation_required", "detail": "حذف دائمی را تأیید کنید."}, status=400)
+
+            files = [(field.storage, field.name) for field in (resource.file_path, resource.cover_image) if field]
+            event = record_action(request.user, "resource.deleted", resource)
+            resource.delete()
+
+            def cleanup():
+                for storage, name in files:
+                    try:
+                        # Keep legacy files still referenced by another record.
+                        if not DigitalResource.objects.filter(Q(file_path=name) | Q(cover_image=name)).exists():
+                            storage.delete(name)
+                    except (OSError, ValueError):
+                        failures.append(name)
+                        logging.getLogger(__name__).exception("Failed to remove file %s for resource %s", name, pk)
+                if failures:
+                    # Audit history is append-only. Keep the original deletion event.
+                    AuditLog.objects.create(
+                        actor_id=event.actor_id, action_type="resource.cleanup_failed",
+                        target_entity=event.target_entity, target_id=event.target_id, result="failure",
+                    )
+
+            transaction.on_commit(cleanup)
+    except DigitalResource.DoesNotExist:
+        raise Http404("Resource not found.")
+    except ProtectedError:
+        return Response({
+            "code": "resource_protected",
+            "detail": "این منبع سابقهٔ استفاده دارد. برای حفظ سوابق، فقط می‌توانید آن را بایگانی کنید.",
+        }, status=409)
+
+    if failures:
+        return Response({
+            "code": "cleanup_failed",
+            "detail": "رکورد حذف شد اما پاک‌سازی فایل کامل نشد. گزارش سرور را بررسی کنید.",
+        })
+    return Response(status=204)
 
 
 class CategoryListView(generics.ListAPIView):

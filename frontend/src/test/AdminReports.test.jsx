@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import AdminReports from '../pages/AdminReports'
+import { AuthProvider } from '../context/AuthContext'
 import ManageResources from '../pages/ManageResources'
 import BatchDrafts from '../components/BatchDrafts'
 import App from '../App'
@@ -161,7 +162,7 @@ it('filters processing in the list and submits only the current failed attempt',
       processing: { status: 'failed', error_message: 'خطای استخراج', can_retry: true, attempt_id: 'current' } }] },
   }))
   const post = vi.spyOn(axiosClient, 'post').mockRejectedValueOnce({ response: { status: 409 } })
-  show(<ManageResources />)
+  show(<AuthProvider><ManageResources /></AuthProvider>)
   await screen.findByText('خطای استخراج')
   fireEvent.click(screen.getByLabelText('وضعیت پردازش'))
   fireEvent.click(screen.getByRole('option', { name: 'ناموفق' }))

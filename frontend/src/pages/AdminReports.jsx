@@ -22,7 +22,8 @@ const calendarDay = new Intl.DateTimeFormat('sv-SE')
 const asLocalDay = iso => new Date(iso + 'T12:00:00')
 const todayInTehran = () => asLocalDay(tehranDay.format(new Date()))
 const actions = new Map([
-  ['resource.published', 'انتشار منبع'], ['resource.archived', 'بایگانی منبع'],
+  ['resource.published', 'انتشار منبع'], ['resource.archived', 'بایگانی منبع'], ['resource.deleted', 'حذف دائمی منبع'],
+  ['resource.cleanup_failed', 'خطا در پاک‌سازی فایل'],
   ['resource.access_policy_changed', 'تغییر سیاست دسترسی'], ['permission.grant', 'اعطای مجوز'],
   ['permission.revoke', 'لغو مجوز'],
 ])

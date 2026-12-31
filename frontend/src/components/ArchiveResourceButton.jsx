@@ -28,10 +28,10 @@ export default function ArchiveResourceButton({ resource, onArchived, onRefresh 
     setPending(true)
     setError('')
     try {
-      await axiosClient.delete(`/resources/${resource.id}/`, { data: { version: resource.version } })
+      const { data } = await axiosClient.delete(`/resources/${resource.id}/`, { data: { version: resource.version } })
       setConfirming(false)
       toast.success(`«${title}» بایگانی شد.`)
-      onArchived(resource.id)
+      onArchived(resource.id, data?.version)
     } catch (failure) {
       if (failure.response?.status === 409 || failure.response?.data?.code === 'invalid_version') {
         setConflict(true)
