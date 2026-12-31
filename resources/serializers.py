@@ -1,4 +1,5 @@
 
+import json
 from copy import copy
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -15,10 +16,88 @@ from .models import (
     Publisher,
 )
 from .services import save_resource_file
+from .extraction_services import schedule_extraction
 from .validators import (
     validate_resource_file,
     validate_cover_image,
 )
+
+
+class StrictStringField(serializers.CharField):
+    """Accept strings only, without converting numbers or other values."""
+
+    def to_internal_value(self, data):
+        if not isinstance(data, str):
+            raise serializers.ValidationError(
+                "Each keyword must be a string."
+            )
+
+        return super().to_internal_value(data)
+
+
+class KeywordsField(serializers.ListField):
+    """Accept a list of strings, including JSON arrays in multipart requests."""
+
+    default_error_messages = {
+        "invalid_json": "Enter a valid JSON array of strings.",
+    }
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault(
+            "child",
+            StrictStringField(
+                allow_blank=True,
+                trim_whitespace=True,
+            ),
+        )
+        super().__init__(**kwargs)
+
+    def get_value(self, dictionary):
+        # Multipart requests use QueryDict. Their keywords value is
+        # a JSON-encoded string, so decode it before ListField validation.
+        if hasattr(dictionary, "getlist"):
+            data = dictionary.get(
+                self.field_name,
+                serializers.empty,
+            )
+
+            if data is serializers.empty:
+                return data
+
+            if isinstance(data, str):
+                try:
+                    decoded = json.loads(data)
+                except (TypeError, ValueError):
+                    return data
+
+                return decoded
+
+            return data
+
+        # Regular JSON requests must provide an actual array.
+        return super().get_value(dictionary)
+
+    def to_internal_value(self, data):
+        keywords = super().to_internal_value(data)
+
+        unique_keywords = []
+        seen = set()
+
+        for keyword in keywords:
+            keyword = keyword.strip()
+
+            if not keyword:
+                continue
+
+            normalized_keyword = keyword.casefold()
+
+            if normalized_keyword in seen:
+                continue
+
+            seen.add(normalized_keyword)
+            unique_keywords.append(keyword)
+
+        return unique_keywords
 
 
 class AuthorDetailsField(serializers.PrimaryKeyRelatedField):
@@ -52,29 +131,40 @@ class PublisherListSerializer(serializers.ModelSerializer):
 
 
 class ResourceSerializer(serializers.ModelSerializer):
-    publisher_name = serializers.CharField(source="publisher.name", read_only=True, default=None)
-    category_name = serializers.CharField(source="category.name", read_only=True, default=None)
+    publisher_name = serializers.CharField(
+        source="publisher.name",
+        read_only=True,
+        default=None,
+    )
+
+    category_name = serializers.CharField(
+        source="category.name",
+        read_only=True,
+        default=None,
+    )
+
     effective_access_policy = serializers.ReadOnlyField()
-    tags = serializers.PrimaryKeyRelatedField(queryset=Tag.objects.all(), many=True, required=False)
-    collections = serializers.PrimaryKeyRelatedField(queryset=Collection.objects.all(), many=True, required=False)
 
-    def to_representation(self, instance):
-        data = super().to_representation(instance)
-        request = self.context.get("request")
-        user = getattr(request, "user", None)
-        if not (getattr(user, "is_superuser", False) or getattr(user, "role", None) in ("ADMIN", "LIBRARIAN")):
-            data["collections"] = [c.pk for c in instance.collections.all() if not c.is_confidential]
-        return data
+    tags = serializers.PrimaryKeyRelatedField(
+        queryset=Tag.objects.all(),
+        many=True,
+        required=False,
+    )
 
-    def to_internal_value(self, data):
-        # A multipart PATCH uses one empty value to clear a multi-select.
-        if hasattr(data, "getlist"):
-            # Keep large uploads as file handles instead of deep-copying them.
-            data = copy(data)
-            for key in ("tags", "collections", "authors", "translators"):
-                if data.getlist(key) == [""]:
-                    data.setlist(key, [])
-        return super().to_internal_value(data)
+    collections = serializers.PrimaryKeyRelatedField(
+        queryset=Collection.objects.all(),
+        many=True,
+        required=False,
+    )
+
+    summary = serializers.CharField(
+        required=False,
+        allow_blank=True,
+    )
+
+    keywords = KeywordsField(
+        required=False,
+    )
 
     authors = AuthorDetailsField(
         queryset=Author.objects.filter(is_author=True),
@@ -147,6 +237,8 @@ class ResourceSerializer(serializers.ModelSerializer):
             "language",
             "isbn",
             "description",
+            "summary",
+            "keywords",
             "file_path",
             "cover_image",
             "file_type",
@@ -167,6 +259,36 @@ class ResourceSerializer(serializers.ModelSerializer):
             "created_by",
             "created_at",
         ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+
+        if not (
+            getattr(user, "is_superuser", False)
+            or getattr(user, "role", None) in ("ADMIN", "LIBRARIAN")
+        ):
+            data["collections"] = [
+                collection.pk
+                for collection in instance.collections.all()
+                if not collection.is_confidential
+            ]
+
+        return data
+
+    def to_internal_value(self, data):
+        # A multipart PATCH uses one empty value to clear a multi-select.
+        if hasattr(data, "getlist"):
+            # Keep large uploads as file handles instead of deep-copying them.
+            data = copy(data)
+
+            for key in ("tags", "collections", "authors", "translators"):
+                if data.getlist(key) == [""]:
+                    data.setlist(key, [])
+
+        return super().to_internal_value(data)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -206,6 +328,7 @@ class ResourceSerializer(serializers.ModelSerializer):
     def _get_file_name(field_file):
         if field_file and field_file.name:
             return field_file.name
+
         return None
 
     @staticmethod
@@ -268,6 +391,7 @@ class ResourceSerializer(serializers.ModelSerializer):
     def validate_file_path(self, uploaded_file):
         if uploaded_file is not None:
             validate_resource_file(uploaded_file)
+
         return uploaded_file
 
     def validate_cover_image(self, uploaded_image):
@@ -275,13 +399,26 @@ class ResourceSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         instance = self.instance
-        policy = attrs.get("access_policy", getattr(instance, "access_policy", None))
+
+        policy = attrs.get(
+            "access_policy",
+            getattr(instance, "access_policy", None),
+        )
+
         status = getattr(instance, "status", attrs.get("status"))
+
         if status == "published" and policy == "inherit":
             groups = attrs.get("collections")
-            if not (groups if groups is not None else instance and instance.collections.exists()):
+
+            if not (
+                groups
+                if groups is not None
+                else instance and instance.collections.exists()
+            ):
                 raise serializers.ValidationError({
-                    "collections": ["برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."]
+                    "collections": [
+                        "برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."
+                    ]
                 })
 
         if instance is None:
@@ -396,11 +533,18 @@ class ResourceSerializer(serializers.ModelSerializer):
                     resource.status = DigitalResource.Status.PUBLISHED
                     resource.save(update_fields=["status"])
 
+                # Queue extraction only when a new file was uploaded.
+                # The queue record is created in this transaction, so
+                # it becomes visible only after the resource is committed.
+                if saved_file_name:
+                    schedule_extraction(resource.pk)
+
         except DjangoValidationError as exc:
             file_name = (
                 saved_file_name
                 or self._get_file_name(resource.file_path)
             )
+
             self._cleanup_file(file_storage, file_name)
 
             cover_name = (
@@ -408,6 +552,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 or self.get_committed_cover_name(resource)
                 or self._get_file_name(resource.cover_image)
             )
+
             self._cleanup_file(cover_storage, cover_name)
 
             raise serializers.ValidationError({
@@ -419,6 +564,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 saved_file_name
                 or self._get_file_name(resource.file_path)
             )
+
             self._cleanup_file(file_storage, file_name)
 
             cover_name = (
@@ -426,6 +572,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 or self.get_committed_cover_name(resource)
                 or self._get_file_name(resource.cover_image)
             )
+
             self._cleanup_file(cover_storage, cover_name)
 
             if (
@@ -445,6 +592,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 saved_file_name
                 or self._get_file_name(resource.file_path)
             )
+
             self._cleanup_file(file_storage, file_name)
 
             cover_name = (
@@ -452,6 +600,7 @@ class ResourceSerializer(serializers.ModelSerializer):
                 or self.get_committed_cover_name(resource)
                 or self._get_file_name(resource.cover_image)
             )
+
             self._cleanup_file(cover_storage, cover_name)
 
             raise
@@ -557,6 +706,7 @@ class ResourceSerializer(serializers.ModelSerializer):
 
                 if tags is not None:
                     instance.tags.set(tags)
+
                 if collections is not None:
                     instance.collections.set(collections)
 
@@ -566,6 +716,11 @@ class ResourceSerializer(serializers.ModelSerializer):
                 saved_cover_name = self.get_committed_cover_name(
                     instance
                 )
+
+                # A replacement file starts a fresh extraction attempt.
+                # Metadata-only edits do not trigger another extraction.
+                if saved_file_name:
+                    schedule_extraction(instance.pk)
 
                 if (
                     saved_file_name

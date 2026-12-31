@@ -2,6 +2,11 @@
 from django.urls import path
 
 from .downloads import issue_download_link
+from .processing_views import (
+    resource_processing_status,
+    retry_resource_processing,
+)
+from .suggestions_views import search_suggestions
 from .views import (
     ResourceListCreateView,
     ResourceDetailView,
@@ -14,7 +19,26 @@ from .views import (
 
 
 urlpatterns = [
-    path("<int:pk>/download-link/", issue_download_link, name="resource-download-link"),
+    path(
+        "suggestions/",
+        search_suggestions,
+        name="resource-search-suggestions",
+    ),
+    path(
+        "<int:pk>/download-link/",
+        issue_download_link,
+        name="resource-download-link",
+    ),
+    path(
+        "<int:pk>/processing/",
+        resource_processing_status,
+        name="resource-processing-status",
+    ),
+    path(
+        "<int:pk>/processing/retry/",
+        retry_resource_processing,
+        name="resource-processing-retry",
+    ),
     path(
         "",
         ResourceListCreateView.as_view(),

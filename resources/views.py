@@ -25,7 +25,7 @@ from access.services import (
 
 from .downloads import download_access
 from .catalog import filter_catalog
-from .models import DigitalResource, Category, Author, Publisher
+from .models import DigitalResource, ExtractedContent, Category, Author, Publisher
 from .serializers import (
     ResourceSerializer,
     CategoryListSerializer,
@@ -83,10 +83,89 @@ class ResourceListCreateView(generics.ListCreateAPIView):
     serializer_class = ResourceSerializer
     pagination_class = ResourcePagination
 
+    def has_processing_parameters(self):
+        params = self.request.query_params
+        return (
+            "include_processing" in params
+            or "processing_status" in params
+        )
+
     def get_permissions(self):
-        if self.request.method == "POST":
+        if (
+            self.request.method == "POST"
+            or self.has_processing_parameters()
+        ):
             return [CanManageResources()]
+
         return [AllowAny()]
+
+    def get_processing_options(self):
+        params = self.request.query_params
+
+        include_values = params.getlist("include_processing")
+        status_values = params.getlist("processing_status")
+
+        if len(include_values) > 1:
+            raise ValidationError({
+                "include_processing": [
+                    "This parameter must be provided only once."
+                ]
+            })
+
+        if len(status_values) > 1:
+            raise ValidationError({
+                "processing_status": [
+                    "This parameter must be provided only once."
+                ]
+            })
+
+        include_processing = False
+
+        if include_values:
+            value = include_values[0].lower()
+
+            if value not in ("true", "false"):
+                raise ValidationError({
+                    "include_processing": [
+                        "Value must be true or false."
+                    ]
+                })
+
+            include_processing = value == "true"
+
+        processing_status = None
+
+        if status_values:
+            processing_status = status_values[0].lower()
+
+            if processing_status not in ExtractedContent.Status.values:
+                raise ValidationError({
+                    "processing_status": [
+                        "Invalid processing status."
+                    ]
+                })
+
+            if not include_processing:
+                raise ValidationError({
+                    "processing_status": [
+                        "This parameter requires include_processing=true."
+                    ]
+                })
+
+        return include_processing, processing_status
+
+    def finalize_response(self, request, response, *args, **kwargs):
+        response = super().finalize_response(
+            request,
+            response,
+            *args,
+            **kwargs,
+        )
+
+        if self.has_processing_parameters():
+            response["Cache-Control"] = "private, no-store"
+
+        return response
 
     def get_queryset(self):
         queryset = (
@@ -109,11 +188,74 @@ class ResourceListCreateView(generics.ListCreateAPIView):
             queryset,
         )
 
-        return filter_catalog(
+        queryset = filter_catalog(
             queryset,
             self.request.query_params,
             manager=can_manage_resources(self.request.user),
+            user=self.request.user,
         )
+
+        include_processing, processing_status = (
+            self.get_processing_options()
+        )
+
+        if processing_status:
+            queryset = queryset.filter(
+                extracted_content__status=processing_status
+            )
+
+        return queryset
+
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+
+        include_processing, _ = self.get_processing_options()
+
+        if not include_processing:
+            return response
+
+        if isinstance(response.data, dict):
+            resources_data = response.data.get("results", [])
+        else:
+            resources_data = response.data
+
+        resource_ids = [
+            item["id"]
+            for item in resources_data
+            if "id" in item
+        ]
+
+        if not resource_ids:
+            return response
+
+        resources = DigitalResource.objects.filter(
+            pk__in=resource_ids
+        ).in_bulk()
+
+        extracted_contents = ExtractedContent.objects.filter(
+            resource_id__in=resource_ids
+        ).in_bulk(field_name="resource_id")
+
+        # Import here to avoid a circular import.
+        from .processing_views import processing_payload
+
+        for item in resources_data:
+            resource_id = item.get("id")
+
+            resource = resources.get(resource_id)
+
+            if resource is None:
+                item["processing"] = None
+                continue
+
+            extracted = extracted_contents.get(resource_id)
+
+            item["processing"] = processing_payload(
+                resource,
+                extracted,
+            )
+
+        return response
 
     def perform_create(self, serializer):
         try:
@@ -260,7 +402,6 @@ class ResourceDetailView(generics.RetrieveUpdateDestroyAPIView):
 
             raise
 
-        # Response serialization must stay outside the cleanup try/except.
         return Response(serializer.data)
 
     def destroy(self, request, *args, **kwargs):
@@ -422,7 +563,9 @@ def publish_resource(request, pk):
             errors["language"] = ["Language is required."]
 
         if resource.access_policy == "inherit" and not resource.collections.exists():
-            errors["collections"] = ["برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."]
+            errors["collections"] = [
+                "برای ارث‌بری دسترسی، حداقل یک مجموعه انتخاب کنید."
+            ]
 
         if not resource.access_policy:
             errors["access_policy"] = ["Access policy is required."]
@@ -431,9 +574,7 @@ def publish_resource(request, pk):
             errors["file_path"] = ["A resource file is required."]
         else:
             try:
-                if not resource.file_path.storage.exists(
-                    resource.file_path.name
-                ):
+                if not resource.file_path.storage.exists(resource.file_path.name):
                     errors["file_path"] = [
                         "The resource file does not exist in storage."
                     ]
