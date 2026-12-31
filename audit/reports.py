@@ -173,7 +173,8 @@ def audit_logs(request):
             _fail("action_type", "نوع عملیات نامعتبر است.")
         rows = rows.filter(action_type=action)
     rows = rows.order_by(ordering, "-pk" if ordering.startswith("-") else "pk").values(
-        "id", "actor_id", "action_type", "target_entity", "target_id", "result", "created_at"
+        "id", "actor_id", "actor_username", "action_type", "target_entity",
+        "target_id", "previous_version", "result", "created_at",
     )
     meta, page = _paginate(request, rows)
     return Response({**meta, "results": list(page)})

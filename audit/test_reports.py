@@ -66,6 +66,15 @@ class ReportTests(APITestCase):
         self.assertEqual(response.data["results"][0]["resource_id"], self.second.pk)
         self.assertEqual(self.get("report-popular-resources", page=5).status_code, 404)
 
+    def test_file_replacement_history_is_filterable(self):
+        with patch("django.utils.timezone.now", return_value=at(29, 9)):
+            record_action(self.admin, "resource.file_replaced", self.second, previous_version=7)
+        row = self.get("audit-log-list", action_type="resource.file_replaced").data["results"][0]
+        self.assertEqual(row["actor_username"], self.admin.username)
+        self.assertEqual(row["previous_version"], 7)
+        self.assertEqual(row["target_id"], self.second.pk)
+        self.assertNotIn("file_path", row)
+
     def test_audit_log_filters(self):
         with patch("django.utils.timezone.now", return_value=at(29, 9)):
             record_action(self.admin, "resource.archived", self.second)

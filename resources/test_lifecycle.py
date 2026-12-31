@@ -97,7 +97,7 @@ class PublicationCalendarTests(APITestCase):
             for calendar in ({}, {"calendar_type": None}, {"calendar_type": ""}):
                 response = self.client.post(url, {"publication_year": 1402, **calendar}, format="json")
                 self.assertEqual(response.status_code, 400)
-                self.assertIn("calendar_type", response.data)
+                self.assertIn("calendar_type", response.data["errors"])
         self.assertFalse(DigitalResource.objects.exists())
 
     def test_jalali_search_and_partial_changes(self):
@@ -111,7 +111,7 @@ class PublicationCalendarTests(APITestCase):
             self.assertEqual(page.data["count"], expected)
         response = self.client.patch(url, {"calendar_type": None, "version": 1}, format="json")
         self.assertEqual(response.status_code, 400)
-        self.assertIn("calendar_type", response.data)
+        self.assertIn("calendar_type", response.data["errors"])
         response = self.client.patch(url, {"publication_year": 1403, "version": 1}, format="json")
         self.assertEqual(response.data["calendar_type"], "jalali")
         response = self.client.patch(url, {"calendar_type": None, "publication_year": None, "version": 2}, format="json")
