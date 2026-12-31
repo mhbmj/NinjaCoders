@@ -249,10 +249,19 @@ class ResourceSerializer(serializers.ModelSerializer):
 
         return errors
 
+    @staticmethod
+    def _calendar_errors(instance, changes):
+        year = changes.get("publication_year", getattr(instance, "publication_year", None))
+        calendar = changes.get("calendar_type", getattr(instance, "calendar_type", None))
+        if year is not None and calendar not in DigitalResource.Calendar.values:
+            return {"calendar_type": ["نوع تقویم سال انتشار را انتخاب کنید."]}
+        return {}
+
     @classmethod
     def publication_errors(cls, resource):
         """Validate both direct publication and publication of a saved draft."""
         errors = cls._metadata_errors(resource, {})
+        errors.update(cls._calendar_errors(resource, {}))
 
         if not resource.file_path or not resource.file_path.name:
             errors["file_path"] = ["A resource file is required."]
@@ -290,6 +299,9 @@ class ResourceSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         instance = self.instance
+        errors = self._calendar_errors(instance, attrs)
+        if errors:
+            raise serializers.ValidationError(errors)
 
         if instance is None:
             requested_status = attrs.get(
