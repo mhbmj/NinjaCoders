@@ -112,7 +112,9 @@ MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 # Email
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+EMAIL_BACKEND = 'accounts.dev_email.ReadableConsoleBackend'
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173')
+PASSWORD_RESET_TIMEOUT = 30 * 60
 
 # CORS
 CORS_ALLOWED_ORIGINS = ["http://localhost:5173"]
