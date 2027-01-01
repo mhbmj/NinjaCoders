@@ -30,22 +30,75 @@ def create_valid_pdf():
 
 
 def create_valid_epub():
-    """Create a minimal EPUB-like ZIP with the required mimetype entry."""
+    """Create a minimal structurally valid EPUB archive."""
     buffer = BytesIO()
+
+    container_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<container
+    xmlns="urn:oasis:names:tc:opendocument:xmlns:container"
+    version="1.0">
+    <rootfiles>
+        <rootfile
+            full-path="OEBPS/content.opf"
+            media-type="application/oebps-package+xml"/>
+    </rootfiles>
+</container>
+"""
+
+    package_xml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<package
+    xmlns="http://www.idpf.org/2007/opf"
+    version="3.0"
+    unique-identifier="book-id">
+    <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <dc:identifier id="book-id">test-book-001</dc:identifier>
+        <dc:title>Test EPUB</dc:title>
+        <dc:language>en</dc:language>
+    </metadata>
+    <manifest>
+        <item
+            id="chapter1"
+            href="chapter1.xhtml"
+            media-type="application/xhtml+xml"/>
+    </manifest>
+    <spine>
+        <itemref idref="chapter1"/>
+    </spine>
+</package>
+"""
+
+    chapter_xhtml = b"""<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+    <head>
+        <title>Test Chapter</title>
+    </head>
+    <body>
+        <h1>Test EPUB Chapter</h1>
+        <p>This is a test chapter.</p>
+    </body>
+</html>
+"""
 
     with ZipFile(buffer, "w") as epub:
         epub.writestr(
             "mimetype",
             "application/epub+zip",
-            compress_type=ZIP_STORED
+            compress_type=ZIP_STORED,
         )
         epub.writestr(
             "META-INF/container.xml",
-            "<container></container>"
+            container_xml,
+        )
+        epub.writestr(
+            "OEBPS/content.opf",
+            package_xml,
+        )
+        epub.writestr(
+            "OEBPS/chapter1.xhtml",
+            chapter_xhtml,
         )
 
     return buffer.getvalue()
-
 
 class ResourceFileValidationTests(SimpleTestCase):
 
