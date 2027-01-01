@@ -6,7 +6,7 @@ import App from '../App'
 import axiosClient from '../api/axiosClient'
 
 const firstPage = {
-  next: '/api/resources/?page=2',
+  next: null,
   previous: null,
   results: [
     { id: 1, version: 3, title: 'کتاب ناتمام', category: 7, status: 'draft' },
@@ -50,7 +50,7 @@ async function advance(ms) {
   await act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 }
 
-it('polls once per page until all extractions finish and preserves unsent search text', async () => {
+it('polls the whole list until all extractions finish and preserves unsent search text', async () => {
   vi.useFakeTimers()
   const loadResources = vi.fn()
     .mockResolvedValueOnce(extractionPage('pending', 'processing'))
@@ -66,7 +66,7 @@ it('polls once per page until all extractions finish and preserves unsent search
   expect(screen.getByText(/استخراج متن • آماده/)).toBeVisible()
   expect(screen.getByRole('searchbox')).toHaveValue('عبارت جدید')
   expect(get).toHaveBeenLastCalledWith('/resources/', expect.objectContaining({
-    params: expect.objectContaining({ page: 2, search: 'book', include_processing: true }),
+    params: expect.objectContaining({ page: 1, search: 'book', include_processing: true }),
   }))
   await advance(5000)
   expect(screen.getByRole('button', { name: 'تلاش مجدد برای کتاب ناتمام' })).toBeVisible()
@@ -169,28 +169,27 @@ it('starts collapsed on mobile and resets the menu after navigation', async () =
   expect(screen.getByRole('button', { name: 'مدیریت منابع، باز کردن منوی پنل' })).toHaveAttribute('aria-expanded', 'false')
 })
 
-it('navigates to the next page and back without mixing rows', async () => {
+it('shows all pages together with archived titles after every active title', async () => {
   openPage({
     role: 'LIBRARIAN',
-    loadResources: page => page === 1 ? firstPage : {
+    loadResources: page => page === 1 ? { ...firstPage, next: '?page=2' } : {
       previous: '/api/resources/',
       next: null,
       results: [{ id: 4, title: 'کتاب صفحه دوم', category: null, status: 'draft' }],
     },
   })
-  const user = userEvent.setup()
-  await user.click(await screen.findByRole('button', { name: 'صفحهٔ بعد' }))
   expect(await screen.findByText('کتاب صفحه دوم')).toBeVisible()
-  expect(screen.queryByText('کتاب ناتمام')).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'صفحهٔ قبل' }))
-  expect(await screen.findByText('کتاب ناتمام')).toBeVisible()
+  expect(screen.getAllByRole('rowheader').map(el => el.textContent)).toEqual([
+    'کتاب ناتمام', 'کتاب در دسترس', 'کتاب صفحه دوم', 'کتاب قدیمی',
+  ])
+  expect(screen.queryByRole('navigation', { name: 'صفحه‌بندی منابع' })).toBeNull()
 })
 
 it('opens a draft from its title and returns to the same management page', async () => {
   openPage({
     role: 'LIBRARIAN',
     path: '/dashboard/resources?page=2',
-    loadResources: page => page === 2 ? firstPage : { results: [] },
+    loadResources: () => firstPage,
   })
   const user = userEvent.setup()
   const main = within(screen.getByRole('main'))
@@ -245,6 +244,9 @@ it('archives from the table after confirmation and keeps the archived row', asyn
   finish({})
   expect(await row.findByText('بایگانی‌شده')).toBeVisible()
   expect(row.queryByRole('button')).toBeNull()
+  expect(screen.getAllByRole('rowheader').map(el => el.textContent)).toEqual([
+    'کتاب در دسترس', 'کتاب ناتمام', 'کتاب قدیمی',
+  ])
 })
 
 it('reloads a stale resource and requires a new confirmation before archiving', async () => {
@@ -319,18 +321,14 @@ it('routes a denied manager back to the dashboard', async () => {
   expect(screen.queryByText('تلاش دوباره')).toBeNull()
 })
 
-it.each([404, 200])('returns to page one after a missing management page (%s)', async status => {
-  openPage({ role: 'ADMIN', path: '/dashboard/resources?page=9', loadResources: page => {
-    if (page === 1) return firstPage
-    if (status === 404) throw { response: { status } }
-    return []
-  } })
-  await userEvent.setup().click(await screen.findByText('بازگشت به صفحه اول فهرست'))
+it('ignores the page number in an old management link', async () => {
+  const loadResources = vi.fn().mockResolvedValue(firstPage)
+  openPage({ role: 'ADMIN', path: '/dashboard/resources?page=9', loadResources })
   expect(await screen.findByText('کتاب ناتمام')).toBeVisible()
-  expect(window.location.search).toBe('')
+  expect(loadResources).toHaveBeenCalledExactlyOnceWith(1)
 })
 
-it('filters before pagination and offers direct editing for editable rows', async () => {
+it('filters the entire list and offers direct editing for editable rows', async () => {
   const get = openPage({ role: 'ADMIN', path: '/dashboard/resources?page=2', loadResources: () => firstPage })
   const user = userEvent.setup()
   await user.type(await screen.findByRole('searchbox'), 'کتاب')
@@ -340,9 +338,8 @@ it('filters before pagination and offers direct editing for editable rows', asyn
   expect(link).toHaveAttribute('href', '/dashboard/resources/1/edit')
   expect(screen.queryByRole('link', { name: 'ویرایش کتاب قدیمی' })).toBeNull()
   expect(get).toHaveBeenLastCalledWith('/resources/', expect.objectContaining({
-    params: { page: 1, search: 'کتاب', status: 'draft', include_processing: true },
+    params: { page: 1, page_size: 50, search: 'کتاب', status: 'draft', include_processing: true },
   }))
-  await user.click(screen.getByText('صفحهٔ بعد'))
   expect(new URLSearchParams(window.location.search).get('status')).toBe('draft')
 })
 

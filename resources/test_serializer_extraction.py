@@ -170,6 +170,44 @@ class SerializerExtractionIntegrationTests(APITestCase):
             self.assertEqual(hidden.data["count"], 0)
             self.assertEqual(hidden.data["results"], [])
 
+    @patch("resources.ocr._reader")
+    def test_scanned_book_retry_and_catalog_access(self, reader):
+        from .test_ocr import image_epub
+
+        with tempfile.TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
+            original = image_epub().getvalue()
+            book = self.create_resource_with_file(
+                "اسکن", "scan.epub", original, "application/epub+zip",
+            )
+            published = self.client.post(
+                reverse("resource-publish", args=[book.pk]), {"version": book.version},
+            )
+            self.assertEqual(published.status_code, 200, published.data)
+            reader.return_value.read_many.side_effect = [[""], ["مختصات قطبی", "Polar coordinates"]]
+            call_command("process_extracted_content", once=True, limit=1)
+            row = ExtractedContent.objects.get(resource=book)
+            self.assertEqual(row.status, ExtractedContent.Status.FAILED)
+            self.assertEqual(row.error_code, "no_text")
+            self.assertEqual(row.content, "")
+
+            retry = self.client.post(
+                reverse("resource-processing-retry", args=[book.pk]),
+                {"attempt_id": str(row.attempt_id)}, format="json",
+            )
+            self.assertEqual(retry.status_code, 202, retry.data)
+            call_command("process_extracted_content", once=True, limit=1)
+            row.refresh_from_db()
+            self.assertEqual(row.status, ExtractedContent.Status.READY, row.error_code)
+            with book.file_path.open("rb") as file:
+                self.assertEqual(file.read(), original)
+            member = User.objects.create_user(username="scan_reader", email="scan@example.test")
+            for user, expected in [(member, 1), (None, 0)]:
+                self.client.force_authenticate(user=user)
+                for phrase in ("مختصات قطبی", "Polar coordinates"):
+                    response = self.client.get(self.list_url, {"search": phrase})
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.data["count"], expected)
+
     def test_epub_navigation_alone_is_not_searchable_content(self):
         with tempfile.TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
             book = self.create_resource_with_file(

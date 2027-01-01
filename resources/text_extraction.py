@@ -1,9 +1,15 @@
-
+import posixpath
 import re
 import unicodedata
+from contextlib import closing
+from io import BytesIO
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 from zipfile import BadZipFile
 
+from PIL import Image
+
+from . import ocr
 
 
 class TextExtractionError(Exception):
@@ -58,10 +64,37 @@ def _send_heartbeat(heartbeat_callback):
         heartbeat_callback()
 
 
+def _read_scan(image):
+    try:
+        return ocr.read_image(image)
+    except ocr.OCRUnavailable as exc:
+        raise TextExtractionError("ocr_unavailable", "مدل تشخیص متن در دسترس نیست.") from exc
+    except Exception as exc:
+        raise TextExtractionError("extraction_failed", "تشخیص متن تصویر ناموفق بود.") from exc
+
+
+def _open_pdf_for_ocr(file_object):
+    try:
+        from pypdfium2 import PdfDocument
+    except ImportError as exc:
+        raise TextExtractionError("ocr_unavailable", "ابزار خواندن اسکن نصب نیست.") from exc
+    return PdfDocument(file_object)
+
+
+def _scan_pdf_page(document, index):
+    with closing(document[index]) as page:
+        # Bound the raster size even for unusually large paper formats.
+        scale = min(3, 2600 / max(page.get_size()))
+        with closing(page.render(scale=scale, grayscale=True)) as bitmap:
+            with bitmap.to_pil() as image:
+                return _read_scan(image)
+
+
 def extract_pdf_text(file_object, heartbeat_callback=None):
-    """Extract text from a text-based PDF."""
+    """Prefer embedded text on each page, rendering only pages that need OCR."""
     from pypdf import PdfReader
 
+    document = None
     try:
         file_object.seek(0)
         reader = PdfReader(file_object)
@@ -85,9 +118,15 @@ def extract_pdf_text(file_object, heartbeat_callback=None):
 
         _send_heartbeat(heartbeat_callback)
 
-        for page in reader.pages:
+        for index, page in enumerate(reader.pages):
             try:
                 page_text = page.extract_text() or ""
+                if not page_text.strip() and page.get("/Contents") is not None:
+                    if document is None:
+                        document = _open_pdf_for_ocr(file_object)
+                    page_text = _scan_pdf_page(document, index)
+            except TextExtractionError:
+                raise
             except Exception as exc:
                 raise TextExtractionError(
                     "extraction_failed",
@@ -117,11 +156,47 @@ def extract_pdf_text(file_object, heartbeat_callback=None):
             "فایل PDF قابل خواندن نیست.",
         ) from exc
     finally:
+        if document is not None:
+            document.close()
         file_object.seek(0)
 
 
+def _epub_images(item, soup):
+    """Resolve XHTML and SVG references within the EPUB manifest only."""
+    for tag in soup.find_all(["img", "image"]):
+        src = tag.get("src") or tag.get("href") or tag.get("xlink:href")
+        if not src:
+            continue
+        try:
+            url = urlsplit(src)
+        except ValueError:
+            continue
+        if url.scheme or url.netloc or not url.path:
+            continue
+        yield posixpath.normpath(posixpath.join(posixpath.dirname(item.file_name), unquote(url.path)))
+
+
+def _scan_epub(book, references, heartbeat_callback):
+    manifest = {item.file_name: item for item in book.get_items()}
+    for name in dict.fromkeys(references):
+        _send_heartbeat(heartbeat_callback)
+        item = manifest.get(name)
+        if item is None or not item.media_type.startswith("image/"):
+            continue
+        try:
+            with Image.open(BytesIO(item.get_content())) as image:
+                if image.width * image.height > 25_000_000:
+                    continue
+                text = _read_scan(image)
+                if text:
+                    yield text
+        except (OSError, Image.DecompressionBombError):
+            # A broken illustration should not hide the rest of the book.
+            continue
+
+
 def extract_epub_text(file_object, heartbeat_callback=None):
-    """Extract readable text from EPUB XHTML documents."""
+    """Prefer XHTML text and fall back to referenced images for scanned books."""
     from bs4 import BeautifulSoup
     from ebooklib import ITEM_DOCUMENT, epub
     from ebooklib.exceptions import EpubException
@@ -131,6 +206,7 @@ def extract_epub_text(file_object, heartbeat_callback=None):
         book = epub.read_epub(file_object)
 
         sections = []
+        references = []
 
         _send_heartbeat(heartbeat_callback)
 
@@ -150,6 +226,8 @@ def extract_epub_text(file_object, heartbeat_callback=None):
 
                 if section_text:
                     sections.append(section_text)
+                elif not sections:
+                    references.extend(_epub_images(item, soup))
 
             except Exception as exc:
                 raise TextExtractionError(
@@ -160,6 +238,9 @@ def extract_epub_text(file_object, heartbeat_callback=None):
             _send_heartbeat(heartbeat_callback)
 
         text = normalize_extracted_text("\n\n".join(sections))
+        if not text and references:
+            scans = _scan_epub(book, references, heartbeat_callback)
+            text = normalize_extracted_text("\n\n".join(scans))
 
         if not text:
             raise TextExtractionError(
