@@ -6,6 +6,7 @@ import GlassSelect from '../components/GlassSelect'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import ActionIcon from '../components/ActionIcon'
 import axiosClient from '../api/axiosClient'
+import { fetchAllResources } from '../api/catalog'
 import ArchiveResourceButton from '../components/ArchiveResourceButton'
 import { useAuth } from '../context/AuthContext'
 import PermanentDeleteButton from '../components/PermanentDeleteButton'
@@ -54,12 +55,15 @@ function Processing({ resource, refresh }) {
   </div>
 }
 
+function archivedLast(rows) {
+  return [...rows.filter(row => row.status !== 'archived'), ...rows.filter(row => row.status === 'archived')]
+}
+
 export default function ManageResources() {
   const { isAdmin } = useAuth()
   const searchField = useRef(null)
   const [params, setParams] = useSearchParams()
   const { search } = useLocation()
-  const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1)
   const term = params.get('search') || ''
   const status = Object.hasOwn(statuses, params.get('status')) ? params.get('status') : ''
   const processing = Object.hasOwn(stages, params.get('processing_status')) ? params.get('processing_status') : ''
@@ -83,7 +87,7 @@ export default function ManageResources() {
 
   useEffect(() => {
     const controller = new AbortController()
-    const query = { page, search: term || undefined, status: status || undefined, include_processing: true, processing_status: processing || undefined }
+    const query = { search: term || undefined, status: status || undefined, include_processing: true, processing_status: processing || undefined }
     let timer
 
     function cancelPoll() {
@@ -94,7 +98,7 @@ export default function ManageResources() {
     function poll() {
       if (document.hidden) return
       cancelPoll()
-      loadPage(true)
+      loadResources(true)
     }
 
     // Wait for the current response before scheduling another list request.
@@ -103,22 +107,13 @@ export default function ManageResources() {
       if (!document.hidden) timer = setTimeout(poll, processingPollMs)
     }
 
-    async function loadPage(background = false) {
+    async function loadResources(background = false) {
       try {
-        const { data } = await axiosClient.get('/resources/', { params: query, inlineFeedback: true, signal: controller.signal })
-        if (controller.signal.aborted) return
-        const rows = Array.isArray(data) ? data : data.results
-        if (page > 1 && !rows.length) {
-          setResponse({ search, state: 'error', status: 404 })
-          return
-        }
-        setResponse({
-          search,
-          state: 'ready',
-          rows,
-          hasNext: Boolean(data.next),
-          hasPrevious: Boolean(data.previous),
+        const { results: rows } = await fetchAllResources(query, {
+          inlineFeedback: true, signal: controller.signal,
         })
+        if (controller.signal.aborted) return
+        setResponse({ search, state: 'ready', rows })
         if (rows.some(isExtracting)) schedulePoll()
       } catch (error) {
         if (controller.signal.aborted) return
@@ -132,25 +127,17 @@ export default function ManageResources() {
       }
     }
 
-    loadPage()
+    loadResources()
     return () => {
       cancelPoll()
       controller.abort()
     }
-  }, [page, attempt, search, term, status, processing])
+  }, [attempt, search, term, status, processing])
 
   function refresh(message = '') {
     setNotice(message)
     setResponse(null)
     setAttempt(value => value + 1)
-  }
-
-  const changePage = nextPage => {
-    setResponse(null)
-    const next = new URLSearchParams(params)
-    if (nextPage === 1) next.delete('page')
-    else next.set('page', nextPage)
-    setParams(next)
   }
 
   const applyFilters = (changes = {}) => {
@@ -207,15 +194,13 @@ export default function ManageResources() {
         {result.state === 'loading' && <LoadingDots label="در حال دریافت منابع…" />}
         {result.state === 'error' && (
           <ResourceListFeedback management status={result.status}
-            onFirstPage={page > 1 ? () => changePage(1) : undefined}
             onRetry={() => {
               setResponse(null)
               setAttempt(value => value + 1)
             }} />
         )}
         {result.state === 'ready' && (
-          <>
-            {result.rows.length === 0 ? (
+          result.rows.length === 0 ? (
               <FeedbackPanel message={term || status || processing ? 'منبعی با این مشخصات پیدا نشد.' : 'هنوز منبعی ثبت نشده است.'} />
             ) : (
               <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
@@ -229,7 +214,7 @@ export default function ManageResources() {
                     </tr>
                   </thead>
                   <tbody className="block divide-y divide-slate-200 dark:divide-slate-700 sm:table-row-group">
-                    {result.rows.map(resource => {
+                    {archivedLast(result.rows).map(resource => {
                       const [label, color] = statuses[resource.status] || ['نامشخص', statuses.archived[1]]
                       const category = resource.category == null
                         ? 'بدون دسته‌بندی'
@@ -266,15 +251,7 @@ export default function ManageResources() {
                   </tbody>
                 </table>
               </div>
-            )}
-            {(result.hasNext || result.hasPrevious) && (
-              <nav aria-label="صفحه‌بندی منابع" className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                <button type="button" className={secondary} disabled={!result.hasPrevious} onClick={() => changePage(page - 1)}>صفحهٔ قبل</button>
-                <span className="text-sm">صفحهٔ {toPersianDigits(page)}</span>
-                <button type="button" className={secondary} disabled={!result.hasNext} onClick={() => changePage(page + 1)}>صفحهٔ بعد</button>
-              </nav>
-            )}
-          </>
+            )
         )}
       </section>
     </div>
