@@ -13,3 +13,5 @@ tzdata==2026.6
 pypdf[crypto]==7.4.2
 EbookLib==0.21
 beautifulsoup4==4.15.0
+ketab-ocr==1.9.0
+pypdfium2==5.16.1

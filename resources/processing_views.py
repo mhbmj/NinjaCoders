@@ -15,6 +15,7 @@ from .views import CanManageResources
 
 ERROR_MESSAGES = {
     "no_text": "متنی از فایل قابل استخراج نیست.",
+    "ocr_unavailable": "مدل یا ابزار تشخیص متن در دسترس نیست. پس از نصب، دوباره تلاش کنید.",
     "unreadable_file": "فایل قابل خواندن نیست یا ساختار معتبری ندارد.",
     "extraction_failed": "استخراج متن با خطا مواجه شد.",
     "indexing_failed": "ثبت متن استخراج‌شده در شاخص جست‌وجو ناموفق بود.",

@@ -540,6 +540,7 @@
             "type": "string",
             "enum": [
               "no_text",
+              "ocr_unavailable",
               "unreadable_file",
               "extraction_failed",
               "indexing_failed",

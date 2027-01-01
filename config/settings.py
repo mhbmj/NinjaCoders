@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+OCR_MODEL_DIR = Path(os.getenv("OCR_MODEL_DIR", BASE_DIR / ".ocr-models"))
 
 # Security
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
