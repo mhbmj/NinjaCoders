@@ -35,7 +35,7 @@ it('shows translated book details and replaces a broken cover without losing met
   expect(screen.queryByRole('link', { name: 'ویرایش منبع' })).toBeNull()
 })
 
-it('paginates, starts a new search and opens the selected resource', async () => {
+it('loads all pages together, starts a new search and opens the selected resource', async () => {
   const book = { id: 9, title: 'کتاب نمونه' }
   axiosClient.get
     .mockResolvedValueOnce({ data: { results: [book], next: '?page=2', count: 2 } })
@@ -46,14 +46,15 @@ it('paginates, starts a new search and opens the selected resource', async () =>
     <Route path="/resources" element={<Catalog />} />
     <Route path="/resources/:id" element={<ResourceDetail />} />
   </Routes></MemoryRouter>)
-  fireEvent.click(await screen.findByText('بعدی'))
   await screen.findByText('کتاب دوم')
+  expect(screen.getByText('کتاب نمونه')).toBeVisible()
+  expect(screen.queryByRole('navigation', { name: 'صفحه‌بندی کاتالوگ' })).toBeNull()
   expect(axiosClient.get.mock.calls[1][1].params.page).toBe(2)
   fireEvent.change(screen.getByRole('textbox'), { target: { value: 'نمونه' } })
   fireEvent.click(screen.getByRole('button', { name: 'جست‌وجو' }))
   fireEvent.click(await screen.findByRole('link', { name: /کتاب نمونه/ }))
   expect(await screen.findByText('شرح کتاب')).toBeInTheDocument()
-  expect(axiosClient.get.mock.calls[2][1].params).toEqual({ page: 1, search: 'نمونه' })
+  expect(axiosClient.get.mock.calls[2][1].params).toEqual({ page: 1, page_size: 50, search: 'نمونه' })
   const back = screen.getByRole('link', { name: 'بازگشت به کاتالوگ' })
   expect(new URL(back.href).pathname).toBe('/resources')
   expect(new URL(back.href).searchParams.get('search')).toBe('نمونه')

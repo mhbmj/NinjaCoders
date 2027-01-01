@@ -16,7 +16,7 @@ const lookups = {
   '/tags/': [{ id: 5, name: 'سفر' }],
   '/collections/': [{ id: 6, title: 'رمان‌ها' }],
 }
-function openCatalog(url = '/resources', list = () => ({ results: [book], count: 2, next: '?page=2' })) {
+function openCatalog(url = '/resources', list = () => ({ results: [book], count: 1, next: null })) {
   axiosClient.get.mockImplementation(async (path, config) => {
     if (path === '/resources/') return { data: list(config.params) }
     if (path === '/resources/8/') return { data: { ...book, description: 'شرح کتاب' } }
@@ -58,10 +58,10 @@ it('searches after one Persian character and restores the filtered list on clear
   change('جست‌وجو در منابع', 'س')
   expect(await screen.findByText('سمفونی')).toBeVisible()
   expect(input).toHaveFocus()
-  expect(lastRequest()).toEqual({ search: 'س', page: 1, language: ['fa'] })
+  expect(lastRequest()).toEqual({ search: 'س', page_size: 50, page: 1, language: ['fa'] })
   change('جست‌وجو در منابع', '')
   expect(await screen.findByText('کیمیاگر')).toBeVisible()
-  expect(lastRequest()).toEqual({ search: '', page: 1, language: ['fa'] })
+  expect(lastRequest()).toEqual({ search: '', page_size: 50, page: 1, language: ['fa'] })
 })
 
 it('combines rapid keystrokes while preserving instant filter choices', async () => {
@@ -76,7 +76,7 @@ it('combines rapid keystrokes while preserving instant filter choices', async ()
   expect(screen.getByRole('checkbox', { name: 'فارسی' })).toBeChecked()
 })
 
-it('combines filters with the query, paginates and restores them on return from details', async () => {
+it('combines filters with the query and restores them on return from details', async () => {
   openDesktopCatalog('/resources?page=3')
   click('دسته‌بندی')
   fireEvent.click(await screen.findByRole('checkbox', { name: 'ادبیات' }))
@@ -91,25 +91,24 @@ it('combines filters with the query, paginates and restores them on return from 
   change('تا سال', '١٤٠۵')
   choose('مرتب‌سازی', 'عنوان')
   await screen.findByText('کیمیاگر')
-  const expected = { search: 'کتاب', page: 1, category: ['3'], tag: ['5'], collection: ['6'],
+  const expected = { search: 'کتاب', page_size: 50, page: 1, category: ['3'], tag: ['5'], collection: ['6'],
     language: ['fa'], file_type: ['pdf'], access_policy: ['public'], year_from: '1400',
     year_to: '1405', calendar_type: 'jalali', sort: 'title' }
   expect(lastRequest()).toEqual(expected)
-  click('بعدی')
   fireEvent.click(await screen.findByText('کیمیاگر'))
   await screen.findByText('شرح کتاب')
   fireEvent.click(screen.getByRole('link', { name: 'بازگشت به کاتالوگ' }))
   await screen.findByText('کیمیاگر')
-  expect(lastRequest()).toEqual({ ...expected, page: 2 })
+  expect(lastRequest()).toEqual(expected)
   click('حذف زبان فارسی')
   await screen.findByText('کیمیاگر')
-  expect(lastRequest()).toMatchObject({ page: 1, category: ['3'], file_type: ['pdf'] })
+  expect(lastRequest()).toMatchObject({ page_size: 50, page: 1, category: ['3'], file_type: ['pdf'] })
   expect(lastRequest()).not.toHaveProperty('language')
   click('پاک کردن فیلترها')
   await screen.findByText('کیمیاگر')
   click('دسته‌بندی')
   expect(screen.getByRole('checkbox', { name: 'ادبیات' })).not.toBeChecked()
-  expect(lastRequest()).toEqual({ page: 1, search: 'کتاب' })
+  expect(lastRequest()).toEqual({ page_size: 50, page: 1, search: 'کتاب' })
 })
 
 it('rejects reversed dates and accepts a corrected Gregorian range', async () => {
@@ -207,11 +206,10 @@ it('sends repeated keys without brackets, preserves both values on navigation an
   expect(url.searchParams.getAll('language')).toEqual(['en', 'ar'])
   expect(url.searchParams.getAll('file_type')).toEqual(['pdf'])
   expect(url.searchParams.get('page')).toBe('1')
-  click('بعدی')
   fireEvent.click(await screen.findByText('کیمیاگر'))
   fireEvent.click(await screen.findByRole('link', { name: 'بازگشت به کاتالوگ' }))
   await screen.findByText('کیمیاگر')
-  expect(lastRequest()).toMatchObject({ language: ['en', 'ar'], file_type: ['pdf'], page: 2 })
+  expect(lastRequest()).toMatchObject({ language: ['en', 'ar'], file_type: ['pdf'], page: 1 })
   click('حذف زبان انگلیسی')
   await screen.findByText('کیمیاگر')
   expect(lastRequest()).toMatchObject({ language: ['ar'], file_type: ['pdf'], page: 1 })
@@ -241,11 +239,11 @@ it('keeps multi-select choices for all six groups during live search and clears 
   }
   change('جست‌وجو در منابع', 'س')
   await waitFor(() => expect(lastRequest()).toEqual({
-    page: 1, search: 'س', category: ['3', '4'], tag: ['5', '7'], collection: ['6', '8'],
+    page_size: 50, page: 1, search: 'س', category: ['3', '4'], tag: ['5', '7'], collection: ['6', '8'],
     language: ['en', 'ar'], file_type: ['pdf', 'epub'], access_policy: ['public', 'members'],
   }))
   click('پاک کردن فیلترها')
-  await waitFor(() => expect(lastRequest()).toEqual({ page: 1, search: 'س' }))
+  await waitFor(() => expect(lastRequest()).toEqual({ page_size: 50, page: 1, search: 'س' }))
   expect(screen.queryAllByRole('checkbox', { checked: true })).toHaveLength(0)
 })
 
@@ -256,22 +254,17 @@ it('shows a permission denial instead of retrying the catalog', async () => {
   expect(screen.queryByText('تلاش دوباره')).toBeNull()
 })
 
-it.each([404, 200])('keeps filters and search on recovery from missing page (%s)', async status => {
-  openCatalog('/resources?search=book&language=en&language=fa&page=8', ({ page }) => {
-    if (page === 1) return [book]
-    if (status === 404) throw { response: { status } }
-    return []
-  })
-  fireEvent.click(await screen.findByText('بازگشت به صفحه اول فهرست'))
+it('ignores obsolete page numbers while retaining search and filters', async () => {
+  openCatalog('/resources?search=book&language=en&language=fa&page=8')
   await screen.findByText(book.title)
-  expect(lastRequest()).toMatchObject({ page: 1, search: 'book', language: ['en', 'fa'] })
+  expect(lastRequest()).toMatchObject({ page_size: 50, page: 1, search: 'book', language: ['en', 'fa'] })
 })
 
 it('clears search and filters from the empty state', async () => {
   openCatalog('/resources?search=none&language=en', ({ search }) => search ? [] : [book])
   fireEvent.click(await screen.findByText('نمایش همه منابع'))
   await screen.findByText(book.title)
-  expect(lastRequest()).toEqual({ search: '', page: 1 })
+  expect(lastRequest()).toEqual({ search: '', page_size: 50, page: 1 })
 })
 
 it('retries a transient failure with the original search', async () => {
@@ -290,12 +283,15 @@ it('explains unavailable filters without presenting unrelated results', async ()
   expect(screen.queryByText('تلاش دوباره')).toBeNull()
 })
 
-it('uses server-side totals without fetching more pages when a calendar is present', async () => {
-  openCatalog('/resources?language=fa', () => ({
-    results: [{ ...book, file_hash: 'test', calendar_type: null }], count: 15, next: '?page=2',
+it('keeps filters across all pages and avoids duplicate cards', async () => {
+  openCatalog('/resources?language=fa', ({ page }) => ({
+    results: page === 1 ? [book] : [book, { ...book, id: 9, title: 'اثر دوم' }],
+    count: 2, next: page === 1 ? '?page=2' : null,
   }))
-  expect(await screen.findByText('۱۵ عنوان')).toBeVisible()
-  expect(axiosClient.get.mock.calls.filter(([url]) => url === '/resources/')).toHaveLength(1)
+  expect(await screen.findByText('۲ عنوان')).toBeVisible()
+  expect(screen.getByText('اثر دوم')).toBeVisible()
+  expect(screen.getAllByText(book.title)).toHaveLength(1)
+  expect(lastRequest()).toMatchObject({ page: 2, language: ['fa'] })
 })
 
 it('restores the catalog scroll after returning to loaded results', async () => {

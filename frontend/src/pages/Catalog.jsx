@@ -20,7 +20,6 @@ export default function Catalog() {
   const location = useLocation()
   const [params, setParams] = useSearchParams()
   const search = params.get('search') || ''
-  const page = Math.max(1, Number.parseInt(params.get('page'), 10) || 1)
   const searchInput = useRef(null)
   const searchTimer = useRef(null)
   const [attempt, setAttempt] = useState(0)
@@ -36,7 +35,7 @@ export default function Catalog() {
     return () => media.removeEventListener('change', resize)
   }, [])
   const isLoading = response?.params !== params || response?.attempt !== attempt
-  const { results: resources = [], count: total = resources.length, next: hasNext, error, unavailable, suggestions, correction } =
+  const { results: resources = [], count: total = resources.length, error, unavailable, suggestions, correction } =
     isLoading ? {} : response.data
   const alternatives = [...new Set([correction, ...(Array.isArray(suggestions) ? suggestions : [])]
     .filter(term => typeof term === 'string' && term.trim() && term !== search))].slice(0, 5)
@@ -57,13 +56,6 @@ export default function Catalog() {
     const saved = positions.get(location.key) ?? positions.get(location.state?.catalogKey)
     if (saved != null) window.scrollTo(0, saved)
   }, [isLoading, location.key, location.state])
-
-  const missingPage = page > 1 && !isLoading && !unavailable && !error && !resources.length
-  function firstPage() {
-    const next = new URLSearchParams(params)
-    next.delete('page')
-    setParams(next, { replace: true })
-  }
 
   function closePanel() {
     setOpen(false)
@@ -140,7 +132,7 @@ export default function Catalog() {
       <CatalogFilters params={params} sidebar={sidebar} open={open} close={closePanel} apply={applyFilters}>
         <h2 ref={results} tabIndex={-1} className="mb-5 flex scroll-mt-28 items-center gap-2.5 text-lg font-bold text-slate-900 outline-none dark:text-white">
           <span>{search || hasFilters ? 'نتایج جست‌وجو' : 'همهٔ منابع'}</span>
-          {!unavailable && !isLoading && !error && !missingPage && <span aria-live="polite" className="text-xs px-2.5 py-1 rounded-full bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-white/10 font-medium">
+          {!unavailable && !isLoading && !error && <span aria-live="polite" className="text-xs px-2.5 py-1 rounded-full bg-slate-200/80 dark:bg-white/10 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-white/10 font-medium">
             {`${toPersianDigits(total)} عنوان`}
           </span>}
         </h2>
@@ -153,8 +145,8 @@ export default function Catalog() {
         {/* Resource Grid / Loading / Empty State */}
         {isLoading ? (
           <LoadingDots label="در حال دریافت منابع…" className="min-h-72" />
-        ) : error || missingPage ? (
-          <ResourceListFeedback status={error || 404} onFirstPage={page > 1 ? firstPage : undefined}
+        ) : error ? (
+          <ResourceListFeedback status={error}
             onRetry={() => setAttempt(value => value + 1)} />
         ) : unavailable ? (
           <p role="status">سرور هنوز از این ترکیب فیلترها پشتیبانی نمی‌کند. برای دیدن نتایج، فیلترها را تغییر دهید.</p>
@@ -170,13 +162,6 @@ export default function Catalog() {
               <PlusCircle size={16} aria-hidden="true" />بارگذاری اولین کتاب
             </Link>}
           </FeedbackPanel>
-        )}
-        {!isLoading && !error && !unavailable && !missingPage && (page > 1 || hasNext) && (
-          <nav aria-label="صفحه‌بندی کاتالوگ" className="flex justify-center gap-6 my-6">
-            <button disabled={page === 1} onClick={() => setParams({ ...filters, page: String(page - 1), search })}>قبلی</button>
-            <span>صفحه {page.toLocaleString('fa-IR')}</span>
-            <button disabled={!hasNext} onClick={() => setParams({ ...filters, page: String(page + 1), search })}>بعدی</button>
-          </nav>
         )}
       </CatalogFilters>
     </div>
