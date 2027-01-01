@@ -3,7 +3,6 @@ import hashlib
 import tempfile
 from io import BytesIO
 from unittest.mock import patch
-from zipfile import ZIP_STORED, ZipFile
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -31,21 +30,27 @@ def create_valid_pdf():
     return b"%PDF-1.4\n" + (b"PDF test content\n" * 30)
 
 
-def create_valid_epub():
-    """ساخت فایل EPUB آزمایشی با ساختار ZIP معتبر."""
+def create_valid_epub(*bodies):
+    """Build an EPUB with chapter titles in the navigation document."""
+    from ebooklib import epub
+
+    book = epub.EpubBook()
+    book.set_identifier("extraction-test")
+    book.set_title("سفرنامه")
+    book.set_language("fa")
+    chapters = []
+    for index, body in enumerate(bodies or ("متن آزمایشی",), start=1):
+        chapter = epub.EpubHtml(title=f"فصل {index}", file_name=f"{index}.xhtml", lang="fa")
+        chapter.content = f"<html><head><title>{chapter.title}</title></head><body><p>{body}</p></body></html>"
+        book.add_item(chapter)
+        chapters.append(chapter)
+    book.toc = chapters
+    book.spine = chapters
+    book.add_item(epub.EpubNav())
+    book.add_item(epub.EpubNcx())
+
     buffer = BytesIO()
-
-    with ZipFile(buffer, "w") as epub_file:
-        epub_file.writestr(
-            "mimetype",
-            "application/epub+zip",
-            compress_type=ZIP_STORED,
-        )
-        epub_file.writestr(
-            "META-INF/container.xml",
-            "<container></container>",
-        )
-
+    epub.write_epub(buffer, book)
     return buffer.getvalue()
 
 
@@ -130,6 +135,53 @@ class SerializerExtractionIntegrationTests(APITestCase):
             self.assertEqual(row.status, ExtractedContent.Status.READY)
             response = self.client.get(self.list_url, params)
             self.assertEqual(response.data["count"], 1)
+            self.assertEqual(response.data["results"][0]["id"], book.pk)
+
+    def test_epub_upload_worker_and_content_search(self):
+        with tempfile.TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
+            book = self.create_resource_with_file(
+                "سفرنامه", "journey.epub",
+                create_valid_epub("آغاز سفر", "كِتاب‌های فيروزه‌ای"), "application/epub+zip",
+            )
+            published = self.client.post(
+                reverse("resource-publish", kwargs={"pk": book.pk}), {"version": book.version},
+            )
+            self.assertEqual(published.status_code, 200, published.data)
+            reader = User.objects.create_user(username="epub_reader", email="reader@example.test")
+            self.client.force_authenticate(user=reader)
+            params = {"search": "کتاب های فیروزه ای"}
+            row = ExtractedContent.objects.get(resource=book)
+            self.assertEqual(row.status, ExtractedContent.Status.PENDING)
+            self.assertEqual(self.client.get(self.list_url, params).data["count"], 0)
+
+            call_command("process_extracted_content", once=True, limit=1)
+            row.refresh_from_db()
+            self.assertEqual(row.status, ExtractedContent.Status.READY, row.error_code)
+            self.assertIn("آغاز سفر", row.content)
+            self.assertIn("کتاب‌های فیروزه‌ای", row.content)
+            response = self.client.get(self.list_url, params)
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(response.data["count"], 1)
+            self.assertEqual(response.data["results"][0]["id"], book.pk)
+
+            self.client.force_authenticate(user=None)
+            self.assertEqual(self.client.get(self.list_url, {"search": book.title}).data["count"], 1)
+            hidden = self.client.get(self.list_url, params)
+            self.assertEqual(hidden.data["count"], 0)
+            self.assertEqual(hidden.data["results"], [])
+
+    def test_epub_navigation_alone_is_not_searchable_content(self):
+        with tempfile.TemporaryDirectory() as root, override_settings(MEDIA_ROOT=root):
+            book = self.create_resource_with_file(
+                "سفرنامه", "empty.epub", create_valid_epub("", ""), "application/epub+zip",
+            )
+            call_command("process_extracted_content", once=True, limit=1)
+            row = ExtractedContent.objects.get(resource=book)
+            self.assertEqual(row.status, ExtractedContent.Status.FAILED)
+            self.assertEqual(row.error_code, "no_text")
+            self.assertEqual(row.content, "")
+            self.assertIsNone(row.indexed_at)
+            response = self.client.get(self.list_url, {"search": book.title})
             self.assertEqual(response.data["results"][0]["id"], book.pk)
 
     def test_creating_resource_with_file_schedules_extraction(self):
