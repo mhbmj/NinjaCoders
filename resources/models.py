@@ -491,3 +491,58 @@ class ExtractedContent(models.Model):
             f"Extracted content for resource "
             f"#{self.resource_id} ({self.status})"
         )
+
+
+class ResourceImportBatch(models.Model):
+    """Store the result of a resource bulk-import request."""
+
+    class Status(models.TextChoices):
+        PROCESSING = "processing", "Processing"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Failed"
+
+    id = models.AutoField(primary_key=True)
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="resource_import_batches",
+    )
+
+    fingerprint = models.CharField(max_length=64)
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PROCESSING,
+    )
+
+    result = models.JSONField(
+        default=dict,
+        blank=True,
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "resource_import_batches"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["created_by", "fingerprint"],
+                name="unique_resource_import_per_user",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["created_by", "created_at"],
+                name="resource_import_user_date_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"Resource import #{self.pk} "
+            f"by user #{self.created_by_id} ({self.status})"
+        )
