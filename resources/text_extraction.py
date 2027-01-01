@@ -135,6 +135,10 @@ def extract_epub_text(file_object, heartbeat_callback=None):
         _send_heartbeat(heartbeat_callback)
 
         for item in book.get_items_of_type(ITEM_DOCUMENT):
+            # Navigation labels can exist even when every chapter is empty.
+            if isinstance(item, epub.EpubNav):
+                continue
+
             try:
                 content = item.get_content()
                 soup = BeautifulSoup(content, "html.parser")
@@ -142,7 +146,7 @@ def extract_epub_text(file_object, heartbeat_callback=None):
                 for element in soup(["script", "style", "noscript"]):
                     element.decompose()
 
-                section_text = soup.get_text(separator=" ", strip=True)
+                section_text = (soup.body or soup).get_text(separator=" ", strip=True)
 
                 if section_text:
                     sections.append(section_text)
